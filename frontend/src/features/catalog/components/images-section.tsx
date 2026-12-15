@@ -87,7 +87,7 @@ export const ImagesSection = memo(function ImagesSection({ product, disabled }: 
     <EditorSection
       id="images"
       title="Images"
-      description={`Up to ${MAX_IMAGES}. The first one is the main image. Changes here save straight away.`}
+      description={`Up to ${MAX_IMAGES}. The first one is the main image. Drag a picture by its handle or use the arrows to change the order. Changes here save straight away.`}
       action={
         disabled ? undefined : (
           <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={busy || room <= 0} onClick={() => setPicking(true)}>
@@ -100,7 +100,7 @@ export const ImagesSection = memo(function ImagesSection({ product, disabled }: 
       {images.length === 0 ? (
         <p className="py-6 text-center text-sm text-muted-foreground">No images yet. The first image is the main one.</p>
       ) : (
-        <SortableList items={images} getId={(i) => i.asset_id} getLabel={(i) => i.alt_text} label="Product images, in display order" layout="tiles" disabled={disabled} pending={busy} onReorder={reorder} renderItem={(image, index) => <Tile image={image} main={index === 0} disabled={disabled || busy} onRemove={remove} />} />
+        <SortableList items={images} getId={(i) => i.asset_id} getLabel={(i) => i.alt_text} label="Product images, in display order" layout="tiles" draggable dragLimit={MAX_IMAGES + 1} disabled={disabled} pending={busy} onReorder={reorder} renderItem={(image, index) => <Tile image={image} main={index === 0} disabled={disabled || busy} onRemove={remove} />} />
       )}
       <p role="status" aria-live="polite" className={problem ? "mt-3 text-sm text-danger" : "sr-only"}>
         {problem ?? (busy ? "Saving images" : "")}
