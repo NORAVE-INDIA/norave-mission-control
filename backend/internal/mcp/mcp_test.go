@@ -689,3 +689,17 @@ func TestAnswerReviewArgsNeedTheVersionRead(t *testing.T) {
 		t.Fatalf("reply with updated_at: %v %v", body, err)
 	}
 }
+
+// set_product_photos refuses a list it cannot read whole, so a bad list never takes a product's photos off.
+func TestSetProductPhotosRefusesABadList(t *testing.T) {
+	id := "01a277b3-2b00-768b-afac-a0cf809e7043"
+	for name, ids := range map[string]any{
+		"one id, not a list": "01a277b3-9682-79cd-a6fc-98a0c0639fd7",
+		"a number in it":     []any{"01a277b3-9682-79cd-a6fc-98a0c0639fd7", 7},
+		"left out":           nil,
+	} {
+		if _, err := setProductPhotosCard.Run(context.Background(), nil, map[string]any{"id": id, "photo_ids": ids}); err == nil {
+			t.Errorf("%s: want a refusal", name)
+		}
+	}
+}
