@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDown, ArrowUp, GripVertical } from "lucide-react";
-import { Reorder, useDragControls, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, Reorder, useDragControls, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,25 @@ export function moveId(ids: readonly string[], index: number, by: -1 | 1): strin
   if (to < 0 || to >= out.length) return out;
   [out[index], out[to]] = [out[to], out[index]];
   return out;
+}
+
+/** The ids with `from` taken out and put in the place of `to`. The same list back when either is missing. */
+export function moveTo(ids: readonly string[], from: string, to: string): string[] {
+  const a = ids.indexOf(from);
+  const b = ids.indexOf(to);
+  if (a < 0 || b < 0 || a === b) return [...ids];
+  const out = ids.filter((id) => id !== from);
+  out.splice(b, 0, from);
+  return out;
+}
+
+/** The tile under a point on screen, other than the one being dragged. */
+function tileUnder(x: number, y: number, self: string): string | null {
+  for (const el of document.elementsFromPoint(x, y)) {
+    const id = el.closest<HTMLElement>("[data-tile-id]")?.dataset.tileId;
+    if (id && id !== self) return id;
+  }
+  return null;
 }
 
 /** Dragging is offered only while a list has fewer rows than this. Longer lists keep the buttons, as there is no room to drag across. */
@@ -46,7 +65,7 @@ type SortableListProps<T> = {
   pending?: boolean;
   /** Leave the Move buttons out, for a list that is shown but cannot be ordered right now. */
   readOnly?: boolean;
-  /** Let a row be dragged by its handle too, while the list has fewer than DRAG_LIMIT rows. The buttons stay. Not for tiles. */
+  /** Let a row or tile be dragged by its handle too, while the list has fewer than DRAG_LIMIT items. The buttons stay. */
   draggable?: boolean;
   /** Drag is offered below this many rows. A list with a small fixed cap (the trending rail holds 12) may raise it. */
   dragLimit?: number;
@@ -72,6 +91,44 @@ function DragRow({ id, className, locked, onDragEnd, children, boxClass, buttons
         {buttons}
       </div>
     </Reorder.Item>
+  );
+}
+
+type DragTileProps = { id: string; className: string; locked: boolean; onDragOver: (id: string, x: number, y: number) => void; onDragEnd: () => void; children: React.ReactNode; boxClass: string; buttons: React.ReactNode };
+
+/** One tile of a draggable grid. Reorder only works along one line, so a tile follows the pointer itself, the tile under it makes room and the rest slide into place. A removed tile fades out. */
+function DragTile({ id, className, locked, onDragOver, onDragEnd, children, boxClass, buttons }: DragTileProps) {
+  const drag = useDragControls();
+  const still = useReducedMotion() ?? false;
+  const [lifted, setLifted] = useState(false);
+  return (
+    <motion.li
+      data-tile-id={id}
+      layout
+      drag
+      dragListener={false}
+      dragControls={drag}
+      dragSnapToOrigin
+      onDragStart={() => setLifted(true)}
+      onDrag={(_, info) => onDragOver(id, info.point.x - window.scrollX, info.point.y - window.scrollY)}
+      onDragEnd={() => {
+        setLifted(false);
+        onDragEnd();
+      }}
+      initial={still ? { opacity: 0 } : { opacity: 0, scale: 0.92 }}
+      animate={{ opacity: 1, scale: lifted && !still ? 1.03 : 1 }}
+      exit={still ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, scale: 0.92, transition: { duration: 0.18, ease: [0.4, 0, 1, 1] } }}
+      transition={still ? { duration: 0 } : { type: "spring", duration: 0.3, bounce: 0.1 }}
+      className={cn(className, "bg-background", lifted ? "relative z-10 shadow-lg" : "relative")}
+    >
+      {children}
+      <div className={boxClass}>
+        <div data-drag-handle aria-hidden tabIndex={-1} onPointerDown={(e) => !locked && drag.start(e)} className={cn("flex size-11 shrink-0 touch-none items-center justify-center text-muted-foreground sm:size-9", locked ? "opacity-50" : "cursor-grab active:cursor-grabbing")}>
+          <GripVertical aria-hidden strokeWidth={1.5} className="size-4" />
+        </div>
+        <div className="flex items-center">{buttons}</div>
+      </div>
+    </motion.li>
   );
 }
 
@@ -108,7 +165,7 @@ export function SortableList<T>({ items, getId, getLabel, onReorder, renderItem,
 
   const grid = layout === "tiles";
   const ids = items.map(getId);
-  const canDrag = draggable && !grid && !readOnly && !disabled && items.length < dragLimit;
+  const canDrag = draggable && !readOnly && !disabled && items.length < dragLimit;
   const savedKey = ids.join(" ");
   // Keep the dropped order on screen until the saved order arrives (or the save ends), so the row never flashes back.
   const [seen, setSeen] = useState({ savedKey, pending });
@@ -122,6 +179,15 @@ export function SortableList<T>({ items, getId, getLabel, onReorder, renderItem,
     if (!next) return;
     if (pending) setAnnouncement("Wait for the save to finish, then move it again.");
     else onReorder(next);
+  };
+  const dragOver = (self: string, x: number, y: number) => {
+    const over = tileUnder(x, y, self);
+    if (!over) return;
+    setShown((cur) => {
+      const base = cur ?? ids;
+      const next = moveTo(base, self, over);
+      return next.join(" ") === base.join(" ") ? cur : next;
+    });
   };
   const ordered = canDrag && shown ? shown.map((id) => items[ids.indexOf(id)]).filter((x): x is T => x !== undefined) : items;
   const listClass = cn(grid ? "grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5" : "divide-y divide-border border border-border", layout === "stacked" && "@container", className);
@@ -142,6 +208,13 @@ export function SortableList<T>({ items, getId, getLabel, onReorder, renderItem,
     );
     const rowClass = cn(grid ? "flex min-w-0 flex-col gap-1 border border-border p-2" : layout === "stacked" ? "flex min-w-0 flex-col gap-1 px-3 py-2 @xl:flex-row @xl:items-center @xl:gap-3 @xl:px-4" : "flex min-w-0 items-center gap-3 px-3 py-2 sm:px-4");
     const content = <div className="min-w-0 flex-1">{renderItem(item, index)}</div>;
+    if (canDrag && grid) {
+      return (
+        <DragTile key={id} id={id} className={rowClass} locked={pending} onDragOver={dragOver} onDragEnd={finishDrag} boxClass={boxClass} buttons={buttons}>
+          {content}
+        </DragTile>
+      );
+    }
     if (canDrag) {
       return (
         <DragRow key={id} id={id} className={rowClass} locked={pending} onDragEnd={finishDrag} boxClass={boxClass} buttons={buttons}>
@@ -158,7 +231,13 @@ export function SortableList<T>({ items, getId, getLabel, onReorder, renderItem,
   });
   return (
     <>
-      {canDrag ? (
+      {canDrag && grid ? (
+        <ul ref={list} aria-label={label} aria-busy={pending || undefined} className={cn(listClass, "relative")}>
+          <AnimatePresence initial={false} mode="popLayout">
+            {rows}
+          </AnimatePresence>
+        </ul>
+      ) : canDrag ? (
         <Reorder.Group as="ul" axis="y" values={shown ?? ids} onReorder={setShown} ref={list} aria-label={label} aria-busy={pending || undefined} className={listClass}>
           {rows}
         </Reorder.Group>
