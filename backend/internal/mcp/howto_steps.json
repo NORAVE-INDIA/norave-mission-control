@@ -232,14 +232,14 @@
   },
   {
     "id": "product_photos",
-    "title": "Choose a product's photos and lookbook pictures",
-    "keywords": ["product photos", "choose photos", "photo order", "lookbook", "main photo", "reorder photos"],
-    "why": "Choosing and ordering pictures is visual work, done on the screen.",
+    "title": "Choose a product's lookbook pictures",
+    "keywords": ["lookbook", "lookbook pictures", "reorder lookbook"],
+    "why": "Choosing lookbook pictures is visual work, done on the screen. Product photos use set_product_photos.",
     "perms": ["catalog.manage"],
     "fresh_code": false,
     "page": "/products",
-    "steps": ["Open Products and open the product.", "In its photos, add, remove or drag pictures into order; the lookbook part works the same way.", "Save, then publish when ready."],
-    "routes": ["PUT /products/{id}/images", "PUT /products/{id}/lookbook"]
+    "steps": ["Open Products and open the product.", "In its lookbook, add, remove or drag pictures into order.", "Save, then publish when ready."],
+    "routes": ["PUT /products/{id}/lookbook"]
   },
   {
     "id": "campaigns",

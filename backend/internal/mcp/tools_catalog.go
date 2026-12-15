@@ -216,7 +216,7 @@ var updateProductCard = Card{
 	Does:    "Saves changes to a product's fields into its draft: name, address, description, details and questions, SEO, size chart and fit note, tax and label facts, sub-brand and more.",
 	When:    "Read it with get_product first and send its version with only the fields that change, named as get_product names them. Sizes use update_sizes, prices schedule_price; publish makes it live.",
 	Returns: "the product as saved, with its new version. If someone saved in between, it says so; read it again.",
-	Rules:   "Store text is Markdown. Run check_words on every text first. Photos and the lookbook are not changed here.",
+	Rules:   "Store text is Markdown. Run check_words on every text first. Photos use set_product_photos; the lookbook is not changed here.",
 	Next:    "Tell the person it is saved as a draft, and offer publish.",
 	Screen:  "Products, open the product, edit the field, Save.",
 	Input: object([]string{"id", "version", "changes"}, map[string]any{
@@ -241,6 +241,34 @@ var updateProductCard = Card{
 		}
 		body["version"] = v
 		return s.call(ctx, http.MethodPatch, "/products/"+id, nil, body)
+	},
+}
+
+var setProductPhotosCard = Card{
+	Name: "set_product_photos", Title: "Choose a product's photos", Part: "Catalog", Kind: Draft, Perm: auth.PermCatalogManage,
+	Does:    "Sets which photos from the media library a product shows and in what order; the first is the main photo.",
+	When:    "Send the whole list: read get_product first and keep the photos not asked to change. upload_photo and finish_upload add new photos to the library and give their ids.",
+	Returns: "the product as saved, with its photos.",
+	Rules:   "At most 10 photos, each once. On a live product the new photos wait in its draft until publish.",
+	Next:    "Offer publish to show the photos to shoppers.",
+	Screen:  "Products, open the product, Photos.",
+	Input: object([]string{"id", "photo_ids"}, map[string]any{
+		"id":        productIDInput,
+		"photo_ids": map[string]any{"type": "array", "maxItems": 10, "items": map[string]any{"type": "string"}, "description": "Every photo's id from the media library, main photo first; an empty list takes all photos off."},
+	}),
+	Covers: []string{"PUT /products/{id}/images"},
+	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
+		id, err := idArg(args, "id", "product")
+		if err != nil {
+			return nil, err
+		}
+		// A list that is not all ids would shrink to fewer photos and quietly take the rest off, so it is refused.
+		raw, isList := args["photo_ids"].([]any)
+		ids := stringList(raw)
+		if !isList || len(ids) != len(raw) {
+			return nil, plainError("Send photo_ids as a list of photo ids from the media library, main photo first.")
+		}
+		return s.call(ctx, http.MethodPut, "/products/"+id+"/images", nil, map[string]any{"asset_ids": ids})
 	},
 }
 
