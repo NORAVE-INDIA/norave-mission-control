@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { SortableList, moveId } from "./sortable-list";
+import { SortableList, moveId, moveTo } from "./sortable-list";
 
 type Row = { id: string; name: string };
 const ROWS: Row[] = [
@@ -88,5 +88,14 @@ describe("SortableList", () => {
     await user.keyboard("{Enter}");
     expect(onReorder).not.toHaveBeenCalled();
     expect(down).toHaveFocus();
+  });
+});
+
+describe("moveTo", () => {
+  it("puts the dragged tile in the place of the one under it", () => {
+    expect(moveTo(["a", "b", "c", "d"], "a", "c")).toEqual(["b", "c", "a", "d"]);
+    expect(moveTo(["a", "b", "c", "d"], "d", "b")).toEqual(["a", "d", "b", "c"]);
+    expect(moveTo(["a", "b"], "a", "a")).toEqual(["a", "b"]);
+    expect(moveTo(["a", "b"], "a", "z")).toEqual(["a", "b"]);
   });
 });
