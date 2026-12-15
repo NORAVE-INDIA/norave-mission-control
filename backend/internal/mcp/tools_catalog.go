@@ -272,6 +272,41 @@ var setProductPhotosCard = Card{
 	},
 }
 
+var draftSEOCard = Card{
+	Name: "draft_seo", Title: "Draft search words with AI", Part: "Catalog", Kind: Read, Perm: auth.PermCatalogManage,
+	Does:    "Drafts a product's or collection's search title and description with AI from its own facts, checked against the house rules. Nothing is saved.",
+	When:    "Before saving seo_title and seo_description with update_product or save_collection. write starts fresh; rephrase, shorter and luxury work on the current words, or on title and description when sent. It can take up to a minute and uses the AI plan, so call it once and only when asked for search words.",
+	Returns: "the drafted title and description, and problems when an answer still breaks a house rule.",
+	Rules:   "Show the draft to the person; save it only when they want it, after check_words.",
+	Next:    "Offer to save it with update_product (seo_title, seo_description) or save_collection.",
+	Screen:  "Products or Collections, open it, Search, the AI button.",
+	Input: object([]string{"kind", "id", "action"}, map[string]any{
+		"kind":        map[string]any{"type": "string", "enum": []string{"product", "collection"}, "description": "product or collection."},
+		"id":          text("The product's or collection's id.", 36),
+		"action":      map[string]any{"type": "string", "enum": []string{"write", "rephrase", "shorter", "luxury"}, "description": "write, rephrase, shorter or luxury."},
+		"title":       text("rephrase, shorter or luxury: the title to work on, if not the saved one.", 200),
+		"description": text("rephrase, shorter or luxury: the description to work on, if not the saved one.", 400),
+	}),
+	Covers: []string{"POST /products/{id}/seo-draft", "POST /collections/{id}/seo-draft"},
+	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
+		kind := argString(args, "kind")
+		if kind != "product" && kind != "collection" {
+			return nil, plainError("kind must be product or collection.")
+		}
+		id, err := idArg(args, "id", kind)
+		if err != nil {
+			return nil, err
+		}
+		body := map[string]any{"action": argString(args, "action")}
+		for _, k := range []string{"title", "description"} {
+			if _, ok := args[k]; ok {
+				body[k] = argString(args, k)
+			}
+		}
+		return s.call(ctx, http.MethodPost, "/"+kind+"s/"+id+"/seo-draft", nil, body)
+	},
+}
+
 var duplicateProductCard = Card{
 	Name: "duplicate_product", Title: "Copy a product", Part: "Catalog", Kind: Draft, Perm: auth.PermCatalogManage,
 	Does:    "Makes a draft copy of a product, with its fields and sizes, to start a similar one.",

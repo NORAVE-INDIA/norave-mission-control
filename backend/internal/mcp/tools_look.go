@@ -24,7 +24,7 @@ func allCards() []Card {
 		whoamiCard, howtoCard, searchCard, whatsNewCard, markNewsSeenCard, checkWordsCard,
 		getSiteCard, siteChangesCard, siteVersionsCard, savePageCard, updateSiteCard, previewLinkCard, previewEmailCard, testEmailCard,
 		publishSiteCard, setStoreModeCard, discardDraftCard, restoreVersionCard,
-		listProductsCard, getProductCard, createProductCard, updateProductCard, setProductPhotosCard, duplicateProductCard, updateSizesCard, setSizeSellingCard,
+		listProductsCard, getProductCard, createProductCard, updateProductCard, setProductPhotosCard, draftSEOCard, duplicateProductCard, updateSizesCard, setSizeSellingCard,
 		schedulePriceCard, endPriceCard, getDiscountsCard, saveDiscountCard, setDiscountActiveCard,
 		getSizeChartsCard, saveSizeChartCard, getSubBrandsCard, saveSubBrandCard,
 		amazonCheckCard, runAmazonCheckCard, setAmazonSKUCard,
