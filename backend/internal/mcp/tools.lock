@@ -156,6 +156,7 @@ set_cost: cost_paise,product_id
 set_discount_active: active,id
 set_look_pins: id,pins
 set_order_alerts: on
+set_product_photos: id,photo_ids
 set_purchase_order_state: action,id,version
 set_recurring_state: action,id,version
 set_share_link_active: active,id

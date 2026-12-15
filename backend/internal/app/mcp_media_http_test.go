@@ -129,6 +129,16 @@ func TestMCPPhotosHTTP(t *testing.T) {
 		t.Fatalf("restored photo: %v", back)
 	}
 
+	// A product's photos from the library: set, then taken off again.
+	hat := c.newProduct("mcp photo hat", "")
+	shown := asMap(call("set_product_photos", map[string]any{"id": hat, "photo_ids": []string{id}}))
+	if imgs, _ := shown["images"].([]any); len(imgs) != 1 || imgs[0].(map[string]any)["asset_id"] != id {
+		t.Fatalf("the product shows the photo: %v", shown["images"])
+	}
+	if imgs, _ := asMap(call("set_product_photos", map[string]any{"id": hat, "photo_ids": []string{}}))["images"].([]any); len(imgs) != 0 {
+		t.Fatalf("the photos are taken off: %v", imgs)
+	}
+
 	// A 3D model for a piece on the clothing rail: the same upload address, then the rail takes it.
 	coat := c.newProduct("mcp model coat", "")
 	yes("update_clothing_rail", map[string]any{"action": "add", "product_ids": []string{coat}}, "to the clothing rail")
