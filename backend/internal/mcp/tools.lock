@@ -36,6 +36,7 @@ discard_changes: id,kind
 discard_invoice_draft: id
 discard_site_draft: 
 dispatch_batch: id,version
+draft_seo: action,id,kind
 duplicate_product: id
 email_invoice: id
 end_price: how,price_id,product_id,size_id
