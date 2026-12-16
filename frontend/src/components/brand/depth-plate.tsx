@@ -1,8 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { domAnimation, LazyMotion, m, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react";
-import { useRef } from "react";
+import { AnimatePresence, domAnimation, LazyMotion, m, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react";
+import { useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -23,6 +23,8 @@ type Props = {
   mark?: "night-light" | "sky-dark" | "none";
   /** Which part of the photo stays in frame, as a CSS object position, for example "50% 70%". */
   focus?: string;
+  /** Several photos shown in turn, each with its own focus, in place of src and focus. */
+  photos?: readonly { src: string; focus: string }[];
   /** What the pointer does: tilts the whole plate in 3D, or slowly zooms the photo and drifts it toward the pointer. */
   hover?: "tilt" | "zoom";
 };
@@ -31,6 +33,9 @@ const MARK = {
   "night-light": "on-photo right-[6%] top-[9%] hidden size-32 opacity-30 sm:block lg:size-40",
   "sky-dark": "on-sky right-[7%] top-[7%] size-24 opacity-30 sm:size-32 lg:size-44",
 } as const;
+
+/** How long each photo of a carousel stays before the next fades in, in seconds. */
+const HOLD = 7;
 
 const SPRING = { stiffness: 140, damping: 22, mass: 0.6 };
 /** Slow and settled, so the zoom reads as a breath rather than a snap. */
@@ -42,7 +47,10 @@ const ZOOM_SPRING = { stiffness: 50, damping: 20, mass: 1 };
  * zooms the photo while the horse turns; the pointer tilts the whole plate a few
  * degrees so the layers separate in 3D. Still for people who ask for less motion.
  */
-export function DepthPlate({ src, eyebrow, title, subtitle, heading = "p", className, priority, mark = "night-light", focus = "50% 50%", hover = "tilt" }: Props) {
+export function DepthPlate({ src, eyebrow, title, subtitle, heading = "p", className, priority, mark = "night-light", focus = "50% 50%", hover = "tilt", photos }: Props) {
+  const [shown, setShown] = useState(0);
+  const photo = photos?.[shown % photos.length] ?? { src, focus };
+  const next = () => photos && setShown((i) => (i + 1) % photos.length);
   const ref = useRef<HTMLElement>(null);
   const still = useReducedMotion() ?? false;
 
@@ -90,7 +98,19 @@ export function DepthPlate({ src, eyebrow, title, subtitle, heading = "p", class
         <m.div className="absolute inset-0 [transform-style:preserve-3d]" style={tilting ? { rotateX: tiltX, rotateY: tiltY } : undefined}>
           <m.div className="brand-settle absolute -inset-[4%]" style={still ? undefined : { y: photoY, scale: photoScale }}>
             <m.div className="absolute inset-0" style={zooming ? { scale: zoom, x: driftX, y: driftY } : undefined}>
-              <Image src={src} alt="" fill priority={priority} sizes="(min-width: 1024px) 70vw, 100vw" className="object-cover" style={{ objectPosition: focus }} />
+              <AnimatePresence initial={false}>
+                <m.div
+                  key={photo.src}
+                  className="absolute inset-0"
+                  initial={{ opacity: 0, scale: 1.04 }}
+                  animate={{ opacity: 1, scale: still || !photos ? 1 : 1.06 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ opacity: { duration: 1.2, ease: [0.23, 1, 0.32, 1] }, scale: { duration: HOLD + 1.2, ease: "linear" } }}
+                >
+                  {/* objectPosition: the photo's focus point, which no class can hold */}
+                  <Image src={photo.src} alt="" fill priority={priority && photo.src === (photos?.[0]?.src ?? src)} sizes="(min-width: 1024px) 70vw, 100vw" className="object-cover" style={{ objectPosition: photo.focus }} />
+                </m.div>
+              </AnimatePresence>
             </m.div>
           </m.div>
           <div className="photo-scrim film-grain absolute inset-0" />
@@ -113,6 +133,35 @@ export function DepthPlate({ src, eyebrow, title, subtitle, heading = "p", class
             </Heading>
             <BrandRule className="brand-rise max-w-xs opacity-70 [animation-delay:220ms]" />
             {subtitle ? <p className="brand-rise max-w-md text-sm opacity-80 [animation-delay:300ms]">{subtitle}</p> : null}
+            {photos && photos.length > 1 ? (
+              <div className="brand-rise mt-2 flex max-w-xs gap-2 [animation-delay:380ms]">
+                {photos.map((p, i) => (
+                  <button
+                    key={p.src}
+                    type="button"
+                    aria-label={`Show photo ${i + 1} of ${photos.length}`}
+                    aria-current={i === shown}
+                    onClick={() => setShown(i)}
+                    className="group flex h-6 flex-1 items-center"
+                  >
+                    <span className="relative h-px w-full overflow-hidden bg-current/30 transition-[height] group-hover:h-0.5">
+                      {i === shown ? (
+                        <m.span
+                          key={shown}
+                          className="absolute inset-0 origin-left bg-current"
+                          initial={{ scaleX: still ? 1 : 0 }}
+                          animate={{ scaleX: 1 }}
+                          transition={{ duration: still ? 0 : HOLD, ease: "linear" }}
+                          onAnimationComplete={still ? undefined : next}
+                        />
+                      ) : i < shown ? (
+                        <span className="absolute inset-0 bg-current/70" />
+                      ) : null}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </m.div>
         </m.div>
       </section>
