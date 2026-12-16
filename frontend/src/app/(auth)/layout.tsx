@@ -2,20 +2,21 @@ import { Hammer } from "lucide-react";
 import Link from "next/link";
 
 import { DepthPlate } from "@/components/brand/depth-plate";
+import { HOUSE_PHOTOS } from "@/components/brand/house-photos";
 import { AuthWordmark } from "@/features/auth/components/auth-wordmark";
 
-/** Sign in pages: the desert plate on one side (a band on phones), the form on a stitched card on the other. */
+/** Sign in pages: the NORAVÉ photographs in turn on one side (a band on phones), the form on a stitched card on the other. */
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <main id="main" className="grid min-h-dvh lg:grid-cols-[1.15fr_1fr]">
       <DepthPlate
-        src="/brand/desert.webp"
+        src={HOUSE_PHOTOS[0].src}
+        photos={HOUSE_PHOTOS}
         eyebrow="Mission Control"
         title="The house of NORAVÉ, run from one quiet room."
         subtitle="Hats, belts, boots and wallets, and everything behind them."
         className="h-72 sm:h-80 lg:sticky lg:top-0 lg:h-dvh"
         priority
-        focus="50% 68%"
         mark="none"
         hover="zoom"
       />
