@@ -1,8 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { AnimatePresence, domAnimation, LazyMotion, m, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react";
-import { useRef, useState } from "react";
+import { animate, type AnimationPlaybackControls, domAnimation, LazyMotion, m, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -49,10 +49,22 @@ const ZOOM_SPRING = { stiffness: 50, damping: 20, mass: 1 };
  */
 export function DepthPlate({ src, eyebrow, title, subtitle, heading = "p", className, priority, mark = "night-light", focus = "50% 50%", hover = "tilt", photos }: Props) {
   const [shown, setShown] = useState(0);
-  const photo = photos?.[shown % photos.length] ?? { src, focus };
-  const next = () => photos && setShown((i) => (i + 1) % photos.length);
-  const ref = useRef<HTMLElement>(null);
+  const list = photos?.length ? photos : [{ src, focus }];
+  const turning = !!photos && photos.length > 1;
   const still = useReducedMotion() ?? false;
+  // The current photo's progress, 0 to 1; paused while the pointer rests on the plate.
+  const fill = useMotionValue(0);
+  const run = useRef<AnimationPlaybackControls | null>(null);
+  const resting = useRef(false);
+  useEffect(() => {
+    fill.set(0);
+    if (!turning || still) return;
+    const c = animate(fill, 1, { duration: HOLD, ease: "linear", onComplete: () => setShown((i) => (i + 1) % list.length) });
+    if (resting.current) c.pause();
+    run.current = c;
+    return () => c.stop();
+  }, [shown, turning, still, fill, list.length]);
+  const ref = useRef<HTMLElement>(null);
 
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
   const photoY = useTransform(scrollYProgress, [0, 1], ["0%", "16%"]);
@@ -80,7 +92,14 @@ export function DepthPlate({ src, eyebrow, title, subtitle, heading = "p", class
     py.set((e.clientY - r.top) / r.height - 0.5);
     over.set(1);
   };
+  const onEnter = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.pointerType !== "mouse") return;
+    resting.current = true;
+    run.current?.pause();
+  };
   const onLeave = () => {
+    resting.current = false;
+    run.current?.play();
     px.set(0);
     py.set(0);
     over.set(0);
@@ -91,6 +110,7 @@ export function DepthPlate({ src, eyebrow, title, subtitle, heading = "p", class
     <LazyMotion features={domAnimation}>
       <section
         ref={ref}
+        onPointerEnter={onEnter}
         onPointerMove={onMove}
         onPointerLeave={onLeave}
         className={cn("relative isolate overflow-hidden bg-ink [perspective:1400px]", className)}
@@ -98,19 +118,18 @@ export function DepthPlate({ src, eyebrow, title, subtitle, heading = "p", class
         <m.div className="absolute inset-0 [transform-style:preserve-3d]" style={tilting ? { rotateX: tiltX, rotateY: tiltY } : undefined}>
           <m.div className="brand-settle absolute -inset-[4%]" style={still ? undefined : { y: photoY, scale: photoScale }}>
             <m.div className="absolute inset-0" style={zooming ? { scale: zoom, x: driftX, y: driftY } : undefined}>
-              <AnimatePresence initial={false}>
+              {list.map((p, i) => (
                 <m.div
-                  key={photo.src}
+                  key={p.src}
                   className="absolute inset-0"
-                  initial={{ opacity: 0, scale: 1.04 }}
-                  animate={{ opacity: 1, scale: still || !photos ? 1 : 1.06 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ opacity: { duration: 1.2, ease: [0.23, 1, 0.32, 1] }, scale: { duration: HOLD + 1.2, ease: "linear" } }}
+                  initial={false}
+                  animate={{ opacity: i === shown ? 1 : 0, scale: turning && !still && i === shown ? 1.06 : 1 }}
+                  transition={{ opacity: { duration: 1.2, ease: [0.23, 1, 0.32, 1] }, scale: { duration: i === shown ? HOLD + 1.2 : 1.2, ease: "linear" } }}
                 >
                   {/* objectPosition: the photo's focus point, which no class can hold */}
-                  <Image src={photo.src} alt="" fill priority={priority && photo.src === (photos?.[0]?.src ?? src)} sizes="(min-width: 1024px) 70vw, 100vw" className="object-cover" style={{ objectPosition: photo.focus }} />
+                  <Image src={p.src} alt="" fill priority={priority && i === 0} sizes="(min-width: 1024px) 70vw, 100vw" className="object-cover" style={{ objectPosition: p.focus }} />
                 </m.div>
-              </AnimatePresence>
+              ))}
             </m.div>
           </m.div>
           <div className="photo-scrim film-grain absolute inset-0" />
@@ -133,27 +152,20 @@ export function DepthPlate({ src, eyebrow, title, subtitle, heading = "p", class
             </Heading>
             <BrandRule className="brand-rise max-w-xs opacity-70 [animation-delay:220ms]" />
             {subtitle ? <p className="brand-rise max-w-md text-sm opacity-80 [animation-delay:300ms]">{subtitle}</p> : null}
-            {photos && photos.length > 1 ? (
+            {turning ? (
               <div className="brand-rise mt-2 flex max-w-xs gap-2 [animation-delay:380ms]">
-                {photos.map((p, i) => (
+                {list.map((p, i) => (
                   <button
                     key={p.src}
                     type="button"
-                    aria-label={`Show photo ${i + 1} of ${photos.length}`}
+                    aria-label={`Show photo ${i + 1} of ${list.length}`}
                     aria-current={i === shown}
                     onClick={() => setShown(i)}
-                    className="group flex h-6 flex-1 items-center"
+                    className="group flex h-11 flex-1 items-center"
                   >
                     <span className="relative h-px w-full overflow-hidden bg-current/30 transition-[height] group-hover:h-0.5">
                       {i === shown ? (
-                        <m.span
-                          key={shown}
-                          className="absolute inset-0 origin-left bg-current"
-                          initial={{ scaleX: still ? 1 : 0 }}
-                          animate={{ scaleX: 1 }}
-                          transition={{ duration: still ? 0 : HOLD, ease: "linear" }}
-                          onAnimationComplete={still ? undefined : next}
-                        />
+                        <m.span className="absolute inset-0 origin-left bg-current" style={{ scaleX: still ? 1 : fill }} />
                       ) : i < shown ? (
                         <span className="absolute inset-0 bg-current/70" />
                       ) : null}
