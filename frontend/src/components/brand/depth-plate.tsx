@@ -23,6 +23,8 @@ type Props = {
   mark?: "night-light" | "sky-dark" | "none";
   /** Which part of the photo stays in frame, as a CSS object position, for example "50% 70%". */
   focus?: string;
+  /** Where the photo sits inside the plate, for example "lg:left-[42%]" to keep it to the right on wide screens. */
+  photoFrame?: string;
   /** Several photos shown in turn, each with its own focus, in place of src and focus. */
   photos?: readonly { src: string; focus: string }[];
   /** What the pointer does: tilts the whole plate in 3D, or slowly zooms the photo and drifts it toward the pointer. */
@@ -47,7 +49,7 @@ const ZOOM_SPRING = { stiffness: 50, damping: 20, mass: 1 };
  * zooms the photo while the horse turns; the pointer tilts the whole plate a few
  * degrees so the layers separate in 3D. Still for people who ask for less motion.
  */
-export function DepthPlate({ src, eyebrow, title, subtitle, heading = "p", className, priority, mark = "night-light", focus = "50% 50%", hover = "tilt", photos }: Props) {
+export function DepthPlate({ src, eyebrow, title, subtitle, heading = "p", className, priority, mark = "night-light", focus = "50% 50%", hover = "tilt", photos, photoFrame }: Props) {
   const [shown, setShown] = useState(0);
   const list = photos?.length ? photos : [{ src, focus }];
   const turning = !!photos && photos.length > 1;
@@ -116,7 +118,7 @@ export function DepthPlate({ src, eyebrow, title, subtitle, heading = "p", class
         className={cn("relative isolate overflow-hidden bg-ink [perspective:1400px]", className)}
       >
         <m.div className="absolute inset-0 [transform-style:preserve-3d]" style={tilting ? { rotateX: tiltX, rotateY: tiltY } : undefined}>
-          <m.div className="brand-settle absolute -inset-[4%]" style={still ? undefined : { y: photoY, scale: photoScale }}>
+          <m.div className={cn("brand-settle absolute -inset-[4%]", photoFrame)} style={still ? undefined : { y: photoY, scale: photoScale }}>
             <m.div className="absolute inset-0" style={zooming ? { scale: zoom, x: driftX, y: driftY } : undefined}>
               {list.map((p, i) => (
                 <m.div
