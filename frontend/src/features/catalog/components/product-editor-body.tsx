@@ -27,8 +27,8 @@ import { mapApiError } from "../lib/form-errors";
 import { FIELD_KEYS, formKeyOf, isDirty, toFormValues, toPatch, type FieldKey, type ProductFormValues } from "../lib/product-form";
 import { productFormSchema } from "../lib/product-form-schema";
 import { useUnsavedGuard } from "../lib/unsaved-guard";
-import { jumpToSection, useActiveSection } from "../lib/use-active-section";
-import { sectionFor, sectionsFor } from "../lib/readiness";
+import { jumpToItem, jumpToSection, useActiveSection } from "../lib/use-active-section";
+import { sectionsFor } from "../lib/readiness";
 import { AmazonSection } from "./amazon-section";
 import { BasicsSection } from "./basics-section";
 import { EditorHeader } from "./editor-header";
@@ -190,7 +190,9 @@ export function ProductEditorBody({ product }: { product: Product }) {
           sellState={now.sell_state}
           onSellState={editable ? (v) => !update.isPending && form.setValue("sell_state", v, { shouldDirty: true }) : undefined}
         />
-        <WhereItShows product={product} />
+        <NewsPart row={product.id} part="categories">
+          <WhereItShows product={product} />
+        </NewsPart>
         {reason && product.status !== "archived" ? (
           <div role="status" className="flex flex-wrap items-center justify-between gap-3 border border-border bg-surface px-4 py-3 text-sm text-foreground">
             <span>{reason}</span>
@@ -249,7 +251,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
         facts={facts}
         ask={ask}
         onClose={() => setAsk(null)}
-        onJump={(item) => jumpToSection(sectionFor(item))}
+        onJump={jumpToItem}
         onDone={showNotice}
         onRestored={(r) => {
           void reload();

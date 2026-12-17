@@ -76,6 +76,14 @@ export function sectionFor(item: Pick<ReadinessItem, "code" | "section">): Secti
   return CODE_SECTION[item.code] ?? (IDS.has(item.section) ? (item.section as SectionId) : "basics");
 }
 
+/** Readiness codes fixed outside the sections, by the id of the panel that fixes them (E3c). */
+const CODE_PANEL: Record<string, string> = { NO_CATEGORY: "where-it-shows-panel" };
+
+/** The page address piece a readiness item jumps to: its panel, else its section. */
+export function itemAnchor(item: Pick<ReadinessItem, "code" | "section">): string {
+  return CODE_PANEL[item.code] ?? sectionAnchor(sectionFor(item));
+}
+
 /** The page address piece that scrolls to a section. */
 export function sectionAnchor(id: SectionId): string {
   return `section-${id}`;

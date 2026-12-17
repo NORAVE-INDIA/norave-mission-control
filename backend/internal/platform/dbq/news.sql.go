@@ -923,6 +923,53 @@ func (q *Queries) NewsListJoins(ctx context.Context, arg NewsListJoinsParams) ([
 	return items, nil
 }
 
+const newsLiveNoCategory = `-- name: NewsLiveNoCategory :many
+SELECT p.id::text AS row_id, p.name::text AS product,
+       (p.id::text || '-' || extract(epoch FROM COALESCE(p.published_at, p.created_at))::bigint::text)::text AS item_key,
+       COALESCE(p.published_at, p.created_at)::timestamptz AS at
+FROM catalog.products p
+WHERE p.deleted_at IS NULL AND p.status = 'active'
+  AND NOT EXISTS (SELECT 1 FROM catalog.collection_products cp JOIN catalog.collections c ON c.id = cp.collection_id
+                  WHERE cp.product_id = p.id AND c.deleted_at IS NULL AND c.status = 'active')
+ORDER BY p.name
+LIMIT 100
+`
+
+type NewsLiveNoCategoryRow struct {
+	RowID   string    `json:"row_id"`
+	Product string    `json:"product"`
+	ItemKey string    `json:"item_key"`
+	At      time.Time `json:"at"`
+}
+
+// E3c: a live product in no category on the store (no published category holds it), so a shopper browsing never
+// meets it. Worked out on read; keyed by the product and when it was last published, so publishing it again while it
+// is still in no category is news again.
+func (q *Queries) NewsLiveNoCategory(ctx context.Context) ([]NewsLiveNoCategoryRow, error) {
+	rows, err := q.db.Query(ctx, newsLiveNoCategory)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsLiveNoCategoryRow{}
+	for rows.Next() {
+		var i NewsLiveNoCategoryRow
+		if err := rows.Scan(
+			&i.RowID,
+			&i.Product,
+			&i.ItemKey,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsLooked = `-- name: NewsLooked :many
 SELECT tab, looked_at FROM admin.news_looked WHERE staff_id = $1::uuid
 `

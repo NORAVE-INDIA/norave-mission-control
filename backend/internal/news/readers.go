@@ -188,6 +188,19 @@ func unseen(ctx context.Context, q *dbq.Queries, a ask, kind string, items []Ite
 	return out, nil
 }
 
+// liveNoCategory is a live product no published category holds (E3c); it goes once a published category holds it.
+func liveNoCategory(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+	rows, err := q.NewsLiveNoCategory(ctx)
+	if err != nil || len(rows) == 0 {
+		return []Item{}, err
+	}
+	items := make([]Item, 0, len(rows))
+	for _, r := range rows {
+		items = append(items, Item{Key: r.ItemKey, Row: r.RowID, Line: r.Product + " is live but in no category on the store", At: r.At})
+	}
+	return unseen(ctx, q, a, "live_no_category", items)
+}
+
 // siteLinkBroken is a link on the live site that leads to a page no longer on the store (E1d): a product hidden or
 // deleted after the menu, footer or a page that links to it was published. Keyed by the problem's words, so each
 // broken link is its own news; it goes once the link is fixed and published, or the page is back on the store.

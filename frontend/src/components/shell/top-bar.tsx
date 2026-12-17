@@ -18,7 +18,7 @@ export function TopBar() {
   // The shortcut is the same everywhere (Ctrl or Cmd K); the hint shows the key this computer has.
   const mac = useSyncExternalStore(noChange, onMac, () => false);
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background/90 px-2 backdrop-blur-md sm:px-4">
+    <header data-sticky-top className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background/90 px-2 backdrop-blur-md sm:px-4">
       <span className="relative">
         <SidebarTrigger aria-label="Open or close the menu" className="size-11 md:size-9" />
         <MenuNews />

@@ -154,6 +154,7 @@ type Product struct {
 	Options            Options           `json:"options"`
 	Variants           []Variant         `json:"variants"`
 	Collections        []NameRef         `json:"collections"`
+	InStoreCategory    bool              `json:"-"` // a published category holds it, for Readiness (E3c)
 	SlugHistory        []SlugHistoryItem `json:"slug_history"`
 	Readiness          []ReadinessItem   `json:"readiness"`
 	SkippedImages      int               `json:"skipped_images,omitempty"`

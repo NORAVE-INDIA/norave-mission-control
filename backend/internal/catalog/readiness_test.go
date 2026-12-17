@@ -17,9 +17,10 @@ func completeProduct() *Product {
 		Description: "A felt hat.", SEODescription: "Felt hat.", HSNCode: "6506", GSTRatePercent: &rate,
 		MakerKind: "manufacturer", MakerName: "Agra Works", MakerAddress: "Agra", NetQuantityCount: &count, NetQuantityUnit: "unit",
 		MadeMonth: &month, MadeKind: "manufacture", CarePhone: "+91 98765 43210", GSTOverRatePercent: &over, GSTBandLimitPaise: &limit,
-		Images:   []Image{{AssetID: "a"}},
-		Variants: []Variant{{Status: "active", StockOnHand: 4, Price: &PriceView{PricePaise: 149900}, Barcode: &BarcodeView{Code: "2000000000015", Kind: BarcodeInHouse}}},
-		Details:  []Detail{{Label: "Material", Value: "Wool felt"}},
+		Images:          []Image{{AssetID: "a"}},
+		Variants:        []Variant{{Status: "active", StockOnHand: 4, Price: &PriceView{PricePaise: 149900}, Barcode: &BarcodeView{Code: "2000000000015", Kind: BarcodeInHouse}}},
+		Details:         []Detail{{Label: "Material", Value: "Wool felt"}},
+		InStoreCategory: true,
 	}
 }
 
@@ -111,6 +112,14 @@ func TestReadinessBandEdge(t *testing.T) {
 	p.Variants = []Variant{{Status: "active", StockOnHand: 1, Price: &PriceView{PricePaise: 280000}}}
 	if _, ok := codes(Readiness(p))["GST_BAND_EDGE"]; ok {
 		t.Error("no band, no edge warning")
+	}
+}
+
+func TestReadinessNoCategoryIsAWarningOnly(t *testing.T) {
+	p := completeProduct()
+	p.InStoreCategory = false
+	if got := codes(Readiness(p)); len(got) != 1 || got["NO_CATEGORY"] != "warning" {
+		t.Errorf("in no category on the store: %v", got)
 	}
 }
 

@@ -164,7 +164,7 @@ VALUES (sqlc.arg(product_id), sqlc.arg(kind), sqlc.arg(value), sqlc.arg(position
 -- Reading a product ---------------------------------------------------------
 
 -- name: ListProductCollections :many
-SELECT c.id, c.name FROM catalog.collection_products cp JOIN catalog.collections c ON c.id = cp.collection_id
+SELECT c.id, c.name, c.status::text AS status FROM catalog.collection_products cp JOIN catalog.collections c ON c.id = cp.collection_id
 WHERE cp.product_id = $1 AND c.deleted_at IS NULL ORDER BY c.position, c.id;
 
 -- name: ProductCategories :many

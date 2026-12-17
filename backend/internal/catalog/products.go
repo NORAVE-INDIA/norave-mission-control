@@ -185,6 +185,7 @@ func (s *Service) fillProduct(ctx context.Context, p *Product, wc workCopy) erro
 	}
 	for _, c := range cols {
 		p.Collections = append(p.Collections, NameRef{ID: c.ID, Name: c.Name})
+		p.InStoreCategory = p.InStoreCategory || c.Status == publish.Active
 	}
 	hist, err := s.q.ListProductSlugHistory(ctx, p.ID)
 	if err != nil {

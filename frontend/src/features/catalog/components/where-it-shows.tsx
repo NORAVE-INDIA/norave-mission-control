@@ -98,9 +98,9 @@ export function WhereItShows({ product }: { product: Product }) {
   const swap = { initial: { opacity: 0 }, animate: { opacity: 1, transition: { duration: duration.fast, ease } }, exit: { opacity: 0, transition: { duration: duration.fast * 0.6, ease: easeInOut } } };
 
   return (
-    <section aria-labelledby="where-it-shows" className="grid gap-3 border border-border p-4 sm:px-5">
+    <section id="where-it-shows-panel" aria-labelledby="where-it-shows" className="scroll-mt-44 grid gap-3 border border-border p-4 sm:px-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="where-it-shows" className={LABEL}>
+        <h2 id="where-it-shows" tabIndex={-1} data-section-heading className={cn(LABEL, "outline-none focus-visible:underline")}>
           Where it shows
         </h2>
         <button type="button" onClick={() => jumpToSection("lookbook")} className="text-xs text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:underline">

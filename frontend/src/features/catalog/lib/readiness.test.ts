@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { GROUPS, grouped, groupOf, SECTIONS, sectionAnchor, sectionFor, sectionsFor, splitReadiness } from "./readiness";
+import { GROUPS, grouped, groupOf, itemAnchor, SECTIONS, sectionAnchor, sectionFor, sectionsFor, splitReadiness } from "./readiness";
 
 describe("readiness links", () => {
   it("sends each known code to its section", () => {
@@ -30,5 +30,9 @@ describe("readiness links", () => {
     ]);
     expect(r.required.map((i) => i.code)).toEqual(["A"]);
     expect(r.warnings.map((i) => i.code)).toEqual(["B"]);
+  });
+  it("sends In no category to the Where it shows panel, and the rest to their section", () => {
+    expect(itemAnchor({ code: "NO_CATEGORY", section: "basics" })).toBe("where-it-shows-panel");
+    expect(itemAnchor({ code: "NO_IMAGE", section: "x" })).toBe(sectionAnchor("images"));
   });
 });

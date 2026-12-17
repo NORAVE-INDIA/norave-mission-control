@@ -1,12 +1,14 @@
 "use client";
 
-import { AlarmClock, Bell, CheckCheck, Handshake, LifeBuoy, type LucideIcon, Package, SquareKanban, TriangleAlert, Truck } from "lucide-react";
+import { AlarmClock, Bell, CheckCheck, Handshake, Layers, LifeBuoy, type LucideIcon, Package, SquareKanban, TriangleAlert, Truck } from "lucide-react";
 import Link from "next/link";
 
 import { BlinkingDot } from "@/components/shared/blinking-dot/blinking-dot";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useSession } from "@/features/auth/components/session-provider";
 import { useBoard } from "@/features/board/api/board";
+import { useProducts } from "@/features/catalog/api/hooks";
+import { DEFAULT_FILTERS, toSearch } from "@/features/catalog/lib/product-filters";
 import { useTicketCounts } from "@/features/complaints/api/hooks";
 import { complaintsHint } from "@/features/complaints/api/schemas";
 import { useBalances } from "@/features/finance/api/expenses";
@@ -17,6 +19,9 @@ import { waited } from "@/features/orders/lib/orders";
 import { countText } from "@/features/visits/lib/demand";
 
 import { cardsText, navItemFor, newsLines, partnerLines } from "../lib/needs-you";
+
+/** Live products in no category (E3c): the list it opens is the one it counts. */
+const HOMELESS = { ...DEFAULT_FILTERS, collection: "none", status: "active" as const, size: 10 as const };
 
 type Line = { key: string; icon: LucideIcon; title: string; text: string; href?: string; mark?: Mark };
 
@@ -73,8 +78,10 @@ export function NeedsYou() {
   const tickets = useTicketCounts(orders);
   const board = useBoard(can("board.view"));
   const balances = useBalances(partners);
+  const manage = can("catalog.manage");
+  const homeless = useProducts(HOMELESS, manage);
   // The counts, cards and balances come quickly; the news can take a few seconds, so its lines fill in where they belong.
-  const loading = (orders && (today.isPending || tickets.isPending)) || (can("board.view") && board.isPending) || (partners && balances.isPending);
+  const loading = (orders && (today.isPending || tickets.isPending)) || (can("board.view") && board.isPending) || (partners && balances.isPending) || (manage && homeless.isPending);
 
   const cards = board.data ? cardsText(board.data.cards, board.data.me) : null;
   const lines: Line[] = [];
@@ -96,6 +103,8 @@ export function NeedsYou() {
   if (c && c.open > 0) {
     lines.push({ key: "complaints", icon: LifeBuoy, title: "Open complaints", text: `${countText(c.open)}, ${complaintsHint(c).toLowerCase()}`, href: can("support.view") ? "/complaints" : undefined });
   }
+  const h = homeless.data?.total ?? 0;
+  if (h > 0) lines.push({ key: "homeless", icon: Layers, title: "Live, in no category", text: `${countText(h)} to put in a category`, href: `/products?${toSearch({ ...HOMELESS, size: DEFAULT_FILTERS.size })}` });
   if (cards) lines.push({ key: "cards", icon: SquareKanban, title: "Your cards", text: cards, href: "/board", mark: boardNews });
   for (const [i, text] of partnerLines(balances.data).entries()) {
     lines.push({ key: `partner${i}`, icon: Handshake, title: "Between partners", text, href: "/expenses?view=balances" });

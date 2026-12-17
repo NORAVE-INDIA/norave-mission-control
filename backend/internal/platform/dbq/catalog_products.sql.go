@@ -357,13 +357,14 @@ func (q *Queries) InsertSubBrand(ctx context.Context, name string) (InsertSubBra
 
 const listProductCollections = `-- name: ListProductCollections :many
 
-SELECT c.id, c.name FROM catalog.collection_products cp JOIN catalog.collections c ON c.id = cp.collection_id
+SELECT c.id, c.name, c.status::text AS status FROM catalog.collection_products cp JOIN catalog.collections c ON c.id = cp.collection_id
 WHERE cp.product_id = $1 AND c.deleted_at IS NULL ORDER BY c.position, c.id
 `
 
 type ListProductCollectionsRow struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
 }
 
 // Reading a product ---------------------------------------------------------
@@ -376,7 +377,7 @@ func (q *Queries) ListProductCollections(ctx context.Context, productID string) 
 	items := []ListProductCollectionsRow{}
 	for rows.Next() {
 		var i ListProductCollectionsRow
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+		if err := rows.Scan(&i.ID, &i.Name, &i.Status); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

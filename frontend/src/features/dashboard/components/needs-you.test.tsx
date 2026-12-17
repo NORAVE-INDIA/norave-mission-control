@@ -70,4 +70,16 @@ describe("NeedsYou", () => {
     expect(line.querySelector("[data-dot]")).not.toBeNull();
     expect(screen.getAllByRole("link", { name: /Board|Your cards/ })).toHaveLength(1);
   });
+  it("shows the live products in no category to the people who can change categories, opening that list (E3c)", async () => {
+    granted = ["catalog.manage"];
+    const { calls } = stubApi([
+      (u) => (u.includes("/v1/news") ? [200, { items: [], looked: {} }] : undefined),
+      (u) => (u.includes("/v1/products?") ? [200, { items: [], total: 5, page: 1, size: 10 }] : undefined),
+    ]);
+    show();
+    const line = await screen.findByRole("link", { name: /Live, in no category/ });
+    expect(line).toHaveTextContent("5 to put in a category");
+    expect(line).toHaveAttribute("href", "/products?collection=none&status=active");
+    expect(calls.some((c) => c.url.includes("collection=none") && c.url.includes("status=active"))).toBe(true);
+  });
 });

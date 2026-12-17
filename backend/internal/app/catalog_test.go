@@ -28,6 +28,7 @@ func TestCatalogHTTP(t *testing.T) {
 	t.Run("duplicate", func(t *testing.T) { c.testDuplicate(t) })
 	t.Run("list_filters", func(t *testing.T) { c.testList(t) })
 	t.Run("collections", func(t *testing.T) { c.testCollections(t) })
+	t.Run("no_category_news", func(t *testing.T) { c.testNoCategoryNews(t) })
 	t.Run("publish_flow", func(t *testing.T) { c.testPublishFlow(t) })
 	t.Run("publish_guards", func(t *testing.T) { c.testPublishGuards(t) })
 	t.Run("sell_state", func(t *testing.T) { c.testSellState(t) })
