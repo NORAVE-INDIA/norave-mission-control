@@ -52,3 +52,8 @@ export const collectionSchema = z.object({
   deleted_at: z.string().nullish(),
 });
 export type Collection = z.infer<typeof collectionSchema>;
+
+/** One category as a product page shows it (E2b): in it now, in it on the store, and whether that waits for a publish. */
+export const productCategorySchema = z.object({ id: z.string(), name: z.string(), status: z.string(), in: z.boolean(), on_store: z.boolean(), waiting: z.boolean() });
+export type ProductCategory = z.infer<typeof productCategorySchema>;
+export const productCategoriesSchema = z.object({ items: z.array(productCategorySchema) });

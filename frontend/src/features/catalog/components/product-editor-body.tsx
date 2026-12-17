@@ -43,6 +43,7 @@ import { ReadinessPanel } from "./readiness-panel";
 import { RestoreDialog } from "./restore-dialog";
 import { SaveBar } from "./save-bar";
 import { SectionRail } from "./section-nav";
+import { WhereItShows } from "./where-it-shows";
 import { FitSection } from "./fit-section";
 import { SeoSection } from "./seo-section";
 import { StorySection } from "./story-section";
@@ -189,6 +190,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
           sellState={now.sell_state}
           onSellState={editable ? (v) => !update.isPending && form.setValue("sell_state", v, { shouldDirty: true }) : undefined}
         />
+        <WhereItShows product={product} />
         {reason && product.status !== "archived" ? (
           <div role="status" className="flex flex-wrap items-center justify-between gap-3 border border-border bg-surface px-4 py-3 text-sm text-foreground">
             <span>{reason}</span>
