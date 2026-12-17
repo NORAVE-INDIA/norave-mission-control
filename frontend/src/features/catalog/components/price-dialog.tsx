@@ -146,8 +146,8 @@ function Body({ product, kind, onClose, onDone }: Omit<Props, "kind"> & { kind: 
           ) : null}
         </div>
         {kind === "sale" ? (
-          <FormField id={endsId} label="Ends" error={errors.endsAt?.message}>
-            <Controller control={control} name="endsAt" render={({ field }) => <DateTimeField id={endsId} label="Ends" value={field.value} onChange={field.onChange} invalid={!!errors.endsAt} describedBy={errors.endsAt ? `${endsId}-error` : undefined} />} />
+          <FormField id={endsId} label="Ends" error={errors.endsAt?.message} hint="Shoppers see when the offer ends, and the regular price returns at that minute, in the bag and checkout too.">
+            <Controller control={control} name="endsAt" render={({ field }) => <DateTimeField id={endsId} label="Ends" value={field.value} onChange={field.onChange} invalid={!!errors.endsAt} describedBy={fieldProps(endsId, errors.endsAt?.message, true)["aria-describedby"]} />} />
           </FormField>
         ) : null}
         <FormField id={noteId} label="Note (optional)" error={errors.note?.message} hint={`Why, for the history. Up to ${NOTE_MAX} characters.`}>
