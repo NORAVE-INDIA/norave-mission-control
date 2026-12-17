@@ -165,7 +165,9 @@ function CategoryPick({ items, loading, failed, picked, onToggle }: PickProps) {
           return (
             <li key={c.id}>
               <button type="button" aria-pressed={on} onClick={() => onToggle(c.id)} className={cn("flex min-h-11 w-full items-center gap-3 border px-3 py-2 text-left text-sm outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring", on ? "border-foreground text-foreground" : "border-border text-muted-foreground hover:text-foreground")}>
-                <span className={cn("flex size-4 shrink-0 items-center justify-center border transition-colors duration-150", on ? "border-foreground bg-foreground text-background" : "border-border-strong")}>{on ? <Check aria-hidden strokeWidth={2} className="size-3" /> : null}</span>
+                <span className={cn("flex size-4 shrink-0 items-center justify-center border transition-colors duration-150", on ? "border-foreground bg-foreground text-background" : "border-border-strong")}>
+                  <Check aria-hidden strokeWidth={2} className={cn("size-3 transition-[opacity,transform] duration-150", on ? "scale-100 opacity-100" : "scale-75 opacity-0")} />
+                </span>
                 <span className="min-w-0 flex-1 truncate">{c.name}</span>
                 {c.status === "draft" ? <span className="shrink-0 text-xs text-muted-foreground">Not on the store yet</span> : null}
               </button>

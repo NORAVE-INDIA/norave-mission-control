@@ -5,6 +5,8 @@ import { TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
+import { Reveal } from "./reveal";
+
 type FormModalProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -74,11 +76,11 @@ export function FormModal({
           }}
         >
           {children}
-          {error ? (
+          <Reveal show={!!error}>
             <p role="alert" className="text-sm text-danger">
               {error}
             </p>
-          ) : null}
+          </Reveal>
           <DialogFooter>
             <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" disabled={pending} onClick={onBack ?? (() => onOpenChange(false))}>
               {onBack ? "Back" : "Cancel"}

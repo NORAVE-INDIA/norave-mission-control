@@ -6,11 +6,12 @@ import Link from "next/link";
 import { memo, useMemo, useState, type Ref } from "react";
 
 import { QuickEdit } from "@/components/shared/quick-edit";
+import { Reveal } from "@/components/shared/reveal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { useSession } from "@/features/auth/components/session-provider";
 import { errorMessage } from "@/lib/api/client";
-import { duration, ease } from "@/lib/motion";
+import { duration, ease, easeInOut } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 import { useProductCategories, useSetProductCategory } from "../api/collection-hooks";
@@ -124,6 +125,8 @@ export function WhereItShows({ product }: { product: Product }) {
     set.mutate({ collectionId: c.id, on }, { onError: (e) => setProblem(`${c.name} did not change. ${errorMessage(e)}`) });
   };
   const lookCount = looks.data?.looks.length ?? 0;
+  const looksLabel = looks.data ? (lookCount === 0 ? "In no look" : lookCount === 1 ? "In 1 look" : `In ${lookCount} looks`) : "Looks";
+  const swap = { initial: { opacity: 0 }, animate: { opacity: 1, transition: { duration: duration.fast, ease } }, exit: { opacity: 0, transition: { duration: duration.fast * 0.6, ease: easeInOut } } };
 
   return (
     <section aria-labelledby="where-it-shows" className="grid gap-3 border border-border p-4 sm:px-5">
@@ -132,23 +135,35 @@ export function WhereItShows({ product }: { product: Product }) {
           Where it shows
         </h2>
         <button type="button" onClick={() => jumpToSection("lookbook")} className="text-xs text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:underline">
-          {looks.data ? (lookCount === 0 ? "In no look" : lookCount === 1 ? "In 1 look" : `In ${lookCount} looks`) : "Looks"}
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.span key={looksLabel} className="inline-block" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: duration.fast, ease } }} exit={{ opacity: 0, transition: { duration: duration.fast * 0.6, ease: easeInOut } }}>
+              {looksLabel}
+            </motion.span>
+          </AnimatePresence>
         </button>
       </div>
+      {/* Loading, a problem and the list cross fade, so the chips arrive rather than appear. */}
+      <AnimatePresence mode="wait" initial={false}>
       {cats.isPending ? (
-        <PanelSkeleton />
+        <motion.div key="loading" {...swap}>
+          <PanelSkeleton />
+        </motion.div>
       ) : cats.isError ? (
-        <p role="alert" className="text-sm text-danger">
+        <motion.p key="error" {...swap} role="alert" className="text-sm text-danger">
           The categories did not load. {errorMessage(cats.error)}
-        </p>
+        </motion.p>
       ) : (
-        <ul aria-label="Categories it is in" className="flex flex-wrap items-center gap-2">
+        <motion.ul key="list" {...swap} aria-label="Categories it is in" className="flex flex-wrap items-center gap-2">
           <AnimatePresence initial={false} mode="popLayout">
             {inNow.map((c) => (
               <Chip key={c.id} c={c} canChange={canChange} saving={set.isPending} busy={busyId === c.id} still={still} onRemove={(x) => change(x, false)} />
             ))}
+            {inNow.length === 0 ? (
+              <motion.li key="none" {...swap} className="text-sm text-muted-foreground">
+                In no category
+              </motion.li>
+            ) : null}
           </AnimatePresence>
-          {inNow.length === 0 ? <li className="text-sm text-muted-foreground">In no category</li> : null}
           {canChange && addable.length > 0 ? (
             <motion.li layout={still ? false : "position"} transition={{ duration: duration.fast, ease }}>
               <QuickEdit
@@ -173,24 +188,23 @@ export function WhereItShows({ product }: { product: Product }) {
               </QuickEdit>
             </motion.li>
           ) : null}
-        </ul>
+        </motion.ul>
       )}
-      <AnimatePresence initial={false}>
-        {homeless ? (
-          <motion.p key="homeless" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: duration.fast, ease }} className="flex items-start gap-1.5 text-xs text-danger">
-            <TriangleAlert aria-hidden strokeWidth={1.5} className="mt-px size-3.5 shrink-0" />
-            It is on the store but in no category there, so shoppers only find it in Shop and search.
-          </motion.p>
-        ) : null}
       </AnimatePresence>
+      <Reveal show={homeless}>
+        <p className="flex items-start gap-1.5 text-xs text-danger">
+          <TriangleAlert aria-hidden strokeWidth={1.5} className="mt-px size-3.5 shrink-0" />
+          It is on the store but in no category there, so shoppers only find it in Shop and search.
+        </p>
+      </Reveal>
       <p role="status" className="sr-only">
         {set.isPending ? "Saving" : ""}
       </p>
-      {problem ? (
+      <Reveal show={!!problem}>
         <p role="alert" className="text-xs text-danger">
           {problem}
         </p>
-      ) : null}
+      </Reveal>
       {!can("catalog.manage") ? <p className="text-xs text-muted-foreground">Only owners, admins and editors change categories.</p> : null}
     </section>
   );

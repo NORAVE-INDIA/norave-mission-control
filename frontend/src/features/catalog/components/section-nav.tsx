@@ -111,7 +111,7 @@ export function SectionMenu({ active, sections }: Props) {
                     >
                       <SectionIcon id={s.id} />
                       <span className="flex-1">{s.label}</span>
-                      {active === s.id ? <Check aria-hidden strokeWidth={1.5} className="size-4 shrink-0" /> : null}
+                      <Check aria-hidden strokeWidth={1.5} className={cn("size-4 shrink-0 transition-[opacity,transform] duration-150", active === s.id ? "scale-100 opacity-100" : "scale-75 opacity-0")} />
                     </a>
                   </li>
                 ))}

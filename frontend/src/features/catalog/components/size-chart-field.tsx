@@ -10,7 +10,7 @@ import { DetailSheet } from "@/components/shared/detail-sheet";
 import { QuickEdit } from "@/components/shared/quick-edit";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { duration, ease } from "@/lib/motion";
+import { duration, ease, easeInOut } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 import { type SizeChart, useSizeCharts } from "../api/size-charts";
@@ -86,26 +86,30 @@ export function SizeChartField({ value, onChange, disabled }: Props) {
   return (
     <div className="grid gap-2">
       <span className={LABEL}>Size chart</span>
-      {charts.isPending ? (
-        <div aria-busy aria-label="Loading the size chart" className="grid gap-2 border border-border p-3 sm:p-4">
-          <Skeleton className="h-4 w-[55%]" />
-          <Skeleton className="h-16 w-full" />
-        </div>
-      ) : charts.isError ? (
-        <p role="alert" className="text-sm text-danger">
-          The size charts could not load. Please try again.
-        </p>
-      ) : (
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={chart?.id ?? (value ? "gone" : "none")} initial={reduce ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: duration.fast * 0.6 } }} transition={{ duration: duration.fast, ease }}>
-            {chart ? (
-              <ChartPreview chart={chart} />
-            ) : (
-              <p className="border border-dashed border-border p-3 text-sm text-muted-foreground sm:p-4">{value ? "The linked chart was deleted, so choose another." : "No size chart yet. Without one the store links to the Size guide page, when there is one."}</p>
-            )}
-          </motion.div>
-        </AnimatePresence>
-      )}
+      {/* Loading, a problem, the preview and the empty note cross fade: in with ease out, out with ease in and out. */}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={charts.isPending ? "loading" : charts.isError ? "error" : (chart?.id ?? (value ? "gone" : "none"))}
+          initial={reduce ? { opacity: 0 } : { opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0, transition: { duration: duration.fast, ease } }}
+          exit={{ opacity: 0, transition: { duration: duration.fast * 0.6, ease: easeInOut } }}
+        >
+          {charts.isPending ? (
+            <div aria-busy aria-label="Loading the size chart" className="grid gap-2 border border-border p-3 sm:p-4">
+              <Skeleton className="h-4 w-[55%]" />
+              <Skeleton className="h-16 w-full" />
+            </div>
+          ) : charts.isError ? (
+            <p role="alert" className="text-sm text-danger">
+              The size charts could not load. Please try again.
+            </p>
+          ) : chart ? (
+            <ChartPreview chart={chart} />
+          ) : (
+            <p className="border border-dashed border-border p-3 text-sm text-muted-foreground sm:p-4">{value ? "The linked chart was deleted, so choose another." : "No size chart yet. Without one the store links to the Size guide page, when there is one."}</p>
+          )}
+        </motion.div>
+      </AnimatePresence>
       <div className="flex flex-wrap items-center gap-2">
         {items.length > 0 ? (
           <QuickEdit
@@ -130,7 +134,7 @@ export function SizeChartField({ value, onChange, disabled }: Props) {
                         {kindLabel(c.kind)}, {sizes(c.rows.length)}, {c.columns.join(", ")}
                       </span>
                     </span>
-                    {c.id === value ? <Check aria-hidden strokeWidth={1.5} className="size-4 shrink-0" /> : null}
+                    <Check aria-hidden strokeWidth={1.5} className={cn("size-4 shrink-0 transition-[opacity,transform] duration-150", c.id === value ? "scale-100 opacity-100" : "scale-75 opacity-0")} />
                   </button>
                 </li>
               ))}

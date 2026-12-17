@@ -1,17 +1,19 @@
 "use client";
 
 import { ChevronLeft, ChevronRight, Store, type LucideIcon } from "lucide-react";
-import { motion, useReducedMotion, type HTMLMotionProps } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion, type HTMLMotionProps } from "motion/react";
 import { memo, useState } from "react";
 
+import { RollText } from "@/components/shared/dropdown/roll-text";
 import { QuickEdit } from "@/components/shared/quick-edit";
+import { Reveal } from "@/components/shared/reveal";
 import { RollingNumber } from "@/components/shared/rolling-number";
 import { StockBadge } from "@/components/shared/stock-badge";
 import { TitleIcon } from "@/components/shared/title-icon";
 import { Button } from "@/components/ui/button";
 import { useBatches } from "@/features/batches/api/hooks";
 import { useTransientMessage } from "@/hooks/use-transient-message";
-import { duration, ease } from "@/lib/motion";
+import { duration, ease, easeInOut } from "@/lib/motion";
 import { formatPaiseRange } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
@@ -49,17 +51,41 @@ function Tile({ face, index, className, ...rest }: TileProps) {
         <span className="tracking-label text-[0.65rem] uppercase text-muted-foreground">{face.label}</span>
         <TitleIcon icon={face.icon} />
       </span>
-      <span className="font-display text-xl leading-tight text-foreground tabular-nums sm:text-2xl">{face.value}</span>
-      <span className={cn("truncate text-xs", face.alert ? "text-danger" : "text-muted-foreground")}>{face.hint}</span>
+      {/* Words roll to the new value, in and out, like the selects; numbers already roll on their own. */}
+      <span className="font-display text-xl leading-tight text-foreground tabular-nums sm:text-2xl">{typeof face.value === "string" ? <RollText text={face.value} direction={1} animate /> : face.value}</span>
+      <span className={cn("truncate text-xs transition-colors duration-150", face.alert ? "text-danger" : "text-muted-foreground")}>
+        <RollText text={face.hint} direction={1} animate />
+      </span>
       <span className="sr-only">{face.does}</span>
     </motion.button>
   );
 }
 
 /** The sizes with what can be sold; tapping one opens its stock change right here. */
-function StockPanel({ product, variants, onDone }: { product: Product; variants: Variant[]; onDone: (message: string) => void }) {
+/** The size list and one size's adjuster slide between each other: forward to a size, back to the list. */
+function StockPanel(props: { product: Product; variants: Variant[]; onDone: (message: string) => void }) {
   const [open, setOpen] = useState<string | null>(null);
-  const chosen = variants.find((v) => v.id === open);
+  const reduce = useReducedMotion();
+  const chosen = props.variants.find((v) => v.id === open);
+  const dir = chosen ? 1 : -1;
+  return (
+    <AnimatePresence mode="wait" initial={false} custom={dir}>
+      <motion.div
+        key={chosen?.id ?? "list"}
+        custom={dir}
+        variants={{ in: (d: number) => ({ opacity: 0, x: reduce ? 0 : 16 * d }), rest: { opacity: 1, x: 0 }, out: (d: number) => ({ opacity: 0, x: reduce ? 0 : -16 * d, transition: { duration: duration.fast * 0.7, ease: easeInOut } }) }}
+        initial="in"
+        animate="rest"
+        exit="out"
+        transition={{ duration: duration.fast, ease }}
+      >
+        <StockBody {...props} chosen={chosen} setOpen={setOpen} />
+      </motion.div>
+    </AnimatePresence>
+  );
+}
+
+function StockBody({ product, variants, onDone, chosen, setOpen }: { product: Product; variants: Variant[]; onDone: (message: string) => void; chosen: Variant | undefined; setOpen: (id: string | null) => void }) {
   if (chosen) {
     return (
       <div className="-m-4">
@@ -99,16 +125,17 @@ function StockPanel({ product, variants, onDone }: { product: Product; variants:
 }
 
 /** A pre-order with no open batch can only take details, so the panel says so and points to Batches. */
-function NoOpenBatch({ productId, onGo }: { productId: string; onGo: () => void }) {
+function NoOpenBatch({ productId, show, onGo }: { productId: string; show: boolean; onGo: () => void }) {
   const { data } = useBatches(productId, 1, 100); // the same list the Batches section reads, so no second request
-  if (!data || data.items.some((b) => b.state === "open")) return null;
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: duration.fast, ease }} className="mt-3 grid gap-2 border border-border bg-surface px-3 py-2.5 text-xs text-foreground">
-      <p>No batch is open, so shoppers can only leave their details for the next one.</p>
-      <Button type="button" variant="outline" className="h-11 justify-self-start px-3 sm:h-9" onClick={onGo}>
-        Go to Batches
-      </Button>
-    </motion.div>
+    <Reveal show={show && !!data && !data.items.some((b) => b.state === "open")}>
+      <div className="mt-3 grid gap-2 border border-border bg-surface px-3 py-2.5 text-xs text-foreground">
+        <p>No batch is open, so shoppers can only leave their details for the next one.</p>
+        <Button type="button" variant="outline" className="h-11 justify-self-start px-3 sm:h-9" onClick={onGo}>
+          Go to Batches
+        </Button>
+      </div>
+    </Reveal>
   );
 }
 
@@ -192,23 +219,27 @@ export const ProductGlance = memo(function ProductGlance({ product, canPrice = f
         {onSellState ? (
           <QuickEdit open={quick === "sold"} onOpenChange={toggle("sold")} title="How it is sold" description="Save at the bottom of the page to keep the change." trigger={<Tile face={sellFace} index={3} />}>
             <SellStateChoice value={sold} onChange={onSellState} stacked />
-            {sold === "preorder" ? (
-              <NoOpenBatch
-                productId={product.id}
-                onGo={() => {
-                  setQuick(null);
-                  jumpToSection("batches");
-                }}
-              />
-            ) : null}
+            <NoOpenBatch
+              productId={product.id}
+              show={sold === "preorder"}
+              onGo={() => {
+                setQuick(null);
+                jumpToSection("batches");
+              }}
+            />
           </QuickEdit>
         ) : (
           <Tile face={sellFace} index={3} onClick={() => jumpToSection("basics")} />
         )}
       </div>
-      <p role="status" aria-live="polite" className={notice ? "border border-border bg-surface px-4 py-3 text-sm text-foreground" : "sr-only"}>
+      <p role="status" aria-live="polite" className="sr-only">
         {notice}
       </p>
+      <Reveal show={!!notice}>
+        <p aria-hidden className="border border-border bg-surface px-4 py-3 text-sm text-foreground">
+          {notice}
+        </p>
+      </Reveal>
       <PriceDialog product={product} kind={pricing ? "regular" : null} onClose={() => setPricing(false)} onDone={showNotice} />
     </div>
   );
