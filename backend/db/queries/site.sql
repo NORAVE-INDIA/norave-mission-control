@@ -59,6 +59,8 @@ SELECT EXISTS (SELECT 1 FROM catalog_public.collections_v1 WHERE slug = $1)::boo
 -- name: LinkProducts :many
 -- The products on the store, for the link picker (E1): the same set ProductOnStore counts as there, by name, with
 -- the main photo (finished and not deleted, as the store shows it).
+-- shortcut: capped at 500, so past 500 products a link to one left out reads as missing in the picker; search on the
+-- server when the catalog grows that far.
 SELECT p.slug::text AS slug, p.name::text AS name,
        COALESCE((SELECT a.variants FROM catalog.product_images pi JOIN catalog.media_assets a ON a.id = pi.asset_id
          WHERE pi.product_id = p.id AND pi.position = 0 AND a.status = 'ready' AND a.deleted_at IS NULL LIMIT 1), '[]'::jsonb)::jsonb AS thumb_variants

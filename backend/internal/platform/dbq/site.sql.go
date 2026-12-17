@@ -230,6 +230,8 @@ type LinkProductsRow struct {
 
 // The products on the store, for the link picker (E1): the same set ProductOnStore counts as there, by name, with
 // the main photo (finished and not deleted, as the store shows it).
+// shortcut: capped at 500, so past 500 products a link to one left out reads as missing in the picker; search on the
+// server when the catalog grows that far.
 func (q *Queries) LinkProducts(ctx context.Context) ([]LinkProductsRow, error) {
 	rows, err := q.db.Query(ctx, linkProducts)
 	if err != nil {

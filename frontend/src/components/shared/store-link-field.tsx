@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, FileText, Globe, House, Layers, Link2, Package, Search, TriangleAlert, type LucideIcon } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { memo, useId, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Input } from "@/components/ui/input";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useLinkTargets } from "@/features/site/api/hooks";
+import { duration, ease } from "@/lib/motion";
 import type { LinkTarget } from "@/features/site/api/schemas";
 import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
@@ -146,6 +148,8 @@ function PickerBody({ value, optional, outside, onPick }: BodyProps) {
               className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
               onSubmit={(e) => {
                 e.preventDefault();
+                // The dialog sits in a portal, but React still hands its submit to a form around the field.
+                e.stopPropagation();
                 if (outsideOK) onPick(typed.trim());
               }}
             >
@@ -213,19 +217,24 @@ export function StoreLinkField({ field, value, disabled, optional = false, outsi
           missing || field["aria-invalid"] ? "border-danger" : "border-input",
         )}
       >
-        <Thumb target={target} icon={target ? ICON[target.kind] : isOutside ? Globe : Link2} />
-        <span className="grid min-w-0 flex-1">
-          <span className={cn("truncate text-sm", value ? "text-foreground" : "text-muted-foreground")}>{title}</span>
-          <span className={cn("truncate text-xs", missing ? "text-danger" : "text-muted-foreground")}>{sub}</span>
-        </span>
+        {/* A newly chosen page fades in, so the change is seen. */}
+        <motion.span key={value} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: duration.fast, ease }} className="flex min-w-0 flex-1 items-center gap-3">
+          <Thumb target={target} icon={target ? ICON[target.kind] : isOutside ? Globe : Link2} />
+          <span className="grid min-w-0 flex-1">
+            <span className={cn("truncate text-sm", value ? "text-foreground" : "text-muted-foreground")}>{title}</span>
+            <span className={cn("truncate text-xs", missing ? "text-danger" : "text-muted-foreground")}>{sub}</span>
+          </span>
+        </motion.span>
         <span className="shrink-0 px-2 text-xs font-medium text-foreground">{value ? "Change" : "Choose"}</span>
       </button>
-      {missing ? (
-        <p className="flex items-start gap-1.5 text-xs text-danger">
-          <TriangleAlert aria-hidden strokeWidth={1.5} className="mt-px size-3.5 shrink-0" />
-          {value} is not on the store now, so shoppers would land on a missing page. Choose another page.
-        </p>
-      ) : null}
+      <AnimatePresence initial={false}>
+        {missing ? (
+          <motion.p key="missing" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: duration.fast, ease }} className="flex items-start gap-1.5 text-xs text-danger">
+            <TriangleAlert aria-hidden strokeWidth={1.5} className="mt-px size-3.5 shrink-0" />
+            {value} is not on the store now, so shoppers would land on a missing page. Choose another page.
+          </motion.p>
+        ) : null}
+      </AnimatePresence>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
           showCloseButton
