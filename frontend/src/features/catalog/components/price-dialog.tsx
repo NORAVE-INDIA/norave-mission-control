@@ -93,7 +93,7 @@ function Body({ product, kind, onClose, onDone }: Omit<Props, "kind"> & { kind: 
       { key: keyFor(body), ...body },
       {
         onSuccess: (out) => {
-          onDone(`${kind === "regular" ? "Price set" : "Sale added"} for ${out.created.length} ${out.created.length === 1 ? "variant" : "variants"}. ${product.status === "active" ? `Switches on at the chosen time, ${SWITCH_NOTE}.` : "Takes effect when you publish."}`);
+          onDone(`${kind === "regular" ? "Price set" : "Sale added"} for ${out.created.length} ${out.created.length === 1 ? "variant" : "variants"}. ${product.status !== "active" ? "Takes effect when you publish." : values.startsNow ? "Live on the store now." : `Switches on at the chosen time, ${SWITCH_NOTE}.`}`);
           onClose();
         },
         onError: (e) => {
@@ -146,8 +146,8 @@ function Body({ product, kind, onClose, onDone }: Omit<Props, "kind"> & { kind: 
           ) : null}
         </div>
         {kind === "sale" ? (
-          <FormField id={endsId} label="Ends" error={errors.endsAt?.message}>
-            <Controller control={control} name="endsAt" render={({ field }) => <DateTimeField id={endsId} label="Ends" value={field.value} onChange={field.onChange} invalid={!!errors.endsAt} describedBy={errors.endsAt ? `${endsId}-error` : undefined} />} />
+          <FormField id={endsId} label="Ends" error={errors.endsAt?.message} hint="Shoppers see when the offer ends, and the regular price returns at that minute, in the bag and checkout too.">
+            <Controller control={control} name="endsAt" render={({ field }) => <DateTimeField id={endsId} label="Ends" value={field.value} onChange={field.onChange} invalid={!!errors.endsAt} describedBy={fieldProps(endsId, errors.endsAt?.message, true)["aria-describedby"]} />} />
           </FormField>
         ) : null}
         <FormField id={noteId} label="Note (optional)" error={errors.note?.message} hint={`Why, for the history. Up to ${NOTE_MAX} characters.`}>

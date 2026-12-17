@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { goodPhone, sameBrand, toBrandBody, validateBrand, type BrandValues } from "./brand-form";
 
-const blank: BrandValues = { name: "NORAVE", tagline: "", email: "", phone: "", hours: "", officer: { name: "", designation: "", email: "", phone: "" }, fonts: { heading: "house", body: "inter" }, theme: { greys: "neutral", accent: "red" }, design: "current", frame: { dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "", promise_1: "", promise_2: "", promise_3: "", code_arrived: "" }, seo: { title: "NORAVE", template: "%s | NORAVE", description: "", aiTrainingOff: false, feedOff: false }, mode: { state: "open", title: "", body: "" } };
+const blank: BrandValues = { name: "NORAVE", tagline: "", email: "", phone: "", hours: "", officer: { name: "", designation: "", email: "", phone: "" }, fonts: { heading: "house", body: "inter" }, theme: { greys: "neutral", accent: "red" }, design: "current", frame: { dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "", promise_1: "", promise_2: "", promise_3: "", code_arrived: "", stock_low: "", stock_left: "", offer_ends: "" }, seo: { title: "NORAVE", template: "%s | NORAVE", description: "", aiTrainingOff: false, feedOff: false }, mode: { state: "open", title: "", body: "" } };
 
 describe("brand and contact form", () => {
   it("accepts a name alone, and a full set of details", () => {
@@ -35,5 +35,12 @@ describe("brand and contact form", () => {
     expect(sameBrand(blank, { ...blank, name: " NORAVE " })).toBe(true);
     expect(sameBrand(blank, { ...blank, email: "a@b.co" })).toBe(false);
     expect(toBrandBody({ ...blank, phone: " +91  98765 43210 " }).contact.phone).toBe("+91 98765 43210");
+  });
+
+  it("keeps the blanks the store fills in on the piece notes", () => {
+    const e = validateBrand({ ...blank, frame: { ...blank.frame, stock_left: "Only a few left", offer_ends: "Offer ends soon" } });
+    expect(e["frame.stock_left"]).toMatch(/Keep \{count\} in the words/);
+    expect(e["frame.offer_ends"]).toMatch(/Keep \{date\} in the words/);
+    expect(validateBrand({ ...blank, frame: { ...blank.frame, stock_low: "Almost gone", stock_left: "{count} remain", offer_ends: "Until {date}" } })).toEqual({});
   });
 });

@@ -78,7 +78,8 @@ var SiteDefaults = Defaults{
 	// The new store's frame words (Phase 19c): the store's src/lib/frame-words.ts.
 	Frame: Frame{DockHome: "Home", DockOffers: "Offers", DockBag: "Bag", SearchLabel: "Search", SearchPlaceholder: "Search the store",
 		Promise1: "Free delivery on every order", Promise2: "One free size exchange", Promise3: "Full refund until it leaves us",
-		CodeArrived: "is with you, and comes off at checkout"},
+		CodeArrived: "is with you, and comes off at checkout",
+		StockLow:    "Only a few left", StockLeft: "Only {count} left", OfferEnds: "Offer ends {date}"},
 	Home: HomeWords{
 		Eyebrow:  "ESTD 2026",
 		Headline: "Western wear, quietly made.",
