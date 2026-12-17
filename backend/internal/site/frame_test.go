@@ -57,3 +57,19 @@ func TestRestoreKeepsFrameAndCheckParts(t *testing.T) {
 		t.Error("a save with only the frame words is not empty")
 	}
 }
+
+// The piece notes (store issue #2): kept like the rest, and the blank the store fills in must stay in the words.
+func TestFrameNoteBlanks(t *testing.T) {
+	v, bad := checkFrame(Frame{StockLow: "A rare few remain", StockLeft: "{count} remain", OfferEnds: "Yours at this price until {date}"})
+	got, _ := v.(map[string]any)
+	if len(bad) != 0 || got["stock_left"] != "{count} remain" || got["offer_ends"] != "Yours at this price until {date}" || got["stock_low"] != "A rare few remain" {
+		t.Errorf("notes = %v, bad %v", v, bad)
+	}
+	if f := frameOf(map[string]any{"frame": v}); f.StockLeft != "{count} remain" || f.OfferEnds != "Yours at this price until {date}" {
+		t.Errorf("notes read back = %+v", f)
+	}
+	_, bad = checkFrame(Frame{StockLeft: "Only a handful left", OfferEnds: "Ends soon"})
+	if !strings.Contains(bad["frame.stock_left"], "{count}") || !strings.Contains(bad["frame.offer_ends"], "{date}") {
+		t.Errorf("missing blanks = %v", bad)
+	}
+}

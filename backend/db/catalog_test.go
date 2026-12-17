@@ -37,6 +37,7 @@ func TestCatalogDatabase(t *testing.T) {
 	t.Run("adjust_stock", func(t *testing.T) { testAdjustStock(t, fx, mc, store) })
 	t.Run("adjust_stock_in_parallel", func(t *testing.T) { testAdjustParallel(t, fx) })
 	t.Run("prices_are_append_only", func(t *testing.T) { testPriceHistory(t, fx, mc) })
+	t.Run("store_price_ends_on_time", func(t *testing.T) { testOfferEndsOnTime(t, fx, mc, store) })
 	t.Run("active_guard", func(t *testing.T) { testActiveGuard(t, fx, mc) })
 	t.Run("collections_order", func(t *testing.T) { testCollectionOrder(t, fx, mc) })
 	t.Run("stock_state_matches_go", func(t *testing.T) { testStockStateParity(t, mc) })
@@ -89,10 +90,14 @@ var publicColumns = []string{
 	"collections_v1.cover_height integer", "collections_v1.cover_variants jsonb",
 	// The store's redeem codes (7a): live codes and what each covers.
 	"discount_code_targets_v1.code_id uuid", "discount_code_targets_v1.product_id uuid", "discount_code_targets_v1.variant_id uuid",
+	// 00104: a code's saving set per product.
+	"discount_code_targets_v1.kind text", "discount_code_targets_v1.value integer",
 	"discount_codes_v1.id uuid", "discount_codes_v1.code text", "discount_codes_v1.kind text", "discount_codes_v1.value integer",
 	"discount_codes_v1.applies_to text", "discount_codes_v1.min_order_paise bigint", "discount_codes_v1.max_uses integer",
 	"discount_codes_v1.max_per_person integer", "discount_codes_v1.starts_at timestamp with time zone",
 	"discount_codes_v1.ends_at timestamp with time zone", "discount_codes_v1.first_order_only boolean",
+	// 00101: a code made for one shopper.
+	"discount_codes_v1.for_customer_id uuid",
 	// 00027: the runway lookbook's looks, with their pinned pieces.
 	"looks_v1.id uuid", "looks_v1.position integer", "looks_v1.title text", "looks_v1.asset_id uuid", "looks_v1.alt_text text",
 	"looks_v1.width integer", "looks_v1.height integer", "looks_v1.variants jsonb", "looks_v1.pieces jsonb",
@@ -120,6 +125,9 @@ var publicColumns = []string{
 	"products_v1.updated_at timestamp with time zone",
 	// 00030: how the product is sold, added as the last column so the running store is not affected.
 	"products_v1.sell_state text",
+	// 00084: live share links, for the store's shared pages.
+	"share_links_v1.id uuid", "share_links_v1.key_hash bytea", "share_links_v1.kind text", "share_links_v1.collection_id uuid",
+	"share_links_v1.gate boolean", "share_links_v1.ends_at timestamp with time zone",
 	// 00017: the trending rail's order.
 	"trending_v1.product_id uuid", "trending_v1.position integer",
 	"variants_v1.id uuid", "variants_v1.product_id uuid", "variants_v1.sku text", "variants_v1.size text", "variants_v1.colour text",
@@ -127,6 +135,10 @@ var publicColumns = []string{
 	"variants_v2.id uuid", "variants_v2.product_id uuid", "variants_v2.sku text", "variants_v2.size text", "variants_v2.colour text",
 	"variants_v2.price_paise bigint", "variants_v2.mrp_paise bigint", "variants_v2.position integer", "variants_v2.available integer",
 	"variants_v2.low_stock_threshold integer",
+	// 00112: the price in force at the moment it is read and the end of a live sale (store issue #2).
+	"variants_v3.id uuid", "variants_v3.product_id uuid", "variants_v3.sku text", "variants_v3.size text", "variants_v3.colour text",
+	"variants_v3.price_paise bigint", "variants_v3.mrp_paise bigint", "variants_v3.position integer", "variants_v3.available integer",
+	"variants_v3.low_stock_threshold integer", "variants_v3.offer_ends_at timestamp with time zone",
 }
 
 func squash(s string) string { return strings.Join(strings.Fields(s), " ") }

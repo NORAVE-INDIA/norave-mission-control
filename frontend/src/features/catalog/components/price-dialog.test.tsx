@@ -71,6 +71,16 @@ describe("PriceDialog", () => {
     expect(onDone).toHaveBeenCalledWith(expect.stringContaining("Price set for 2 variants"));
   });
 
+  it("says a price that starts now on a live product is live now, not switched on later", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify({ created: [{}] }), { status: 201 }))));
+    const { onDone } = show("regular", product({ status: "active", gst_rate_percent: 5, gst_over_rate_percent: 18, gst_band_limit_paise: 250000 }));
+    await user.type(screen.getByLabelText("Price"), "1499");
+    await user.type(screen.getByLabelText("MRP"), "1799");
+    await user.click(screen.getByRole("button", { name: "Set price" }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith(expect.stringContaining("Live on the store now.")));
+  });
+
   it("a changed price after a refusal sends a new Idempotency-Key", async () => {
     const user = userEvent.setup();
     const refuse = () => Promise.resolve(new Response(JSON.stringify({ error: { code: "PRICE_TOO_HIGH", message: "Too high." } }), { status: 422 }));
