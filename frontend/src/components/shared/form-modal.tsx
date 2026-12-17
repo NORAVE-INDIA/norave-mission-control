@@ -19,6 +19,8 @@ type FormModalProps = {
   /** An error that is not about one field. */
   error?: string | null;
   onSubmit: () => void;
+  /** A form in steps: the left button goes back a step instead of cancelling. */
+  onBack?: () => void;
   children?: React.ReactNode;
 };
 
@@ -38,6 +40,7 @@ export function FormModal({
   destructive = false,
   error,
   onSubmit,
+  onBack,
   children,
 }: FormModalProps) {
   return (
@@ -77,8 +80,8 @@ export function FormModal({
             </p>
           ) : null}
           <DialogFooter>
-            <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" disabled={pending} onClick={() => onOpenChange(false)}>
-              Cancel
+            <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" disabled={pending} onClick={onBack ?? (() => onOpenChange(false))}>
+              {onBack ? "Back" : "Cancel"}
             </Button>
             <Button type="submit" variant={destructive ? "destructive" : "default"} className="h-11 px-4 sm:h-9" disabled={pending || submitDisabled}>
               {pending ? savingLabel : submitLabel}
