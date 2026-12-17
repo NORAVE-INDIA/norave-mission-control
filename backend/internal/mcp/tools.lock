@@ -109,6 +109,7 @@ person_action: action,id
 plan_batch: closes_on,dispatch_by,go_ahead,opens_on,pieces,product_id
 preview_email: body,kind,subject
 preview_invoice: fields
+product_categories: id
 publish: id,kind,version
 publish_site: 
 qr_link: address
@@ -157,6 +158,7 @@ set_cost: cost_paise,product_id
 set_discount_active: active,id
 set_look_pins: id,pins
 set_order_alerts: on
+set_product_category: collection_id,id,in
 set_product_photos: id,photo_ids
 set_purchase_order_state: action,id,version
 set_recurring_state: action,id,version

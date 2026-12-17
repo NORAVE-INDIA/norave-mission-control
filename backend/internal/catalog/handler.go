@@ -97,6 +97,9 @@ func Routes(r chi.Router, s *Service) {
 	view.Get("/collections/{id}", h.getCollection)
 	manage.Patch("/collections/{id}", h.patchCollection)
 	manage.Put("/collections/{id}/products", h.putCollectionProducts)
+	view.Get("/products/{id}/categories", h.productCategories)
+	manage.Put("/products/{id}/categories/{collectionId}", h.setProductCategory(true))
+	manage.Delete("/products/{id}/categories/{collectionId}", h.setProductCategory(false))
 	manage.Delete("/collections/{id}", h.deleteCollection)
 	manage.Post("/collections/{id}/restore", h.restoreCollection)
 

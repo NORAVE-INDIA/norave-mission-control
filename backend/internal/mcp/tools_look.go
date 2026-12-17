@@ -28,7 +28,7 @@ func allCards() []Card {
 		schedulePriceCard, endPriceCard, getDiscountsCard, saveDiscountCard, setDiscountActiveCard,
 		getSizeChartsCard, saveSizeChartCard, getSubBrandsCard, saveSubBrandCard,
 		amazonCheckCard, runAmazonCheckCard, setAmazonSKUCard,
-		listCollectionsCard, getCollectionCard, saveCollectionCard, setCollectionProductsCard,
+		listCollectionsCard, getCollectionCard, saveCollectionCard, setCollectionProductsCard, productCategoriesCard, setProductCategoryCard,
 		getRailsCard, updateTrendingCard, updateClothingRailCard, getLooksCard, saveLookCard, setLookPinsCard, reorderCard,
 		getShareLinksCard, saveShareLinkCard, setShareLinkActiveCard,
 		getMediaCard, uploadPhotoCard, finishUploadCard, updateMediaCard, lookFitCard,
