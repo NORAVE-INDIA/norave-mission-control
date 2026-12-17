@@ -9,6 +9,8 @@ export const collectionSummarySchema = z.object({
   status: z.string(),
   position: z.number(),
   product_count: z.number().default(0),
+  /** Published products in it, the ones a shopper can open. */
+  live_count: z.number().default(0),
   cover_thumb_url: z.string().nullish(),
   updated_at: z.string(),
   deleted_at: z.string().nullish(),
@@ -24,6 +26,8 @@ export const collectionProductSchema = z.object({
   image_url: z.string().nullish(),
   stock_state: stockStateSchema,
   position: z.number(),
+  /** The product's own state: active means a shopper can open it. */
+  status: z.string().default("active"),
 });
 export type CollectionProduct = z.infer<typeof collectionProductSchema>;
 

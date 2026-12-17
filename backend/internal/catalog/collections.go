@@ -50,7 +50,7 @@ func (s *Service) ListCollections(ctx context.Context, trash bool, q string, pag
 		}
 		out.Total = r.TotalRows
 		out.Items = append(out.Items, CollectionSummary{
-			ID: r.ID, Name: r.Name, Slug: r.Slug, Status: r.Status, Position: int(r.Position), ProductCount: int(r.ProductCount),
+			ID: r.ID, Name: r.Name, Slug: r.Slug, Status: r.Status, Position: int(r.Position), ProductCount: int(r.ProductCount), LiveCount: int(r.LiveCount),
 			CoverThumbURL: s.imageURLPtr(r.CoverVariants, 320), UpdatedAt: r.UpdatedAt.UTC(), DeletedAt: utc(r.DeletedAt),
 		})
 	}

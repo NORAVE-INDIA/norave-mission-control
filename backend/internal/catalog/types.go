@@ -273,6 +273,7 @@ type CollectionSummary struct {
 	Status         string     `json:"status"`
 	Position       int        `json:"position"`
 	ProductCount   int        `json:"product_count"`
+	LiveCount      int        `json:"live_count"` // published products in it
 	CoverThumbURL  *string    `json:"cover_thumb_url"`
 	UpdatedAt      time.Time  `json:"updated_at"`
 	DeletedAt      *time.Time `json:"deleted_at"`
