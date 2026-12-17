@@ -36,7 +36,8 @@ func Routes(r chi.Router, s *Service) {
 	edit.Put("/site/draft", h.saveDraft)
 	edit.Delete("/site/draft", h.discardDraft)
 	edit.With(limitPreviewMints()).Post("/site/preview-link", h.previewLink)
-	edit.With(limitEmailPreview()).Post("/site/emails/preview", h.emailPreview)
+	// Drawing an email saves and sends nothing, so everyone who sees the site sees how its emails look (like campaigns).
+	view.With(limitEmailPreview()).Post("/site/emails/preview", h.emailPreview)
 	edit.Post("/site/emails/test", h.emailTest)
 	run.Post("/site/publish", h.publish)
 	view.Get("/site/versions", h.listVersions)

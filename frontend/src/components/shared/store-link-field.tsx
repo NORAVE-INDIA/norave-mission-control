@@ -225,7 +225,7 @@ export function StoreLinkField({ field, value, disabled, optional = false, outsi
             <span className={cn("truncate text-xs", missing ? "text-danger" : "text-muted-foreground")}>{sub}</span>
           </span>
         </motion.span>
-        <span className="shrink-0 px-2 text-xs font-medium text-foreground">{value ? "Change" : "Choose"}</span>
+        {disabled ? null : <span className="shrink-0 px-2 text-xs font-medium text-foreground">{value ? "Change" : "Choose"}</span>}
       </button>
       <AnimatePresence initial={false}>
         {missing ? (
@@ -238,7 +238,7 @@ export function StoreLinkField({ field, value, disabled, optional = false, outsi
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
           showCloseButton
-          className="top-auto bottom-0 left-0 flex max-h-[88dvh] w-full max-w-full translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-b-none p-0 max-sm:data-closed:slide-out-to-bottom-8 max-sm:data-open:slide-in-from-bottom-8 sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:h-[min(40rem,calc(100dvh-4rem))] sm:max-w-xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl"
+          className="top-auto bottom-0 left-0 flex h-[88dvh] w-full max-w-full translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-b-none p-0 max-sm:data-closed:slide-out-to-bottom-8 max-sm:data-open:slide-in-from-bottom-8 sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:h-[min(40rem,calc(100dvh-4rem))] sm:max-w-xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl"
         >
           <header className="border-b border-border px-4 py-3 pr-12 sm:px-5">
             <DialogTitle className="font-display text-lg leading-snug">Where this link goes</DialogTitle>

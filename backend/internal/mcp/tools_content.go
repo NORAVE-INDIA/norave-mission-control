@@ -390,7 +390,7 @@ var emailInput = object([]string{"kind", "subject", "body"}, map[string]any{
 })
 
 var previewEmailCard = Card{
-	Name: "preview_email", Title: "Preview an email", Part: "Store content", Kind: Read, Perm: auth.PermContentEdit,
+	Name: "preview_email", Title: "Preview an email", Part: "Store content", Kind: Read, Perm: auth.PermContentView,
 	Does:    "Shows an email's words as a shopper would get it, with sample details, without sending it.",
 	When:    "Use it before saving new email words with update_site part emails.",
 	Returns: "the subject and the email as a shopper reads it.",
