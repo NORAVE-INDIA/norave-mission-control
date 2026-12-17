@@ -821,6 +821,20 @@ type CatalogPublicVariantsV2 struct {
 	LowStockThreshold int32  `json:"low_stock_threshold"`
 }
 
+type CatalogPublicVariantsV3 struct {
+	ID                string      `json:"id"`
+	ProductID         string      `json:"product_id"`
+	Sku               string      `json:"sku"`
+	Size              string      `json:"size"`
+	Colour            string      `json:"colour"`
+	PricePaise        int64       `json:"price_paise"`
+	MrpPaise          int64       `json:"mrp_paise"`
+	Position          int32       `json:"position"`
+	Available         int32       `json:"available"`
+	LowStockThreshold int32       `json:"low_stock_threshold"`
+	OfferEndsAt       interface{} `json:"offer_ends_at"`
+}
+
 type CatalogPublishVersion struct {
 	ID              string    `json:"id"`
 	Entity          string    `json:"entity"`

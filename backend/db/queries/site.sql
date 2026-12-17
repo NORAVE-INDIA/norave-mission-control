@@ -56,6 +56,23 @@ SELECT EXISTS (SELECT 1 FROM catalog_public.products_v1 WHERE slug = $1)::boolea
 -- Whether a store category page exists for this web address right now.
 SELECT EXISTS (SELECT 1 FROM catalog_public.collections_v1 WHERE slug = $1)::boolean AS on_store;
 
+-- name: LinkProducts :many
+-- The products on the store, for the link picker (E1): the same set ProductOnStore counts as there, by name, with
+-- the main photo (finished and not deleted, as the store shows it).
+SELECT p.slug::text AS slug, p.name::text AS name,
+       COALESCE((SELECT a.variants FROM catalog.product_images pi JOIN catalog.media_assets a ON a.id = pi.asset_id
+         WHERE pi.product_id = p.id AND pi.position = 0 AND a.status = 'ready' AND a.deleted_at IS NULL LIMIT 1), '[]'::jsonb)::jsonb AS thumb_variants
+  FROM catalog_public.products_v1 p
+ ORDER BY p.name, p.slug
+ LIMIT 500;
+
+-- name: LinkCollections :many
+-- The categories on the store, for the link picker (E1): the same set CollectionOnStore counts, in the store's order.
+SELECT c.slug::text AS slug, c.name::text AS name, COALESCE(c.cover_variants, '[]'::jsonb)::jsonb AS thumb_variants
+  FROM catalog_public.collections_v1 c
+ ORDER BY c.position, c.name
+ LIMIT 500;
+
 -- name: AnyCollectionOnStore :one
 -- Whether the store has at least one category, so the page listing them exists.
 SELECT EXISTS (SELECT 1 FROM catalog_public.collections_v1)::boolean AS on_store;

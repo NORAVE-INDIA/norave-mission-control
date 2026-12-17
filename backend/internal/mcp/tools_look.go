@@ -22,7 +22,7 @@ var uuidShape = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4
 func allCards() []Card {
 	return []Card{
 		whoamiCard, howtoCard, searchCard, whatsNewCard, markNewsSeenCard, checkWordsCard,
-		getSiteCard, siteChangesCard, siteVersionsCard, savePageCard, updateSiteCard, previewLinkCard, previewEmailCard, testEmailCard,
+		getSiteCard, siteLinksCard, siteChangesCard, siteVersionsCard, savePageCard, updateSiteCard, previewLinkCard, previewEmailCard, testEmailCard,
 		publishSiteCard, setStoreModeCard, discardDraftCard, restoreVersionCard,
 		listProductsCard, getProductCard, createProductCard, updateProductCard, setProductPhotosCard, draftSEOCard, duplicateProductCard, updateSizesCard, setSizeSellingCard,
 		schedulePriceCard, endPriceCard, getDiscountsCard, saveDiscountCard, setDiscountActiveCard,
@@ -265,6 +265,18 @@ var checkWordsCard = Card{
 
 // siteParts are the parts of the site get_site reads one at a time, so an answer stays small.
 var siteParts = []string{"status", "pages", "page", "home", "footer", "announcement", "notice", "notify", "checkout", "nav", "brand", "contact", "fonts", "theme", "emails", "seo", "mode", "design", "frame", "redirects", "readiness"}
+
+var siteLinksCard = Card{
+	Name: "site_links", Title: "Store pages a link can lead to", Part: "Store content", Kind: Read, Perm: auth.PermContentView,
+	Does:    "Lists every store page a menu, footer, announcement or campaign link can lead to right now, each with its name and address. That is the fixed pages, the pages made in Pages, and the categories and products on the store.",
+	When:    "Use it before setting any link, and pick an address from it, so the link never leads to a page that is not on the store. Publishing refuses a link that is not in this list.",
+	Returns: "items, each with kind (page, content, category or product), label, href and a small photo address when it has one.",
+	Screen:  "Site content: the Choose a page button beside any link.",
+	Covers:  []string{"GET /site/links"},
+	Run: func(ctx context.Context, s *Server, _ map[string]any) (any, error) {
+		return s.get(ctx, "/site/links", nil)
+	},
+}
 
 var getSiteCard = Card{
 	Name: "get_site", Title: "Read the site", Part: "Store content", Kind: Read, Perm: auth.PermContentView,
