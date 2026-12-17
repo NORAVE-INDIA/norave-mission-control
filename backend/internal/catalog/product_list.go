@@ -27,6 +27,7 @@ type ProductListQuery struct {
 	Stock      string // "" or ok, low, none
 	SubBrand   string
 	Collection string
+	NoCategory bool // in no category the team sees (collection=none)
 	Trash      bool
 	Sort       string
 }
@@ -40,7 +41,7 @@ func likeEscape(s string) string {
 func (s *Service) ListProducts(ctx context.Context, q ProductListQuery) (ProductList, error) {
 	params := dbq.ListProductsParams{
 		Trashed: q.Trash, Status: nilIfEmpty(q.Status), Stock: nilIfEmpty(q.Stock), SubBrand: nilIfEmpty(q.SubBrand),
-		Collection: nilIfEmpty(q.Collection), Sort: q.Sort, At: s.now(),
+		Collection: nilIfEmpty(q.Collection), NoCategory: q.NoCategory, Sort: q.Sort, At: s.now(),
 		PageSize: int32(q.Size), PageOffset: int32((q.Page - 1) * q.Size), //nolint:gosec // bounded by the handler
 	}
 	if t := strings.TrimSpace(q.Q); t != "" {
@@ -87,7 +88,7 @@ func (s *Service) summaryOf(r dbq.ListProductsRow) ProductSummary {
 	sum := ProductSummary{
 		ID: r.ID, Name: r.Name, Slug: r.Slug, Status: r.Status, SubBrandName: r.SubBrandName,
 		ImageURL: s.imageURLPtr(r.ImageVariants, 320), VariantCount: int(r.VariantCount), OnSale: r.OnSale,
-		AvailableTotal: int(r.AvailableTotal), StockState: r.StockState, SellState: r.SellState, UpdatedAt: r.UpdatedAt.UTC(), DeletedAt: utc(r.DeletedAt),
+		AvailableTotal: int(r.AvailableTotal), StockState: r.StockState, Categories: r.CategoryNames, SellState: r.SellState, UpdatedAt: r.UpdatedAt.UTC(), DeletedAt: utc(r.DeletedAt),
 	}
 	// A price is above zero, so zero means no variant has a price yet.
 	if r.PriceMin > 0 {

@@ -394,9 +394,18 @@ SELECT p.id, p.name, p.slug, p.status, COALESCE(sb.name, '')::text AS sub_brand_
        p.updated_at, p.created_at, p.deleted_at, p.sell_state,
        COALESCE(img.variants, '[]'::jsonb) AS image_variants,
        s.variant_count, s.price_min, s.price_max, s.on_sale, s.available_total, s.stock_state,
+       COALESCE(cats.names, '{}')::text[] AS category_names,
        count(*) OVER ()::bigint AS total_rows
 FROM catalog.products p
 LEFT JOIN catalog.sub_brands sb ON sb.id = p.sub_brand_id
+LEFT JOIN LATERAL (
+  SELECT array_agg(c.name ORDER BY c.position, c.id) FILTER (WHERE c.status <> 'archived') AS names, array_agg(c.id) AS ids
+  FROM catalog.collections c
+  LEFT JOIN catalog.entity_drafts d ON d.entity = 'collection' AND d.entity_id = c.id
+  WHERE c.deleted_at IS NULL
+    AND COALESCE(CASE WHEN jsonb_exists(d.payload, 'product_ids') THEN d.payload->'product_ids' @> to_jsonb(p.id::text) END,
+                 EXISTS (SELECT 1 FROM catalog.collection_products cp WHERE cp.collection_id = c.id AND cp.product_id = p.id))
+) cats ON true
 LEFT JOIN LATERAL (
   SELECT a.variants FROM catalog.product_images pi JOIN catalog.media_assets a ON a.id = pi.asset_id
   WHERE pi.product_id = p.id AND pi.position = 0
@@ -432,17 +441,18 @@ WHERE (($2::boolean AND p.deleted_at IS NOT NULL) OR (NOT $2::boolean AND p.dele
        OR p.slug ILIKE '%' || $4::text || '%'
        OR EXISTS (SELECT 1 FROM catalog.variants v2 WHERE v2.product_id = p.id AND v2.sku ILIKE '%' || $4::text || '%'))
   AND ($5::uuid IS NULL OR p.sub_brand_id = $5::uuid)
-  AND ($6::uuid IS NULL
-       OR EXISTS (SELECT 1 FROM catalog.collection_products cp WHERE cp.collection_id = $6::uuid AND cp.product_id = p.id))
-  AND ($7::text IS NULL OR s.stock_state = $7::text)
+  -- In the category's list the team sees now, the same rule as the Category column.
+  AND ($6::uuid IS NULL OR $6::uuid = ANY(cats.ids))
+  AND (NOT $7::boolean OR cats.names IS NULL)
+  AND ($8::text IS NULL OR s.stock_state = $8::text)
 ORDER BY
-  (CASE WHEN $8::text = 'updated' THEN p.updated_at END) DESC,
-  (CASE WHEN $8::text = 'created' THEN p.created_at END) DESC,
-  (CASE WHEN $8::text = 'name' THEN lower(p.name) END) ASC,
-  (CASE WHEN $8::text = 'name_desc' THEN lower(p.name) END) DESC,
-  (CASE WHEN $8::text = 'stock' THEN s.available_total END) ASC,
+  (CASE WHEN $9::text = 'updated' THEN p.updated_at END) DESC,
+  (CASE WHEN $9::text = 'created' THEN p.created_at END) DESC,
+  (CASE WHEN $9::text = 'name' THEN lower(p.name) END) ASC,
+  (CASE WHEN $9::text = 'name_desc' THEN lower(p.name) END) DESC,
+  (CASE WHEN $9::text = 'stock' THEN s.available_total END) ASC,
   lower(p.name), p.id
-LIMIT $10::int OFFSET $9::int
+LIMIT $11::int OFFSET $10::int
 `
 
 type ListProductsParams struct {
@@ -452,6 +462,7 @@ type ListProductsParams struct {
 	Q          *string   `json:"q"`
 	SubBrand   *string   `json:"sub_brand"`
 	Collection *string   `json:"collection"`
+	NoCategory bool      `json:"no_category"`
 	Stock      *string   `json:"stock"`
 	Sort       string    `json:"sort"`
 	PageOffset int32     `json:"page_offset"`
@@ -475,12 +486,15 @@ type ListProductsRow struct {
 	OnSale         bool       `json:"on_sale"`
 	AvailableTotal int32      `json:"available_total"`
 	StockState     string     `json:"stock_state"`
+	CategoryNames  []string   `json:"category_names"`
 	TotalRows      int64      `json:"total_rows"`
 }
 
 // Product list ---------------------------------------------------------------
 // One row per product with its variant totals. Filters are optional (NULL means all). total_rows is the
 // number of products that match, before paging. Sorting is one CASE per sort, each of a single type.
+// The categories not in the trash whose list the team sees now holds the product: the unpublished list when the
+// category has one, as on the product page (E3a). names leaves out archived ones and is NULL when there are none.
 func (q *Queries) ListProducts(ctx context.Context, arg ListProductsParams) ([]ListProductsRow, error) {
 	rows, err := q.db.Query(ctx, listProducts,
 		arg.At,
@@ -489,6 +503,7 @@ func (q *Queries) ListProducts(ctx context.Context, arg ListProductsParams) ([]L
 		arg.Q,
 		arg.SubBrand,
 		arg.Collection,
+		arg.NoCategory,
 		arg.Stock,
 		arg.Sort,
 		arg.PageOffset,
@@ -518,6 +533,7 @@ func (q *Queries) ListProducts(ctx context.Context, arg ListProductsParams) ([]L
 			&i.OnSale,
 			&i.AvailableTotal,
 			&i.StockState,
+			&i.CategoryNames,
 			&i.TotalRows,
 		); err != nil {
 			return nil, err

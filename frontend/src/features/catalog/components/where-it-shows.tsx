@@ -1,6 +1,6 @@
 "use client";
 
-import { Layers, Plus, Search, TriangleAlert, X } from "lucide-react";
+import { Plus, TriangleAlert, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { memo, useMemo, useState, type Ref } from "react";
@@ -8,7 +8,6 @@ import { memo, useMemo, useState, type Ref } from "react";
 import { QuickEdit } from "@/components/shared/quick-edit";
 import { Reveal } from "@/components/shared/reveal";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Input } from "@/components/ui/input";
 import { useSession } from "@/features/auth/components/session-provider";
 import { errorMessage } from "@/lib/api/client";
 import { duration, ease, easeInOut } from "@/lib/motion";
@@ -19,6 +18,7 @@ import type { ProductCategory } from "../api/collection-schemas";
 import { useProductLooks } from "../api/looks";
 import type { Product } from "../api/schemas";
 import { jumpToSection } from "../lib/use-active-section";
+import { CategoryAddList } from "./category-add-list";
 
 const LABEL = "tracking-label text-[0.65rem] uppercase text-muted-foreground";
 /** Past this many chips the row stops moving each one (no per item motion in long lists). */
@@ -56,37 +56,6 @@ const Chip = memo(function Chip({ ref, c, canChange, saving, busy, still, onRemo
     </motion.li>
   );
 });
-
-/** The categories the product is not in yet, with a search when there are many; tapping one adds it. */
-function AddList({ items, onAdd }: { items: ProductCategory[]; onAdd: (c: ProductCategory) => void }) {
-  const [q, setQ] = useState("");
-  const shown = items.filter((c) => c.name.toLowerCase().includes(q.trim().toLowerCase()));
-  return (
-    <div className="grid gap-3">
-      {items.length > 6 ? (
-        <div className="relative">
-          <Search aria-hidden strokeWidth={1.5} className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input aria-label="Search the categories" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search the categories" autoComplete="off" className="h-11 pl-9 text-base sm:h-9 sm:text-sm" />
-        </div>
-      ) : null}
-      {shown.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{items.length === 0 ? "It is in every category already." : "No category is called that."}</p>
-      ) : (
-        <ul className="-mx-4 divide-y divide-border">
-          {shown.map((c) => (
-            <li key={c.id}>
-              <button type="button" onClick={() => onAdd(c)} className="flex min-h-11 w-full items-center gap-3 px-4 py-2 text-left text-sm text-foreground outline-none transition-colors duration-150 hover:bg-surface focus-visible:bg-surface focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
-                <Layers aria-hidden strokeWidth={1.5} className="size-4 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                {c.status === "draft" ? <span className="shrink-0 text-xs text-muted-foreground">Not on the store yet</span> : null}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
 
 function PanelSkeleton() {
   return (
@@ -178,8 +147,9 @@ export function WhereItShows({ product }: { product: Product }) {
                   </button>
                 }
               >
-                <AddList
+                <CategoryAddList
                   items={addable}
+                  empty="It is in every category already."
                   onAdd={(c) => {
                     setAdding(false);
                     change(c, true);

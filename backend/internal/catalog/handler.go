@@ -291,7 +291,9 @@ func parseProductList(r *http.Request) (ProductListQuery, *httpapi.Problem) {
 		bad["stock"] = "Choose all, ok, low or none."
 	}
 	for name, dst := range map[string]*string{"sub_brand": &q.SubBrand, "collection": &q.Collection} {
-		if s := v.Get(name); s != "" {
+		if s := v.Get(name); name == "collection" && s == "none" {
+			q.NoCategory = true
+		} else if s != "" {
 			if !auth.IsUUID(s) {
 				bad[name] = "Use an id from the list."
 			}

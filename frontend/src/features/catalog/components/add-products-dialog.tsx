@@ -1,8 +1,9 @@
 "use client";
 
-import { Package } from "lucide-react";
+import { Package, PackageSearch, Rows3 } from "lucide-react";
 import { memo, useCallback, useState } from "react";
 
+import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Pagination } from "@/components/shared/pagination";
@@ -21,6 +22,12 @@ import { ProductThumb } from "./product-row-parts";
 
 const SIZES = [20, 50] as const;
 export const MAX_PRODUCTS_IN_COLLECTION = 500;
+
+type Scope = "homeless" | "all";
+const SCOPES = [
+  { value: "homeless", label: "In no category", icon: PackageSearch },
+  { value: "all", label: "All products", icon: Rows3 },
+] as const;
 
 type RowProps = { product: ProductSummary; picked: boolean; already: boolean; alreadyText: string; onToggle: (product: ProductSummary) => void };
 
@@ -53,16 +60,19 @@ type Props = {
   description?: string;
   alreadyText?: string;
   max?: number;
+  /** Offers a switch between the products in no category and all of them, starting on this one. */
+  scope?: Scope;
 };
 
-type BodyProps = Required<Pick<Props, "exclude" | "onPick" | "alreadyText" | "max">> & { onClose: () => void };
+type BodyProps = Required<Pick<Props, "exclude" | "onPick" | "alreadyText" | "max">> & { onClose: () => void; scope?: Scope };
 
-function Body({ exclude, onPick, onClose, alreadyText, max }: BodyProps) {
+function Body({ exclude, onPick, onClose, alreadyText, max, scope: startScope }: BodyProps) {
+  const [scope, setScope] = useState(startScope);
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
   const [size, setSize] = useState<(typeof SIZES)[number]>(20);
   const [picked, setPicked] = useState<ProductSummary[]>([]);
-  const list = useProducts({ ...DEFAULT_FILTERS, q, page, size, sort: "name" }, true);
+  const list = useProducts({ ...DEFAULT_FILTERS, q, page, size, sort: "name", collection: scope === "homeless" ? "none" : "" }, true);
   const toggle = useCallback((p: ProductSummary) => setPicked((now) => (now.some((x) => x.id === p.id) ? now.filter((x) => x.id !== p.id) : [...now, p])), []);
   const have = new Set(exclude);
   const data = list.data;
@@ -70,7 +80,8 @@ function Body({ exclude, onPick, onClose, alreadyText, max }: BodyProps) {
 
   return (
     <>
-      <div className="border-b border-border p-4 sm:px-5">
+      <div className="grid gap-3 border-b border-border p-4 sm:px-5">
+        {scope ? <ChoiceToggle label="Which products" options={SCOPES} value={scope} onChange={(v) => { setScope(v); setPage(1); }} /> : null}
         <DebouncedSearch value={q} onCommit={(v) => { setQ(v); setPage(1); }} label="Search products by name, web address or SKU" placeholder="Search name, web address or SKU" />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -87,7 +98,7 @@ function Body({ exclude, onPick, onClose, alreadyText, max }: BodyProps) {
         ) : list.isError && !data ? (
           <EmptyState icon={Package} title="The products did not load" text={errorMessage(list.error)} action={<Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => void list.refetch()}>Try again</Button>} />
         ) : data && data.items.length === 0 ? (
-          <EmptyState icon={Package} title={q ? "No products match" : "No products yet"} text={q ? `Nothing found for "${q}".` : "Make a product first, then add it here."} />
+          <EmptyState icon={Package} title={q ? "No products match" : scope === "homeless" ? "Every product is in a category" : "No products yet"} text={q ? `Nothing found for "${q}".` : scope === "homeless" ? "Switch to All products to add more." : "Make a product first, then add it here."} />
         ) : data ? (
           <ul aria-label="Products" aria-busy={list.isFetching} className={cn(list.isFetching && "opacity-60 transition-opacity")}>
             {data.items.map((p) => (
@@ -124,6 +135,7 @@ export function AddProductsDialog({
   description = "Tick the products to put in this collection.",
   alreadyText = "Already in this collection",
   max = MAX_PRODUCTS_IN_COLLECTION,
+  scope,
 }: Props) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -135,7 +147,7 @@ export function AddProductsDialog({
           <DialogTitle className="font-display text-lg leading-snug">{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </header>
-        {open ? <Body exclude={exclude} onPick={onPick} alreadyText={alreadyText} max={max} onClose={() => onOpenChange(false)} /> : null}
+        {open ? <Body exclude={exclude} onPick={onPick} alreadyText={alreadyText} max={max} scope={scope} onClose={() => onOpenChange(false)} /> : null}
       </DialogContent>
     </Dialog>
   );

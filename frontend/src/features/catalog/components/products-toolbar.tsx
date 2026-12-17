@@ -23,12 +23,12 @@ const SORT_ITEMS = SORTS.map((s) => ({ value: s, label: SORT_LABEL[s] }));
 
 type Props = { filters: ProductFilters; onChange: (patch: Partial<ProductFilters>) => void };
 
-/** Live or Trash, search (a barcode typed or scanned opens its product), the stock, sub brand and collection filters, and the sort order. */
+/** Live or Trash, search (a barcode typed or scanned opens its product), the stock, sub brand and category filters (or In no category), and the sort order. */
 export function ProductsToolbar({ filters, onChange }: Props) {
   const subBrands = useSubBrands();
   const collections = useCollections("live", "");
   const subBrandItems = [{ value: "", label: "All sub brands" }, ...(subBrands.data?.items ?? []).map((s) => ({ value: s.id, label: s.name }))];
-  const collectionItems = [{ value: "", label: "All collections" }, ...(collections.data?.items ?? []).map((c) => ({ value: c.id, label: c.name }))];
+  const collectionItems = [{ value: "", label: "All categories" }, { value: "none", label: "In no category" }, ...(collections.data?.items ?? []).map((c) => ({ value: c.id, label: c.name }))];
   const router = useRouter();
   const [scanning, setScanning] = useState(false);
   const [found, setFound] = useState("");
@@ -108,7 +108,7 @@ export function ProductsToolbar({ filters, onChange }: Props) {
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <PxSelect label="Filter by stock" value={filters.stock} items={STOCK_ITEMS} onChange={(v) => onChange({ stock: v as StockFilter })} />
         <PxSelect label="Filter by sub brand" value={filters.sub_brand} items={subBrandItems} onChange={(v) => onChange({ sub_brand: v })} />
-        <PxSelect label="Filter by collection" value={filters.collection} items={collectionItems} onChange={(v) => onChange({ collection: v })} />
+        <PxSelect label="Filter by category" value={filters.collection} items={collectionItems} onChange={(v) => onChange({ collection: v })} />
         <PxSelect label="Sort products" value={filters.sort} items={SORT_ITEMS} onChange={(v) => onChange({ sort: v as ProductSort })} />
       </div>
       <BarcodeScanner

@@ -110,18 +110,19 @@ var listProductsCard = Card{
 	Returns: "a page of products (20 by default, 100 at most) and the total.",
 	Screen:  "Products.",
 	Input: object(nil, map[string]any{
-		"q":         text("Words or an SKU to search for.", 100),
-		"status":    map[string]any{"type": "string", "enum": []string{"all", "draft", "active", "archived"}, "description": "Only products in this state; all by default."},
-		"stock":     map[string]any{"type": "string", "enum": []string{"all", "ok", "low", "none"}, "description": "Only products with this much stock."},
-		"sub_brand": text("Only this sub-brand's products: its id from get_sub_brands.", 36),
-		"trash":     map[string]any{"type": "boolean", "description": "true lists deleted products, which restore_deleted brings back."},
-		"page":      map[string]any{"type": "integer", "minimum": 1, "description": "Page number, from 1."},
-		"size":      map[string]any{"type": "integer", "enum": []int{10, 20, 50, 100}, "description": "Products per page."},
+		"q":          text("Words or an SKU to search for.", 100),
+		"status":     map[string]any{"type": "string", "enum": []string{"all", "draft", "active", "archived"}, "description": "Only products in this state; all by default."},
+		"stock":      map[string]any{"type": "string", "enum": []string{"all", "ok", "low", "none"}, "description": "Only products with this much stock."},
+		"sub_brand":  text("Only this sub-brand's products: its id from get_sub_brands.", 36),
+		"collection": text("Only products in this category: its id from list_collections, or none for products in no category.", 36),
+		"trash":      map[string]any{"type": "boolean", "description": "true lists deleted products, which restore_deleted brings back."},
+		"page":       map[string]any{"type": "integer", "minimum": 1, "description": "Page number, from 1."},
+		"size":       map[string]any{"type": "integer", "enum": []int{10, 20, 50, 100}, "description": "Products per page."},
 	}),
 	Covers: []string{"GET /products"},
 	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
 		q := url.Values{}
-		for _, k := range []string{"q", "status", "stock", "sub_brand"} {
+		for _, k := range []string{"q", "status", "stock", "sub_brand", "collection"} {
 			if v := argString(args, k); v != "" {
 				q.Set(k, v)
 			}

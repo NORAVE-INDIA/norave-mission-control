@@ -174,6 +174,7 @@ type ProductSummary struct {
 	AvailableTotal int        `json:"available_total"`
 	StockState     string     `json:"stock_state"`
 	SellState      string     `json:"sell_state"`
+	Categories     []string   `json:"categories"` // names of the categories it is in, as the team sees them
 	UpdatedAt      time.Time  `json:"updated_at"`
 	DeletedAt      *time.Time `json:"deleted_at"`
 	HasUnpublished bool       `json:"has_unpublished_changes"`

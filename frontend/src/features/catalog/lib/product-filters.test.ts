@@ -14,7 +14,12 @@ describe("product list address", () => {
     expect(f).toEqual({ page: 3, size: 50, q: "hat", stock: "low", sub_brand: ID, collection: ID, sort: "stock", view: "trash", status: "all" });
   });
   it("ignores odd values", () => {
-    expect(parse("page=-2&size=7&stock=lots&sort=sideways&sub_brand=x&view=gone")).toEqual(DEFAULT_FILTERS);
+    expect(parse("page=-2&size=7&stock=lots&sort=sideways&sub_brand=x&view=gone&collection=nothing")).toEqual(DEFAULT_FILTERS);
+  });
+  it("keeps In no category, for the category filter only", () => {
+    expect(parse("collection=none").collection).toBe("none");
+    expect(parse("sub_brand=none").sub_brand).toBe("");
+    expect(toApiQuery(parse("collection=none"))).toContain("collection=none");
   });
   it("round trips and leaves defaults out", () => {
     expect(toSearch(DEFAULT_FILTERS)).toBe("");
