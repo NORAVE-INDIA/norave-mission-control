@@ -93,7 +93,7 @@ function Body({ product, kind, onClose, onDone }: Omit<Props, "kind"> & { kind: 
       { key: keyFor(body), ...body },
       {
         onSuccess: (out) => {
-          onDone(`${kind === "regular" ? "Price set" : "Sale added"} for ${out.created.length} ${out.created.length === 1 ? "variant" : "variants"}. ${product.status === "active" ? `Switches on at the chosen time, ${SWITCH_NOTE}.` : "Takes effect when you publish."}`);
+          onDone(`${kind === "regular" ? "Price set" : "Sale added"} for ${out.created.length} ${out.created.length === 1 ? "variant" : "variants"}. ${product.status !== "active" ? "Takes effect when you publish." : values.startsNow ? "Live on the store now." : `Switches on at the chosen time, ${SWITCH_NOTE}.`}`);
           onClose();
         },
         onError: (e) => {
