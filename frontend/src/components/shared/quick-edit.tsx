@@ -45,7 +45,8 @@ export function QuickEdit({ open, onOpenChange, trigger, title, description, chi
                       <X aria-hidden strokeWidth={1.5} className="size-4" />
                     </Popover.Close>
                   </header>
-                  <div className="max-h-[min(28rem,calc(100dvh-10rem))] overflow-y-auto overscroll-contain p-4">{children}</div>
+                  {/* Never taller than the room the positioner found (less the header), so it never runs off the screen. */}
+                  <div className="max-h-[min(28rem,calc(100dvh-10rem),calc(var(--available-height)-6rem))] overflow-y-auto overscroll-contain p-4">{children}</div>
                 </ExpandingPopup>
               </Popover.Positioner>
             </Popover.Portal>
