@@ -228,3 +228,13 @@ export const siteSchema = z.object({
   defaults: siteDefaultsSchema.optional(),
 });
 export type Site = z.infer<typeof siteSchema>;
+
+/** One store page a link can lead to (GET /v1/site/links): the link picker lists these instead of asking for an address. */
+export const linkTargetSchema = z.object({
+  kind: z.enum(["page", "content", "category", "product"]),
+  label: z.string(),
+  href: z.string(),
+  thumb_url: z.string().nullish(),
+});
+export type LinkTarget = z.infer<typeof linkTargetSchema>;
+export const linkTargetsSchema = z.object({ items: z.array(linkTargetSchema) });

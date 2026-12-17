@@ -5,7 +5,7 @@ import { useState } from "react";
 import { CopyButton } from "@/components/shared/copy-button";
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { PxSelect, type SelectOption } from "@/components/shared/px-select";
-import { Input } from "@/components/ui/input";
+import { StoreLinkField } from "@/components/shared/store-link-field";
 import { env } from "@/lib/env";
 
 import type { Campaign } from "../api/campaigns";
@@ -21,7 +21,6 @@ type Place = keyof typeof PLACES;
 const PLACE_ITEMS: SelectOption[] = Object.entries(PLACES).map(([value, p]) => ({ value, label: p.label }));
 
 const TYPED = "__typed";
-const BAD_PATH = "Type a page of the store starting with /, like /collections/boots.";
 
 /**
  * The store address for a page of this campaign, tagged so its visits and orders count on the campaign, with the
@@ -60,7 +59,6 @@ export function CampaignLinks({ campaign }: { campaign: Campaign }) {
   const page = pages.some((p) => p.value === picked) ? picked : "/shop";
   const path = page === TYPED ? typed.trim() : page;
   const link = path ? campaignLink(env.NEXT_PUBLIC_STORE_URL, path, place, campaign.code, campaign.discount) : null;
-  const pathError = page === TYPED && path && !link ? BAD_PATH : undefined;
 
   return (
     <div className="flex flex-col gap-4">
@@ -73,8 +71,8 @@ export function CampaignLinks({ campaign }: { campaign: Campaign }) {
         </FormField>
       </div>
       {page === TYPED ? (
-        <FormField id="campaign-link-path" label="Page address" error={pathError}>
-          <Input {...fieldProps("campaign-link-path", pathError)} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="/collections/boots" maxLength={300} className="h-11 sm:h-9" />
+        <FormField id="campaign-link-path" label="Which page">
+          <StoreLinkField field={fieldProps("campaign-link-path")} value={typed} onChange={setTyped} />
         </FormField>
       ) : null}
       {link ? (

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sessionFor } from "@/features/catalog/test/fixtures";
 import { error, stubApi } from "@/test/api-mock";
+import { linksRoute, pickStorePage } from "@/test/store-link";
 
 import { siteSchema, type Site } from "../api/schemas";
 import { SiteEditor } from "./site-editor";
@@ -49,11 +50,11 @@ describe("announcement bar", () => {
 
   it("sends the bar with the save, and a refused link lands on its own field, not the home button", async () => {
     const user = userEvent.setup();
-    const { calls } = stubApi([(url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? error(400, "VALIDATION", "Please check the highlighted fields.", { "announcement.href": "That page is not right." }) : undefined)]);
+    const { calls } = stubApi([linksRoute(), (url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? error(400, "VALIDATION", "Please check the highlighted fields.", { "announcement.href": "That page is not right." }) : undefined)]);
     show(site({ text: "", href: "", on: false }));
     const card = screen.getByRole("region", { name: "Announcement bar" });
     await user.type(within(card).getByLabelText("Line"), " New season hats ");
-    await user.type(within(card).getByLabelText("Goes to"), "/products/ranch-hat");
+    await pickStorePage(user, within(card).getByLabelText("Goes to"), "Ranch Hat");
     await user.click(within(card).getByRole("switch"));
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(within(card).getByText("That page is not right.")).toBeInTheDocument());

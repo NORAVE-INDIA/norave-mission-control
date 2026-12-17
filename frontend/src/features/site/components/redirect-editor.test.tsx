@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sessionFor } from "@/features/catalog/test/fixtures";
 import { stubApi } from "@/test/api-mock";
+import { linksRoute, pickStorePage } from "@/test/store-link";
 
 import { siteSchema, type Site } from "../api/schemas";
 import { SiteEditor } from "./site-editor";
@@ -35,19 +36,18 @@ afterEach(() => vi.unstubAllGlobals());
 describe("redirects", () => {
   it("adds a redirect, refuses a loop on Save, then saves the fixed list", async () => {
     const user = userEvent.setup();
-    const { calls } = stubApi([(url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? [200, site()] : undefined)]);
+    const { calls } = stubApi([linksRoute(), (url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? [200, site()] : undefined)]);
     show(site());
     const card = screen.getByRole("region", { name: "Redirects" });
     expect(within(card).getByText(/No redirects/)).toBeInTheDocument();
     await user.click(within(card).getByRole("button", { name: "Add a redirect" }));
     await user.type(within(card).getByLabelText("Old address"), "/products/old-belt");
-    await user.type(within(card).getByLabelText("Now goes to"), "/products/old-belt/");
+    // The old address is still a live piece here, so the picker offers it, and Save refuses the loop.
+    await pickStorePage(user, within(card).getByLabelText("Now goes to"), "Old Belt");
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     expect(await within(card).findByText("An address cannot lead to itself.")).toBeInTheDocument();
     expect(calls.some((c) => c.url.endsWith("/v1/site/draft"))).toBe(false);
-    const to = within(card).getByLabelText("Now goes to");
-    await user.clear(to);
-    await user.type(to, "/products/classic-leather-belt");
+    await pickStorePage(user, within(card).getByLabelText("Now goes to"), "Classic Leather Belt");
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await vi.waitFor(() => expect(calls.some((c) => c.url.endsWith("/v1/site/draft"))).toBe(true));
     const body = JSON.parse(String(calls.find((c) => c.url.endsWith("/v1/site/draft"))?.init.body));

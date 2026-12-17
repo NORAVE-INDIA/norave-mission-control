@@ -4,6 +4,7 @@ import { ArrowRight, Plus, X } from "lucide-react";
 import { useId } from "react";
 
 import { FormField, fieldProps } from "@/components/shared/form-field";
+import { StoreLinkField } from "@/components/shared/store-link-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -26,7 +27,7 @@ function RedirectRow({ row, index, errors, disabled, onChange, onRemove }: RowPr
         </FormField>
         <ArrowRight aria-hidden strokeWidth={1.5} className="mt-9 hidden size-4 text-muted-foreground @md:block" />
         <FormField id={ids.to} label="Now goes to" error={errors[`${f}.to`]}>
-          <Input {...fieldProps(ids.to, errors[`${f}.to`])} value={row.to} disabled={disabled} placeholder="/products/classic-leather-belt" onChange={(e) => onChange({ ...row, to: e.target.value })} autoComplete="off" inputMode="url" className={FIELD} />
+          <StoreLinkField field={fieldProps(ids.to, errors[`${f}.to`])} value={row.to} disabled={disabled} onChange={(to) => onChange({ ...row, to })} />
         </FormField>
       </div>
       <Button type="button" variant="ghost" className="h-11 justify-self-end px-3 sm:h-9" disabled={disabled} onClick={onRemove} aria-label={`Remove the redirect from ${name}`}>

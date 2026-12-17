@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sessionFor } from "@/features/catalog/test/fixtures";
 import { error, stubApi } from "@/test/api-mock";
+import { linksRoute, pickStorePage } from "@/test/store-link";
 
 import { siteSchema, type Site } from "../api/schemas";
 import { SiteEditor } from "./site-editor";
@@ -47,7 +48,7 @@ describe("footer editor", () => {
   it("builds a footer: a social link, a column, a link that waits switched off, and saves it all", async () => {
     // It types a lot: no pause between keys, so a busy test machine never runs it past the time limit.
     const user = userEvent.setup({ delay: null });
-    const { calls } = stubApi([(url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? [200, site()] : undefined)]);
+    const { calls } = stubApi([linksRoute(), (url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? [200, site()] : undefined)]);
     show(site());
     const card = footerCard();
 
@@ -58,7 +59,7 @@ describe("footer editor", () => {
     await user.type(card.getByLabelText("Heading"), "Shop");
     await user.click(card.getByRole("button", { name: "Add a link" }));
     await user.type(card.getByLabelText("Link text"), "Cowboy hats");
-    await user.type(card.getByLabelText("Goes to"), "/collections/cowboy-hats");
+    await pickStorePage(user, card.getByLabelText("Goes to"), "Cowboy hats");
 
     // A new link starts off: the editor says so, and the preview leaves it (and its empty column) out.
     expect(card.getByText("Hidden until its page is on the store")).toBeInTheDocument();
@@ -67,8 +68,9 @@ describe("footer editor", () => {
     expect(preview().getByText("Made with care.")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Save draft" }));
-    await waitFor(() => expect(calls).toHaveLength(1));
-    expect(JSON.parse(String(calls[0].init.body)).footer).toEqual({
+    const draft = () => calls.find((c) => c.url.endsWith("/v1/site/draft"));
+    await waitFor(() => expect(draft()).toBeDefined());
+    expect(JSON.parse(String(draft()?.init.body)).footer).toEqual({
       note: "Made with care.",
       social: [{ network: "instagram", href: INSTA }],
       columns: [{ title: "Shop", links: [{ label: "Cowboy hats", href: "/collections/cowboy-hats", on: false }] }],
