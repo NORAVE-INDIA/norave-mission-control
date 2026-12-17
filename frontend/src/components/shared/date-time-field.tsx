@@ -51,7 +51,7 @@ export function DateTimeField({ id, value, onChange, min, disabled, describedBy,
   };
 
   return (
-    <div role="group" aria-label={label} className="grid grid-cols-3 gap-2 sm:grid-cols-[minmax(9rem,1fr)_4rem_4rem_4.5rem]">
+    <div role="group" aria-label={label} className="grid grid-cols-3 gap-2 sm:grid-cols-[minmax(9rem,1fr)_4.5rem_4.5rem_5rem]">
       <DateField id={base} label={`${label} date`} invalid={invalid} describedBy={describedBy} value={parts.date} min={min ?? todayLocal()} disabled={disabled} onChange={(d) => d && set({ date: d })} className="col-span-3 sm:col-span-1" />
       <PxSelect label={`${label} hour`} value={String(parts.hour)} items={HOURS} disabled={disabled} onChange={(v) => set({ hour: Number(v) })} />
       <PxSelect label={`${label} minute`} value={String(parts.minute)} items={minuteItems(parts.minute)} disabled={disabled} onChange={(v) => set({ minute: Number(v) })} />

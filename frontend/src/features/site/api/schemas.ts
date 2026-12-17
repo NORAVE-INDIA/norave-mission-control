@@ -93,6 +93,10 @@ export const frameSchema = z.object({
   promise_2: z.string().default(""),
   promise_3: z.string().default(""),
   code_arrived: z.string().default(""),
+  // The note on a piece (store issue #2), read by both stores. The store fills in {count} and {date}.
+  stock_low: z.string().default(""),
+  stock_left: z.string().default(""),
+  offer_ends: z.string().default(""),
 });
 export type Frame = z.infer<typeof frameSchema>;
 

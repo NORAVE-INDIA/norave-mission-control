@@ -9,7 +9,13 @@ import { toModeState, validateMode, type ModeValues } from "./mode-form";
 
 /** The longest new store frame word, as the server and the store keep it (backend internal/site/frame.go). */
 export const FRAME_MAX = 40;
-export const FRAME_KEYS = ["dock_home", "dock_offers", "dock_bag", "search_label", "search_placeholder", "promise_1", "promise_2", "promise_3", "code_arrived"] as const;
+export const FRAME_KEYS = ["dock_home", "dock_offers", "dock_bag", "search_label", "search_placeholder", "promise_1", "promise_2", "promise_3", "code_arrived", "stock_low", "stock_left", "offer_ends"] as const;
+
+/** The note words' blanks the store fills in, and what goes there (backend internal/site/frame.go frameBlanks). */
+const FRAME_BLANKS = [
+  ["stock_left", "{count}", "how many are left"],
+  ["offer_ends", "{date}", "the day and time the offer ends"],
+] as const;
 
 export const BRAND_MAX = { name: 30, tagline: 40, hours: 80, person: 60, designation: 60, seoTitle: 60, seoTemplate: 70, seoDescription: 160 } as const;
 
@@ -115,6 +121,11 @@ export function validateBrand(v: BrandValues): BrandErrors {
   line(e, "seo.description", v.seo.description, BRAND_MAX.seoDescription, "description");
   Object.assign(e, validateMode(v.mode));
   for (const k of FRAME_KEYS) line(e, `frame.${k}`, v.frame[k], FRAME_MAX, "words");
+  // The blanks the store fills in on a piece's note (store issue #2), as the server checks them.
+  for (const [k, blank, says] of FRAME_BLANKS) {
+    const words = v.frame[k].trim();
+    if (words && !words.includes(blank) && !e[`frame.${k}`]) e[`frame.${k}`] = `Keep ${blank} in the words, where the store puts ${says}.`;
+  }
   return e;
 }
 

@@ -22,6 +22,12 @@ const LABELS: Record<Key, { label: string; hint: string }> = {
   promise_2: { label: "Second promise", hint: "The second line of the promise row." },
   promise_3: { label: "Third promise", hint: "The third line of the promise row." },
   code_arrived: { label: "A code that came with a link", hint: "Shown after the code, like WALK10, when a shopper arrives through a link that carries one." },
+  stock_low: { label: "Few left", hint: "The note on a piece when only a few are left. Both stores." },
+  stock_left: { label: "How many left", hint: "Keep {count}, where the store puts the number. Both stores." },
+  offer_ends: {
+    label: "When an offer ends",
+    hint: "Shown only while a sale with an end time runs on a piece. Keep {date}, where the store puts the day and time. Both stores.",
+  },
 };
 
 type Props = { values: Frame; errors: BrandErrors; disabled: boolean; onChange: (next: Frame) => void; defaults?: Frame; canRestore?: boolean };
@@ -45,7 +51,7 @@ export function FrameFields({ values, errors, disabled, onChange, defaults, canR
           );
         })}
       </div>
-      <p className="text-sm text-muted-foreground">Only the new store uses these. Leave a box empty to use the words shown faintly inside it.</p>
+      <p className="text-sm text-muted-foreground">Only the new store uses these, apart from the three piece notes. Leave a box empty to use the words shown faintly inside it.</p>
     </div>
   );
 }

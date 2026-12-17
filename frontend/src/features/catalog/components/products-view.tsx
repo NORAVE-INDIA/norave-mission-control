@@ -26,6 +26,8 @@ import { ProductsToolbar } from "./products-toolbar";
 import { RestoreDialog } from "./restore-dialog";
 
 const BUTTON = "h-11 px-4 sm:h-9";
+/** Columns that only fit from 1536 px; below that the row keeps name, price, stock and status. */
+const WIDE_ONLY = "hidden 2xl:table-cell";
 
 /** The products list. The address holds the page, size, search, filters, sort and the live or trash tab. */
 export function ProductsView() {
@@ -61,12 +63,20 @@ export function ProductsView() {
     () => [
       ...(trash ? [] : [{ id: "star", header: "Trending", className: "w-16", cell: (p: ProductSummary) => <StarButton id={p.id} name={p.name} onNotice={showNotice} /> }]),
       { id: "name", header: "Product", cell: (p) => <NameCell product={p} /> },
-      { id: "sub", header: "Sub brand", cell: (p) => <span className="text-sm text-muted-foreground">{p.sub_brand_name ?? "None"}</span> },
+      { id: "sub", header: "Sub brand", className: WIDE_ONLY, cell: (p) => <span className="text-sm text-muted-foreground">{p.sub_brand_name ?? "None"}</span> },
       { id: "price", header: "Price", cell: (p) => <PriceText product={p} /> },
-      { id: "sell", header: "How it is sold", cell: (p) => <SellCell product={p} /> },
-      { id: "stock", header: "Stock", cell: (p) => <StockCell product={p} /> },
-      { id: "variants", header: "Variants", className: "tabular-nums", cell: (p) => <span className="text-sm text-muted-foreground">{p.variant_count}</span> },
-      { id: "updated", header: trash ? "Deleted" : "Updated", cell: (p) => <UpdatedText product={p} /> },
+      {
+        id: "stock",
+        header: "Stock",
+        cell: (p) => (
+          <span className="flex flex-col gap-1">
+            <StockCell product={p} />
+            <SellCell product={p} />
+          </span>
+        ),
+      },
+      { id: "variants", header: "Variants", className: cn("tabular-nums", WIDE_ONLY), cell: (p) => <span className="text-sm text-muted-foreground">{p.variant_count}</span> },
+      { id: "updated", header: trash ? "Deleted" : "Updated", className: trash ? undefined : WIDE_ONLY, cell: (p) => <UpdatedText product={p} /> },
       {
         id: "status",
         header: "Status",
@@ -122,7 +132,7 @@ export function ProductsView() {
       {data ? <NewsElsewhere tab="/products" shown={data.items.map((p) => p.id)} onOpen={(id) => router.push(`/products/${id}`)} /> : null}
       <div className={cn("border border-border", list.isFetching && !list.isPending && "opacity-70 transition-opacity")} aria-busy={list.isFetching}>
         {list.isPending ? (
-          <EntityTableSkeleton columns={7} />
+          <EntityTableSkeleton columns={5} wide />
         ) : list.isError && !data ? (
           <EmptyState icon={Package} title="The products did not load" text={errorMessage(list.error)} action={<Button variant="outline" className={BUTTON} onClick={() => void list.refetch()}>Try again</Button>} />
         ) : data && data.items.length === 0 ? (
@@ -139,7 +149,7 @@ export function ProductsView() {
           )
         ) : data ? (
           <>
-            <EntityTable label={trash ? "Deleted products" : "Products"} columns={columns} rows={data.items} rowKey={(p) => p.id} onRowClick={open} renderCard={(p) => <ProductCard product={p} restore={trash && canManage ? askRestore : undefined} star={trash ? undefined : <StarButton id={p.id} name={p.name} onNotice={showNotice} />} />} />
+            <EntityTable wide label={trash ? "Deleted products" : "Products"} columns={columns} rows={data.items} rowKey={(p) => p.id} onRowClick={open} renderCard={(p) => <ProductCard product={p} restore={trash && canManage ? askRestore : undefined} star={trash ? undefined : <StarButton id={p.id} name={p.name} onNotice={showNotice} />} />} />
             <Pagination page={filters.page} size={filters.size} total={data.total} onPageChange={(page) => go({ ...filters, page })} onSizeChange={(size) => go({ ...filters, size, page: 1 })} />
           </>
         ) : null}
