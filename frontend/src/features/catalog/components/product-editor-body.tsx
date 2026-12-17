@@ -182,7 +182,13 @@ export function ProductEditorBody({ product }: { product: Product }) {
         onDelete={() => setDeleting(true)}
       />
       <div className="mt-4 grid gap-4">
-        <ProductGlance product={product} />
+        <ProductGlance
+          product={product}
+          canPrice={can("price.change") && editable}
+          canStock={can("stock.adjust")}
+          sellState={now.sell_state}
+          onSellState={editable ? (v) => !update.isPending && form.setValue("sell_state", v, { shouldDirty: true }) : undefined}
+        />
         {reason && product.status !== "archived" ? (
           <div role="status" className="flex flex-wrap items-center justify-between gap-3 border border-border bg-surface px-4 py-3 text-sm text-foreground">
             <span>{reason}</span>

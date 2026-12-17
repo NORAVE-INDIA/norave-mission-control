@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { FIELDS, toFormValues, toPatch } from "./product-form";
-import { SELL_STATES, sellStateHint, sellStateLabel } from "./sell-state";
+import { SELL_STATES, sellStateLabel } from "./sell-state";
 
 describe("how a product is sold", () => {
   it("has three choices, each with a plain hint and no dashes", () => {
@@ -9,7 +9,7 @@ describe("how a product is sold", () => {
     for (const s of SELL_STATES) expect(s.description).not.toMatch(/--|—/);
     expect(sellStateLabel("preorder")).toBe("Pre-order");
     expect(sellStateLabel("")).toBe("Notify me");
-    expect(sellStateHint("ready")).toContain("buy it now");
+    expect(SELL_STATES.find((s) => s.value === "ready")?.description).toContain("buy it now");
   });
 
   it("travels in the form and the save like every other field", () => {

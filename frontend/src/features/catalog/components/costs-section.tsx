@@ -122,7 +122,7 @@ export function CostsSection({ product }: { product: Product }) {
           </div>
         ) : (
           <div className="border border-border">
-            <EntityTable label="Purchase cost by size" columns={columns} rows={lines} rowKey={(l) => l.v.id} renderCard={card} />
+            <EntityTable wide label="Purchase cost by size" columns={columns} rows={lines} rowKey={(l) => l.v.id} renderCard={card} />
           </div>
         )}
       </div>
