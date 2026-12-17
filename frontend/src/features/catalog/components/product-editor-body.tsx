@@ -42,7 +42,7 @@ import { DeleteProductDialog } from "./product-actions";
 import { ReadinessPanel } from "./readiness-panel";
 import { RestoreDialog } from "./restore-dialog";
 import { SaveBar } from "./save-bar";
-import { SectionRail } from "./section-nav";
+import { GroupHeading, SectionRail } from "./section-nav";
 import { WhereItShows } from "./where-it-shows";
 import { FitSection } from "./fit-section";
 import { SeoSection } from "./seo-section";
@@ -217,21 +217,27 @@ export function ProductEditorBody({ product }: { product: Product }) {
       <motion.div initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: duration.base, ease }} className="mt-6 lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-8">
         <SectionRail active={active} sections={sections} />
         <div className="grid min-w-0 grid-cols-1 gap-6 pb-6">
+          {/* Same order as SECTIONS: each heading, then its sections. */}
+          <GroupHeading group="essentials" sections={sections} />
           <BasicsSection product={product} disabled={sectionsOff} />
           <ImagesSection product={product} disabled={!editable} />
-          <ProductLooksSection productId={product.id} disabled={!editable} />
-          <ReviewsLink of="product" id={product.id} className="border border-border p-4 sm:px-5" />
           <NewsPart row={product.id} part="sizes">
             <VariantsSection product={product} disabled={!editable} />
           </NewsPart>
           <PricesSection product={product} canPrice={can("price.change")} editable={editable} />
           {can("costs.view") ? <CostsSection product={product} /> : null}
+          <GroupHeading group="stock" sections={sections} />
           <StockSection product={product} canAdjust={can("stock.adjust")} />
           <ProductBatchesSection productId={product.id} productName={product.name} live={product.status === "active"} deleted={!!product.deleted_at} />
-          <SeoSection productId={product.id} disabled={sectionsOff} />
+          <GroupHeading group="shopper" sections={sections} />
+          <ProductLooksSection productId={product.id} disabled={!editable} />
+          <ReviewsLink of="product" id={product.id} className="border border-border p-4 sm:px-5" />
           <StorySection product={product} disabled={sectionsOff} />
           <FitSection disabled={sectionsOff} />
+          <SeoSection productId={product.id} disabled={sectionsOff} />
+          <GroupHeading group="legal" sections={sections} />
           <LegalSection product={product} disabled={sectionsOff} />
+          <GroupHeading group="amazon" sections={sections} />
           <AmazonSection productId={product.id} disabled={sectionsOff} />
         </div>
       </motion.div>

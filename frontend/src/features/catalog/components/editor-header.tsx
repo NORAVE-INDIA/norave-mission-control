@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
-import { SectionTabs } from "./section-nav";
+import { SectionMenu } from "./section-nav";
 import type { SECTIONS, SectionId } from "../lib/readiness";
 
 type Props = {
@@ -76,7 +76,7 @@ export function EditorHeader({ name, inTrash, statusBadge, publishButton, publis
         ) : null}
         </div>
       </div>
-      <SectionTabs active={active} sections={sections} />
+      <SectionMenu active={active} sections={sections} />
     </div>
   );
 }

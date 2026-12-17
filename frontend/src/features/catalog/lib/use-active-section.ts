@@ -11,20 +11,33 @@ export function useActiveSection(): SectionId {
     const els = SECTIONS.map((s) => document.getElementById(sectionAnchor(s.id))).filter((e): e is HTMLElement => e !== null);
     if (els.length === 0 || typeof IntersectionObserver === "undefined") return;
     const visible = new Set<string>();
+    const pick = () => {
+      // At the very bottom the last sections can never reach the upper part, so the last one in view wins.
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) {
+        const last = els.findLast((e) => e.getBoundingClientRect().top < window.innerHeight);
+        const hit = last && SECTIONS.find((s) => sectionAnchor(s.id) === last.id);
+        if (hit) return setActive(hit.id);
+      }
+      const first = SECTIONS.find((s) => visible.has(sectionAnchor(s.id)));
+      if (first) setActive(first.id);
+    };
     const obs = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {
           if (e.isIntersecting) visible.add(e.target.id);
           else visible.delete(e.target.id);
         }
-        const first = SECTIONS.find((s) => visible.has(sectionAnchor(s.id)));
-        if (first) setActive(first.id);
+        pick();
       },
       // A section counts once its top is in the upper part of the screen.
       { rootMargin: "-160px 0px -55% 0px" },
     );
     for (const el of els) obs.observe(el);
-    return () => obs.disconnect();
+    window.addEventListener("scrollend", pick);
+    return () => {
+      obs.disconnect();
+      window.removeEventListener("scrollend", pick);
+    };
   }, []);
   return active;
 }
