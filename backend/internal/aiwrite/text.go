@@ -82,6 +82,9 @@ var Fields = map[string]Field{
 	"site.frame.promise_1":          {"the first of three short promises under the new store's opening, about delivery", 40, false, false, auth.PermContentEdit},
 	"site.frame.promise_2":          {"the second of three short promises under the new store's opening, about the size exchange", 40, false, false, auth.PermContentEdit},
 	"site.frame.promise_3":          {"the third of three short promises under the new store's opening, about refunds before dispatch", 40, false, false, auth.PermContentEdit},
+	"site.frame.stock_low":          {"the quiet note on a piece when only a few are left, with no number", 40, false, false, auth.PermContentEdit},
+	"site.frame.stock_left":         {"the quiet note on a piece saying how many are left; it must keep {count} exactly, where the store puts the number", 40, false, false, auth.PermContentEdit},
+	"site.frame.offer_ends":         {"the calm note on a piece on sale saying when the offer ends; it must keep {date} exactly, where the store puts the day and time; never pushy", 40, false, false, auth.PermContentEdit},
 	"site.frame.code_arrived":       {"the words after a redeem code, like WALK10, when a shopper arrives through a link that carries it, saying it is kept and comes off at checkout", 40, false, false, auth.PermContentEdit},
 }
 
