@@ -74,7 +74,7 @@ export function VisitorsView() {
       </div>
       {list.isPending ? (
         <div className="border border-border">
-          <EntityTableSkeleton columns={7} />
+          <EntityTableSkeleton columns={7} wide />
         </div>
       ) : list.error ? (
         <p role="alert" className="text-sm text-danger">{rangeError(list.error)}</p>
@@ -85,6 +85,7 @@ export function VisitorsView() {
       ) : (
         <div className="border border-border">
           <EntityTable
+            wide
             label="Visits"
             columns={columns}
             rows={list.data.visits}

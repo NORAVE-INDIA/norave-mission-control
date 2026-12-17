@@ -130,7 +130,7 @@ export function PeopleView() {
       </div>
       {people.isPending || pastEnd ? (
         <div className="border border-border">
-          <EntityTableSkeleton columns={COLUMNS} />
+          <EntityTableSkeleton columns={COLUMNS} wide />
         </div>
       ) : people.error ? (
         <p role="alert" className="text-sm text-danger">{errorMessage(people.error)}</p>
@@ -141,6 +141,7 @@ export function PeopleView() {
       ) : (
         <div className="border border-border">
           <EntityTable
+            wide
             label="People"
             columns={columns}
             rows={people.data.people}

@@ -23,7 +23,7 @@ export function TopBar() {
         <SidebarTrigger aria-label="Open or close the menu" className="size-11 md:size-9" />
         <MenuNews />
       </span>
-      <span className="tracking-wordmark font-display text-xs uppercase text-ink md:hidden">NORAVÉ</span>
+      <span className="tracking-wordmark font-display text-xs uppercase text-ink lg:hidden">NORAVÉ</span>
       <button
         type="button"
         onClick={() => openSearch()}

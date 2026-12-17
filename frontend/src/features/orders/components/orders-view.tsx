@@ -214,7 +214,7 @@ export function OrdersView() {
       ) : null}
       {orders.isPending || pastEnd ? (
         <div className="border border-border">
-          <EntityTableSkeleton columns={COLUMNS} />
+          <EntityTableSkeleton columns={COLUMNS} wide />
         </div>
       ) : orders.error ? (
         <p role="alert" className="text-sm text-danger">{errorMessage(orders.error)}</p>
@@ -225,6 +225,7 @@ export function OrdersView() {
       ) : (
         <div className="border border-border">
           <EntityTable
+            wide
             label="Orders"
             columns={columns}
             rows={orders.data.items}

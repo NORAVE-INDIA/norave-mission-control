@@ -166,7 +166,7 @@ type PartProps<T> = { table: string; title: string; about: string; rows: T[]; co
 /** One table of the return: its number and name, what goes in it, and its rows or a plain "none". */
 function Part<T>({ table, title, about, rows, columns, rowKey }: PartProps<T>) {
   return (
-    <section className="grid gap-3" aria-label={title}>
+    <section className="grid grid-cols-1 gap-3" aria-label={title}>
       <div className="grid gap-1">
         <p className="tracking-label text-[0.62rem] uppercase text-muted-foreground">{table}</p>
         <h3 className="font-display text-lg text-foreground">{title}</h3>
@@ -176,7 +176,8 @@ function Part<T>({ table, title, about, rows, columns, rowKey }: PartProps<T>) {
         <p className="border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">None this month.</p>
       ) : (
         <div className="border border-border">
-          <EntityTable label={title} columns={columns} rows={rows} rowKey={rowKey} renderCard={cardOf(columns)} />
+          {/* Seven or more columns do not fit a tablet, so those stay cards until a laptop screen. */}
+          <EntityTable label={title} columns={columns} rows={rows} rowKey={rowKey} renderCard={cardOf(columns)} wide={columns.length > 6} />
         </div>
       )}
     </section>
@@ -222,7 +223,7 @@ function MonthReturn({ r }: { r: GstReturn }) {
   const net = r.credit_notes > 0;
   const receipts = r.docs.filter((d) => d.nature === "Receipt voucher").reduce((n, d) => n + d.total, 0);
   return (
-    <div className="grid gap-10">
+    <div className="grid grid-cols-1 gap-10">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiTile
           label="Invoices"
@@ -235,7 +236,7 @@ function MonthReturn({ r }: { r: GstReturn }) {
         <KpiTile label="Receipts" icon={FileCheck2} value={String(receipts)} hint="Money received before packing" />
       </div>
 
-      <div className="grid gap-6">
+      <div className="grid grid-cols-1 gap-6">
         <Heading title="GSTR-3B" about="The monthly summary you pay tax from, less this month's credit notes. Copy these figures into the same boxes on the GST portal." />
         <dl className="max-w-xl border border-border px-4">
           <Fact label="3.1(a) Taxable value" value={formatPaise(t.taxable_paise)} />
@@ -254,7 +255,7 @@ function MonthReturn({ r }: { r: GstReturn }) {
         />
       </div>
 
-      <div className="grid gap-8">
+      <div className="grid grid-cols-1 gap-8">
         <Heading title="GSTR-1" about="Every sale of the month, table by table. Download the files and import them in the GST offline tool, or type these rows on the portal." />
         <Part table="Table 4A" title="Business buyers" about="Invoices to buyers who gave a GSTIN, one row for each rate on an invoice." rows={r.b2b} columns={B2B_COLUMNS} rowKey={(x) => `${x.number}-${x.rate_bp}`} />
         <Part table="Table 5" title="Large sales to other states" about="Invoices over ₹1,00,000 to buyers without a GSTIN in another state." rows={r.b2cl} columns={INVOICE_COLUMNS} rowKey={(x) => `${x.number}-${x.rate_bp}`} />

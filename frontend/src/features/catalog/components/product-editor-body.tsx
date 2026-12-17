@@ -208,7 +208,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
       {/* The page arrives softly in place of its skeleton. Opacity only, so the sticky list and the anchors stay put. */}
       <motion.div initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: duration.base, ease }} className="mt-6 lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-8">
         <SectionRail active={active} sections={sections} />
-        <div className="grid min-w-0 gap-6 pb-6">
+        <div className="grid min-w-0 grid-cols-1 gap-6 pb-6">
           <BasicsSection product={product} disabled={sectionsOff} />
           <ImagesSection product={product} disabled={!editable} />
           <ProductLooksSection productId={product.id} disabled={!editable} />
