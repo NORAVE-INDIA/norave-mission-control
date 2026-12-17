@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
 import { BarcodeScanner } from "@/components/shared/barcode-scanner";
+import { SwipeRow } from "@/components/shared/swipe-row";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { PxSelect } from "@/components/shared/px-select";
 import { Button } from "@/components/ui/button";
@@ -62,8 +63,7 @@ export function ProductsToolbar({ filters, onChange }: Props) {
   return (
     <div className="mb-5 flex flex-col gap-3 sm:mb-6">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-        {/* Five tabs are wider than a small phone, so they slide sideways inside this strip instead of pushing the page. */}
-        <div className="min-w-0 overflow-x-auto [scrollbar-width:none]">
+        <SwipeRow watch={tabOf(filters)}>
         <Tabs value={tabOf(filters)} onValueChange={(v) => onChange(v === "trash" ? { view: "trash" as ProductView, status: "all" } : { view: "live" as ProductView, status: v as StatusFilter })}>
           <TabsList aria-label="Products by status">
             {TABS.map((t) => (
@@ -73,7 +73,7 @@ export function ProductsToolbar({ filters, onChange }: Props) {
             ))}
           </TabsList>
         </Tabs>
-        </div>
+        </SwipeRow>
         <div className="flex items-center gap-2 lg:w-[26rem]">
           <DebouncedSearch
             value={filters.q}

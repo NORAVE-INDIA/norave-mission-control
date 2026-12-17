@@ -4,6 +4,7 @@ import { FileSpreadsheet, ScanBarcode, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { SwipeRow } from "@/components/shared/swipe-row";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { EmptyState } from "@/components/shared/empty-state";
 import { type Column, EntityTable, EntityTableSkeleton } from "@/components/shared/entity-table";
@@ -132,7 +133,7 @@ export function BarcodesView() {
         </p>
       ) : null}
       <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-        <div className="min-w-0 overflow-x-auto [scrollbar-width:none]">
+        <SwipeRow watch={tab}>
           <Tabs value={tab} onValueChange={(v) => go({ tab: String(v), page: "" })}>
             <TabsList aria-label="Barcodes by kind">
               {TABS.map((t) => (
@@ -143,7 +144,7 @@ export function BarcodesView() {
               ))}
             </TabsList>
           </Tabs>
-        </div>
+        </SwipeRow>
         <DebouncedSearch value={q} onCommit={(v) => go({ q: v, page: "" })} label="Search by product, SKU or barcode" placeholder="Search product, SKU or barcode" className="lg:w-[22rem]" />
       </div>
       {error ? (

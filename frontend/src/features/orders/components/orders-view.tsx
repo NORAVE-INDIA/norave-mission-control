@@ -164,7 +164,7 @@ export function OrdersView() {
       { id: "total", header: "Total", cell: (o) => <span className="grid"><span className="text-sm tabular-nums">{formatPaise(o.total_paise)}</span><span className="text-xs text-muted-foreground">{piecesWord(o.pieces)}</span></span> },
       { id: "status", header: "Status", cell: (o) => <OrderStatus status={o.status} /> },
       { id: "next", header: "Next", cell: (o) => <Next order={o} /> },
-      { id: "payment", header: "Payment", cell: (o) => <span className="text-sm whitespace-nowrap">{paymentText(o.pay_status, o.pay_method)}</span> },
+      { id: "payment", header: "Payment", cell: (o) => <span className="text-sm">{paymentText(o.pay_status, o.pay_method)}</span> },
   ];
   const filtered = Boolean(q || status);
   // Past the last page (an old bookmark): the server sends no rows and no total there, so go back to the first page

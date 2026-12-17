@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { memo, useId, useMemo } from "react";
 
 import { DateField } from "@/components/shared/date-field";
+import { SwipeRow } from "@/components/shared/swipe-row";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { EmptyState } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
@@ -123,7 +124,8 @@ export function InvoicesView() {
         }
       />
       <div className="mb-4 grid min-w-0 gap-3">
-        <Tabs value={status} onValueChange={(v) => go({ status: String(v), page: "" })} className="min-w-0 overflow-x-auto overscroll-x-contain">
+        <SwipeRow watch={status}>
+        <Tabs value={status} onValueChange={(v) => go({ status: String(v), page: "" })} className="shrink-0">
           <TabsList aria-label="Invoices by status" className="w-max">
             {TABS.map((t) => (
               <TabsTab key={t.value} value={t.value}>
@@ -132,6 +134,7 @@ export function InvoicesView() {
             ))}
           </TabsList>
         </Tabs>
+        </SwipeRow>
         <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto_auto] md:items-end">
           <DebouncedSearch value={q} onCommit={(v) => go({ q: v, page: "" })} label="Search invoices" placeholder="Number, order, phone, email, name, SKU or amount" className="min-w-0" />
           <div className="grid gap-1.5">

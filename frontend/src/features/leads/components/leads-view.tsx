@@ -5,6 +5,7 @@ import Link from "next/link";
 import { memo, useMemo, useState } from "react";
 
 import { DebouncedSearch } from "@/components/shared/debounced-search";
+import { SwipeRow } from "@/components/shared/swipe-row";
 import { EmptyState } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
@@ -117,7 +118,8 @@ export function LeadsView() {
         ) : null}
       </div>
       <div className="mb-4 grid min-w-0 grid-cols-1 gap-3">
-        <Tabs value={status} onValueChange={(v) => go({ status: v, page: "" })} className="min-w-0 overflow-x-auto overscroll-x-contain">
+        <SwipeRow watch={`${status}:${summary.data !== undefined}`}>
+        <Tabs value={status} onValueChange={(v) => go({ status: v, page: "" })} className="shrink-0">
           <TabsList aria-label="Leads by where they stand" className="w-max">
             <TabsTab value="">All {summary.data ? summary.data.total : ""}</TabsTab>
             {LEAD_STATUSES.map((s) => (
@@ -127,6 +129,7 @@ export function LeadsView() {
             ))}
           </TabsList>
         </Tabs>
+        </SwipeRow>
         <DebouncedSearch value={q} onCommit={(v) => go({ q: v, page: "" })} label="Search leads by name, category, area, address or city" placeholder="Search name, category, area or city" className="sm:max-w-sm" />
       </div>
       {list.isPending ? (

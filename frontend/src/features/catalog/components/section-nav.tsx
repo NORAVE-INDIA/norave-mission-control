@@ -3,6 +3,7 @@
 import { motion, useReducedMotion } from "motion/react";
 import { BookOpen, Boxes, Coins, FileText, Images, IndianRupee, Layers, ListChecks, PackageOpen, Ruler, Scale, Search, ShoppingCart, type LucideIcon } from "lucide-react";
 
+import { SwipeRow } from "@/components/shared/swipe-row";
 import { cn } from "@/lib/utils";
 
 import { type SECTIONS, sectionAnchor, type SectionId } from "../lib/readiness";
@@ -44,11 +45,12 @@ function useSlide() {
   return reduce ? { duration: 0 } : ({ type: "spring", duration: 0.28, bounce: 0 } as const);
 }
 
-/** Phone and tablet: one row of section names that scrolls sideways and stays under the header. */
+/** Phone and tablet: one row of section names that slides sideways, keeps the open one in view and stays under the header. */
 export function SectionTabs({ active, sections }: Props) {
   const slide = useSlide();
   return (
-    <nav aria-label="Product sections" className="-mx-4 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:hidden">
+    <nav aria-label="Product sections" className="lg:hidden">
+      <SwipeRow watch={active} className="-mx-4 pl-4 sm:-mx-6 sm:pl-6">
       <ul className="flex w-max gap-1">
         {sections.map((s) => (
           <li key={s.id}>
@@ -65,6 +67,7 @@ export function SectionTabs({ active, sections }: Props) {
           </li>
         ))}
       </ul>
+      </SwipeRow>
     </nav>
   );
 }
