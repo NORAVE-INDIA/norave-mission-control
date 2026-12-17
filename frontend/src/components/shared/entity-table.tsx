@@ -21,7 +21,12 @@ type EntityTableProps<T> = {
   className?: string;
   /** Makes a whole table row clickable with the mouse. Keyboard users still reach the row's own link or button. */
   onRowClick?: (row: T) => void;
+  /** A wide table shows as cards until 1280 px, so it never scrolls sideways beside the sidebar. */
+  wide?: boolean;
 };
+
+/** Where the table takes over from the cards: from 768 px, or from 1280 px for a wide table. */
+const SHOW = { table: { md: "hidden md:block", xl: "hidden xl:block" }, cards: { md: "md:hidden", xl: "xl:hidden" } };
 
 type RowProps<T> = { row: T; columns: Column<T>[]; onRowClick?: (row: T) => void };
 
@@ -49,10 +54,11 @@ function RowInner<T>({ row, columns, onRowClick }: RowProps<T>) {
 const Row = memo(RowInner) as typeof RowInner;
 
 /** A table from 768 px up, a list of cards on phones. Rows are memoised. */
-export function EntityTable<T>({ columns, rows, rowKey, renderCard, label, className, onRowClick }: EntityTableProps<T>) {
+export function EntityTable<T>({ columns, rows, rowKey, renderCard, label, className, onRowClick, wide }: EntityTableProps<T>) {
+  const at = wide ? "xl" : "md";
   return (
     <div className={className}>
-      <div className="hidden overflow-x-auto md:block">
+      <div className={cn("overflow-x-auto", SHOW.table[at])}>
         <table className="w-full min-w-[40rem] border-collapse text-sm">
           <caption className="sr-only">{label}</caption>
           <thead>
@@ -71,7 +77,7 @@ export function EntityTable<T>({ columns, rows, rowKey, renderCard, label, class
           </tbody>
         </table>
       </div>
-      <ul aria-label={label} className="divide-y divide-border md:hidden">
+      <ul aria-label={label} className={cn("divide-y divide-border", SHOW.cards[at])}>
         {rows.map((row) => (
           <li key={rowKey(row)} className="px-4 py-4">
             {renderCard(row)}
@@ -83,10 +89,11 @@ export function EntityTable<T>({ columns, rows, rowKey, renderCard, label, class
 }
 
 /** Loading state that mirrors EntityTable: header, rows with varied widths, and cards on phones. */
-export function EntityTableSkeleton({ columns, rows = 6 }: { columns: number; rows?: number }) {
+export function EntityTableSkeleton({ columns, rows = 6, wide }: { columns: number; rows?: number; wide?: boolean }) {
+  const at = wide ? "xl" : "md";
   return (
     <div aria-busy aria-label="Loading">
-      <div className="hidden md:block">
+      <div className={SHOW.table[at]}>
         <div className="flex gap-6 border-b border-border px-5 py-3">
           {Array.from({ length: columns }, (_, c) => (
             <Skeleton key={c} className="h-3 flex-1" />
@@ -102,7 +109,7 @@ export function EntityTableSkeleton({ columns, rows = 6 }: { columns: number; ro
           </div>
         ))}
       </div>
-      <div className="divide-y divide-border md:hidden">
+      <div className={cn("divide-y divide-border", SHOW.cards[at])}>
         {Array.from({ length: rows }, (_, r) => (
           <div key={r} className="flex flex-col gap-2.5 px-4 py-4">
             <Skeleton className={cn("h-4", skeletonWidth(r))} />

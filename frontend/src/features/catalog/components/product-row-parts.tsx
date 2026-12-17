@@ -77,9 +77,10 @@ export function NameCell({ product }: { product: ProductSummary }) {
   return (
     <div className="flex min-w-0 items-center gap-3">
       <ProductThumb url={product.image_url} />
-      <div className="min-w-0">
+      {/* Capped, so a long name or web address ends in "..." instead of widening the table. */}
+      <div className="min-w-0 max-w-60">
         <span className="flex min-w-0 items-center gap-2">
-          <Link href={`/products/${product.id}`} className="block truncate text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:underline">
+          <Link href={`/products/${product.id}`} title={product.name} className="block truncate text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:underline">
             {product.name}
           </Link>
           <RowDot tab="/products" row={product.id} />
