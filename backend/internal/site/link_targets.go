@@ -88,3 +88,54 @@ func (s *Service) shownDoc(ctx context.Context) (document, error) {
 	}
 	return document{payload: map[string]any{}, meta: map[string]any{}}, nil
 }
+
+// brokenCodes are the readiness items that mean a link leads to a page that is not on the store.
+var brokenCodes = map[string]bool{
+	"TEXT_LINK_MISSING": true, "FOOTER_LINK_MISSING": true, "ANNOUNCEMENT_LINK_MISSING": true, "NAV_LINK_MISSING": true,
+	"REDIRECT_LINK_MISSING": true, "FEATURED_PRODUCT_GONE": true, "SECTION_LINK_NOT_LIVE": true,
+}
+
+// LiveLinkProblems lists the links on the live site that lead to a page no longer on the store. Publishing refuses
+// such a link, so these broke afterwards: a product hidden or deleted after the footer that links to it went out.
+// The Blinking Dot reads it (news kind site_link_broken). Nothing published yet means nothing to report.
+func LiveLinkProblems(ctx context.Context, q *dbq.Queries) ([]Item, error) {
+	d, ok, err := loadDoc(q.GetPublishedSite(ctx))
+	if err != nil || !ok {
+		return nil, err
+	}
+	// shortcut: one small query per link on every news read; fine for a few dozen links and a small team, move it to a
+	// worker job that stores the result if the site grows to hundreds of links.
+	return linkProblems(ctx, pagesFor(q, d.payload), d.payload)
+}
+
+// pagesFor is how a payload's links are judged: its contact page and content pages, and the database for the rest.
+func pagesFor(q *dbq.Queries, payload map[string]any) pages {
+	c := contactOf(payload)
+	return pages{q: q, contact: c.hasPage(), officer: c.Grievance.Email != "", slugs: liveSlugs(pagesOf(payload))}
+}
+
+// linkProblems runs the link checks of readinessOf over one site payload and keeps only the broken links.
+func linkProblems(ctx context.Context, p pages, payload map[string]any) ([]Item, error) {
+	f := footerOf(payload)
+	doc := pagesOf(payload)
+	out := []Item{}
+	for _, part := range []func() ([]Item, error){
+		func() ([]Item, error) { return textLinkReadiness(ctx, p, f.Note, "the footer note", "footer") },
+		func() ([]Item, error) { return footerReadiness(ctx, p, f) },
+		func() ([]Item, error) { return announcementReadiness(ctx, p, announcementOf(payload)) },
+		func() ([]Item, error) { return navReadiness(ctx, p, navOf(payload)) },
+		func() ([]Item, error) { return redirectsReadiness(ctx, p, redirectsOf(payload)) },
+		func() ([]Item, error) { return pagesReadiness(ctx, p, doc, nil) },
+	} {
+		more, err := part()
+		if err != nil {
+			return nil, err
+		}
+		for _, it := range more {
+			if brokenCodes[it.Code] {
+				out = append(out, it)
+			}
+		}
+	}
+	return out, nil
+}

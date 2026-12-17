@@ -436,6 +436,9 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// E1d: a link on the live site leads to a page no longer on the store. Owners, admins and editors, who can fix it;
+	// loud, as shoppers land on a missing page until it is fixed. Worked out on read.
+	{name: "site_link_broken", perm: auth.PermContentEdit, tab: "/site", part: "links", loud: true, read: siteLinkBroken},
 	{name: "gst_due", perm: auth.PermInvoicesView, tab: "/invoices/gst-returns", part: "return", loud: true, read: gstDue},
 	// Phase 10: something in Razorpay's payouts needs a look (a row the store does not know, an amount that differs, a
 	// payment not paid out, a failed payout, an adjustment, Razorpay not answering). Loud: money may be missing.

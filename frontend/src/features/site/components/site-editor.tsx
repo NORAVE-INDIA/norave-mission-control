@@ -10,6 +10,7 @@ import { useSession } from "@/features/auth/components/session-provider";
 import { useUnsavedGuard } from "@/features/catalog/lib/unsaved-guard";
 import { PublishDialogs } from "@/features/publish/components/publish-dialogs";
 import type { Ask, PublishFacts } from "@/features/publish/lib/facts";
+import { NewsPart } from "@/features/news/components/news-bits";
 import type { ReadinessItem } from "@/features/publish/api/schemas";
 import { useTransientMessage } from "@/hooks/use-transient-message";
 import { ApiError } from "@/lib/api/client";
@@ -466,7 +467,9 @@ export function SiteEditor({ site }: { site: Site }) {
             </div>
           </section>
           {site.readiness.length > 0 ? (
-            <ul aria-label="Before publishing" className="mt-4 border border-border px-4 py-2 text-sm">
+            // A link on the live site that leads nowhere (news site_link_broken) is listed here, so its dot lands here.
+            <NewsPart row="links" part="links" className="mt-4">
+            <ul aria-label="Before publishing" className="border border-border px-4 py-2 text-sm">
               {site.readiness.map((i) => (
                 <li key={`${i.code}-${i.message}`}>
                   <a href={`#${i.section}`} onClick={(e) => { e.preventDefault(); jumpTo(i); }} className={i.level === "required" ? "flex min-h-11 items-center font-medium text-foreground underline-offset-4 hover:underline sm:min-h-8" : "flex min-h-11 items-center text-muted-foreground underline-offset-4 hover:underline sm:min-h-8"}>
@@ -475,6 +478,7 @@ export function SiteEditor({ site }: { site: Site }) {
                 </li>
               ))}
             </ul>
+            </NewsPart>
           ) : null}
         </div>
         {/* The picked greys inside the previews only, built from the fixed list. */}

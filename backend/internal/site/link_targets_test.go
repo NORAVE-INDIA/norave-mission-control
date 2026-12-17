@@ -73,3 +73,27 @@ func TestLinkTargetsLeaveOutPagesThatAreNotThere(t *testing.T) {
 		}
 	}
 }
+
+// The production footer of 18 Dec 2026: a link to a product that left the store after the footer was published. Only
+// the broken link comes back, not the live ones or the other readiness notes of the site.
+func TestLinkProblemsKeepsOnlyBrokenLinks(t *testing.T) {
+	payload := map[string]any{
+		"nav":          []any{map[string]any{"label": "Shop", "href": "/shop"}},
+		"announcement": map[string]any{"text": "New belts", "href": "/products/black-croc-leather-belt"},
+		"footer": map[string]any{"columns": []any{map[string]any{"title": "Shop", "links": []any{
+			map[string]any{"label": "Belt and wallet gift set", "href": "/products/belt-and-wallet-gift-set"},
+			map[string]any{"label": "Waits switched off", "href": "/products/not-made-yet", "hidden": true},
+		}}}},
+	}
+	p := pagesFor(nil, payload)
+	p.product = func(_ context.Context, slug string) (bool, error) { return slug == "black-croc-leather-belt", nil }
+	p.collection = func(context.Context, string) (bool, error) { return false, nil }
+	p.anyCollection = func(context.Context) (bool, error) { return false, nil }
+	got, err := linkProblems(context.Background(), p, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Code != "FOOTER_LINK_MISSING" || got[0].Section != "footer" {
+		t.Fatalf("got %+v, want only the gift set footer link", got)
+	}
+}

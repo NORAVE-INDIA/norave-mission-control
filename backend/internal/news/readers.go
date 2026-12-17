@@ -1,17 +1,19 @@
 package news
 
 // The news kinds whose items are worked out on read rather than read from one table: failed jobs, a backup gone
-// missing, a stopped scheduler, GST returns falling due and payouts that need a look.
+// missing, a stopped scheduler, GST returns falling due, payouts that need a look and live links that lead nowhere.
 
 import (
 	"context"
 	"fmt"
+	"hash/fnv"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/finance/payouts"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/site"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/system"
 )
 
@@ -102,21 +104,7 @@ func gstDue(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 	if len(items) == 0 {
 		return items, nil
 	}
-	keys := make([]string, len(items))
-	for i, it := range items {
-		keys[i] = it.Key
-	}
-	seen, err := q.NewsSeenOf(ctx, dbq.NewsSeenOfParams{StaffID: a.staffID, Kind: "gst_due", ItemKeys: keys})
-	if err != nil {
-		return nil, err
-	}
-	out := items[:0]
-	for _, it := range items {
-		if !slices.Contains(seen, it.Key) {
-			out = append(out, it)
-		}
-	}
-	return out, nil
+	return unseen(ctx, q, a, "gst_due", items)
 }
 
 // dueReturns is the returns falling due around now: last month's, from gstDueDays before the due day to the day.
@@ -160,21 +148,7 @@ func settlementMismatch(ctx context.Context, q *dbq.Queries, a ask) ([]Item, err
 	if len(items) == 0 {
 		return []Item{}, nil
 	}
-	keys := make([]string, len(items))
-	for i, it := range items {
-		keys[i] = it.Key
-	}
-	seen, err := q.NewsSeenOf(ctx, dbq.NewsSeenOfParams{StaffID: a.staffID, Kind: "settlement_mismatch", ItemKeys: keys})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]Item, 0, len(items))
-	for _, it := range items {
-		if !slices.Contains(seen, it.Key) {
-			out = append(out, it)
-		}
-	}
-	return out, nil
+	return unseen(ctx, q, a, "settlement_mismatch", items)
 }
 
 // SendingRow and SendingPart are where the campaign sending news lands: the Journeys tab's line on how the store sends.
@@ -193,4 +167,41 @@ func campaignsHeld(name string, reasons []string, waitingOnly bool, line string)
 		}
 		return out, err
 	}
+}
+
+// unseen drops the items of a kind worked out on read that this person has already seen.
+func unseen(ctx context.Context, q *dbq.Queries, a ask, kind string, items []Item) ([]Item, error) {
+	keys := make([]string, len(items))
+	for i, it := range items {
+		keys[i] = it.Key
+	}
+	seen, err := q.NewsSeenOf(ctx, dbq.NewsSeenOfParams{StaffID: a.staffID, Kind: kind, ItemKeys: keys})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Item, 0, len(items))
+	for _, it := range items {
+		if !slices.Contains(seen, it.Key) {
+			out = append(out, it)
+		}
+	}
+	return out, nil
+}
+
+// siteLinkBroken is a link on the live site that leads to a page no longer on the store (E1d): a product hidden or
+// deleted after the menu, footer or a page that links to it was published. Keyed by the problem's words, so each
+// broken link is its own news; it goes once the link is fixed and published, or the page is back on the store.
+func siteLinkBroken(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+	problems, err := site.LiveLinkProblems(ctx, q)
+	if err != nil || len(problems) == 0 {
+		return []Item{}, err
+	}
+	items := make([]Item, 0, len(problems))
+	for _, p := range problems {
+		h := fnv.New32a()
+		_, _ = h.Write([]byte(p.Message))
+		key := fmt.Sprintf("%s-%08x", strings.ToLower(strings.ReplaceAll(p.Code, "_", "-")), h.Sum32())
+		items = append(items, Item{Key: key, Row: "links", Line: p.Message, At: a.now})
+	}
+	return unseen(ctx, q, a, "site_link_broken", items)
 }
