@@ -19,6 +19,7 @@ import { useProductLooks } from "../api/looks";
 import type { Product } from "../api/schemas";
 import { jumpToSection } from "../lib/use-active-section";
 import { CategoryAddList } from "./category-add-list";
+import { MainCard } from "./main-card";
 
 const LABEL = "tracking-label text-[0.65rem] uppercase text-muted-foreground";
 /** Past this many chips the row stops moving each one (no per item motion in long lists). */
@@ -71,7 +72,7 @@ function PanelSkeleton() {
 /**
  * Where the piece shows on the store, under its facts: the categories it is in (add and take out right here; a live
  * category keeps the change until it is published), a warning when a live piece is in no category on the store, and
- * the looks it is in. Trending is the star in the header.
+ * the looks it is in, and whether it is the home page's main card. Trending is the star in the header.
  */
 export function WhereItShows({ product }: { product: Product }) {
   const { can } = useSession();
@@ -176,6 +177,7 @@ export function WhereItShows({ product }: { product: Product }) {
         </p>
       </Reveal>
       {!can("catalog.manage") ? <p className="text-xs text-muted-foreground">Only owners, admins and editors change categories.</p> : null}
+      <MainCard product={product} />
     </section>
   );
 }

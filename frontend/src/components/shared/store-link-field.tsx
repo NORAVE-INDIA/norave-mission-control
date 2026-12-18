@@ -52,9 +52,9 @@ function Thumb({ target, icon: Icon }: { target?: LinkTarget; icon: LucideIcon }
   );
 }
 
-type RowProps = { target: LinkTarget; chosen: boolean; onPick: (href: string) => void };
+type RowProps = { target: LinkTarget; chosen: boolean; plain: boolean; onPick: (href: string) => void };
 
-const Row = memo(function Row({ target, chosen, onPick }: RowProps) {
+const Row = memo(function Row({ target, chosen, plain, onPick }: RowProps) {
   return (
     <li>
       <button
@@ -66,7 +66,7 @@ const Row = memo(function Row({ target, chosen, onPick }: RowProps) {
         <Thumb target={target} icon={ICON[target.kind]} />
         <span className="grid min-w-0 flex-1">
           <span className="truncate text-sm text-foreground">{target.label}</span>
-          <span className="truncate text-xs text-muted-foreground">{target.href}</span>
+          {plain ? null : <span className="truncate text-xs text-muted-foreground">{target.href}</span>}
         </span>
         {chosen ? <Check aria-label="Chosen" strokeWidth={2} className="size-4 shrink-0 text-foreground" /> : null}
       </button>
@@ -90,10 +90,10 @@ function ListSkeleton() {
   );
 }
 
-type BodyProps = { value: string; optional: boolean; outside: boolean; onPick: (href: string) => void };
+type BodyProps = { value: string; optional: boolean; outside: boolean; products: boolean; onPick: (href: string) => void };
 
 /** What is inside the picker. Mounted only while open, so every opening starts with an empty search. */
-function PickerBody({ value, optional, outside, onPick }: BodyProps) {
+function PickerBody({ value, optional, outside, products, onPick }: BodyProps) {
   const [q, setQ] = useState("");
   const [typed, setTyped] = useState(value.startsWith("https://") ? value : "");
   const ids = { search: useId(), outside: useId() };
@@ -102,19 +102,21 @@ function PickerBody({ value, optional, outside, onPick }: BodyProps) {
   const groups = useMemo(() => {
     const words = q.trim().toLowerCase();
     const items = (list.data?.items ?? []).filter((t) => !words || t.label.toLowerCase().includes(words) || t.href.includes(words));
-    return GROUPS.map((g) => ({ ...g, items: items.filter((t) => t.kind === g.kind) })).filter((g) => g.items.length > 0);
-  }, [list.data, q]);
+    return GROUPS.filter((g) => !products || g.kind === "product")
+      .map((g) => ({ ...g, items: items.filter((t) => t.kind === g.kind) }))
+      .filter((g) => g.items.length > 0);
+  }, [list.data, q, products]);
   const outsideOK = OUTSIDE.test(typed.trim());
 
   return (
     <>
       <div className="border-b border-border p-4 sm:px-5">
         <label htmlFor={ids.search} className="sr-only">
-          Search the store pages
+          {products ? "Search the products" : "Search the store pages"}
         </label>
         <div className="relative">
           <Search aria-hidden strokeWidth={1.5} className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input id={ids.search} autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products, categories and pages" autoComplete="off" className="h-11 pl-9 text-base sm:h-9 sm:text-sm" />
+          <Input id={ids.search} autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={products ? "Search products" : "Search products, categories and pages"} autoComplete="off" className="h-11 pl-9 text-base sm:h-9 sm:text-sm" />
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -123,7 +125,7 @@ function PickerBody({ value, optional, outside, onPick }: BodyProps) {
         ) : list.isError ? (
           <EmptyState icon={Link2} title="The store pages did not load" text={errorMessage(list.error)} action={<Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => void list.refetch()}>Try again</Button>} />
         ) : groups.length === 0 ? (
-          <EmptyState icon={Search} title="Nothing matches" text={`No store page is called "${q.trim()}".`} />
+          <EmptyState icon={Search} title="Nothing matches" text={`No ${products ? "product on the store" : "store page"} is called "${q.trim()}".`} />
         ) : (
           <div className="grid gap-2 py-2">
             {groups.map((g) => (
@@ -133,7 +135,7 @@ function PickerBody({ value, optional, outside, onPick }: BodyProps) {
                 </h3>
                 <ul>
                   {g.items.map((t) => (
-                    <Row key={t.href} target={t} chosen={t.href === chosen} onPick={onPick} />
+                    <Row key={t.href} target={t} chosen={t.href === chosen} plain={products} onPick={onPick} />
                   ))}
                 </ul>
               </section>
@@ -187,6 +189,8 @@ type StoreLinkFieldProps = {
   outside?: boolean;
   /** The readiness list jumps here by this name. */
   dataField?: string;
+  /** Only the products on the store are offered (a featured section), and the words say product, not page. */
+  products?: boolean;
   onChange: (href: string) => void;
 };
 
@@ -195,15 +199,15 @@ type StoreLinkFieldProps = {
  * photo and address, and warns when that page is no longer on the store (publishing refuses it too). Choose opens a
  * searchable list of the store pages, the pages made in Pages, the categories and the products on the store.
  */
-export function StoreLinkField({ field, value, disabled, optional = false, outside = false, dataField, onChange }: StoreLinkFieldProps) {
+export function StoreLinkField({ field, value, disabled, optional = false, outside = false, dataField, products = false, onChange }: StoreLinkFieldProps) {
   const [open, setOpen] = useState(false);
   // Read with the page, so the chosen page shows its name and photo, and a page gone from the store is flagged.
   const list = useLinkTargets(value.startsWith("/"));
   const target = list.data ? findTarget(list.data.items, value) : undefined;
   const isOutside = value.startsWith("https://");
   const missing = value.startsWith("/") && list.data !== undefined && !target;
-  const title = target?.label ?? (isOutside ? value.replace(/^https:\/\//, "").split("/")[0] : value ? value : "Choose a page");
-  const sub = target ? target.href : isOutside ? value : value ? "Not on the store now" : optional ? "No link" : "Pick where this link goes";
+  const title = target?.label ?? (isOutside ? value.replace(/^https:\/\//, "").split("/")[0] : value ? (products ? "A piece not on the store now" : value) : products ? "Choose a product" : "Choose a page");
+  const sub = target ? (products ? "On the store" : target.href) : isOutside ? value : value ? (products ? "Choose another piece" : "Not on the store now") : optional ? "No link" : products ? "Pick the piece it shows" : "Pick where this link goes";
   return (
     <div className="grid gap-1.5">
       <button
@@ -231,7 +235,7 @@ export function StoreLinkField({ field, value, disabled, optional = false, outsi
         {missing ? (
           <motion.p key="missing" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: duration.fast, ease }} className="flex items-start gap-1.5 text-xs text-danger">
             <TriangleAlert aria-hidden strokeWidth={1.5} className="mt-px size-3.5 shrink-0" />
-            {value} is not on the store now, so shoppers would land on a missing page. Choose another page.
+            {products ? "This piece is not on the store now, so the page cannot be published with it. Choose another piece." : `${value} is not on the store now, so shoppers would land on a missing page. Choose another page.`}
           </motion.p>
         ) : null}
       </AnimatePresence>
@@ -241,14 +245,15 @@ export function StoreLinkField({ field, value, disabled, optional = false, outsi
           className="top-auto bottom-0 left-0 flex h-[88dvh] w-full max-w-full translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-b-none p-0 max-sm:data-closed:slide-out-to-bottom-8 max-sm:data-open:slide-in-from-bottom-8 sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:h-[min(40rem,calc(100dvh-4rem))] sm:max-w-xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-xl"
         >
           <header className="border-b border-border px-4 py-3 pr-12 sm:px-5">
-            <DialogTitle className="font-display text-lg leading-snug">Where this link goes</DialogTitle>
-            <DialogDescription>Only pages on the store are listed, so the link always lands.</DialogDescription>
+            <DialogTitle className="font-display text-lg leading-snug">{products ? "Choose the product" : "Where this link goes"}</DialogTitle>
+            <DialogDescription>{products ? "Only pieces on the store are listed." : "Only pages on the store are listed, so the link always lands."}</DialogDescription>
           </header>
           {open ? (
             <PickerBody
               value={value}
               optional={optional}
               outside={outside}
+              products={products}
               onPick={(href) => {
                 onChange(href);
                 setOpen(false);

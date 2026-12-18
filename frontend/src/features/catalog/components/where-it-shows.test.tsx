@@ -70,6 +70,6 @@ describe("WhereItShows", () => {
     const user = userEvent.setup();
     show();
     await user.click(await screen.findByRole("button", { name: "Take it out of Belts" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Belts did not change.");
+    expect(await screen.findByText(/Belts did not change\./)).toHaveAttribute("role", "alert");
   });
 });
