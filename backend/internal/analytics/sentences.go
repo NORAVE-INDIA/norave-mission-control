@@ -10,6 +10,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 )
 
 // This file turns events into the plain sentences the screens show. No times in them (the screen adds its own),
@@ -271,8 +273,15 @@ func (n Names) collection(slug string) string {
 // listing names the list a filter, sort or Load more was on: the shop page (told apart by its address, since it
 // shares the collection list), else the collection.
 func (n Names) listing(e Event) string {
-	if strings.TrimRight(strings.SplitN(e.Path, "?", 2)[0], "/") == "/shop" {
+	switch strings.TrimRight(strings.SplitN(e.Path, "?", 2)[0], "/") {
+	case "/shop":
 		return "the shop page"
+	case "/search":
+		return "the search results"
+	}
+	// The new store's search sends its Deals chip as a filter on "search" (store src/v2/search/search-controls.tsx).
+	if str(e.Props["slug"]) == "search" {
+		return "the search results"
 	}
 	return n.collectionOrAll(str(e.Props["slug"]))
 }
@@ -374,7 +383,14 @@ func search(p map[string]any) string {
 	return out
 }
 
-// filterBy is " by size M, colour Black and in stock", or nothing when no filter was set.
+// stateWords are the store's sell states as its filter names them (store collection-filters.tsx STATE_WORDS).
+var stateWords = map[string]string{"ready": "ready to ship", "preorder": "pre-order", "notify": "coming soon"}
+
+// maxFilterRupees bounds a price a shopper filtered by, as the store's API does, so an odd number never reads as money.
+const maxFilterRupees = 10_00_000
+
+// filterBy is " by size M, colour Black, ₹1,000 to ₹3,000, deals, pre-order, at least 20% off and in stock", or
+// nothing when no filter was set. Prices arrive in whole rupees (store collection-browser.tsx), from 17 Dec 2026.
 func filterBy(p map[string]any) string {
 	var parts []string
 	if s := str(p["size"]); s != "" {
@@ -382,6 +398,20 @@ func filterBy(p map[string]any) string {
 	}
 	if c := str(p["colour"]); c != "" {
 		parts = append(parts, "colour "+clip(c, 30))
+	}
+	if pr := priceRange(p["min_price"], p["max_price"]); pr != "" {
+		parts = append(parts, pr)
+	}
+	if truthy(p["offers"]) {
+		parts = append(parts, "deals")
+	}
+	for _, st := range strings.Split(str(p["state"]), ",") {
+		if w := stateWords[strings.TrimSpace(st)]; w != "" {
+			parts = append(parts, w)
+		}
+	}
+	if d, ok := num(p["discount"]); ok && d >= 1 && d <= 100 {
+		parts = append(parts, fmt.Sprintf("at least %d%% off", int(d)))
 	}
 	if truthy(p["available"]) {
 		parts = append(parts, "in stock")
@@ -393,6 +423,30 @@ func filterBy(p map[string]any) string {
 		return " by " + parts[0]
 	}
 	return " by " + strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
+}
+
+// priceRange is "₹1,000 to ₹3,000", "from ₹1,000" or "up to ₹3,000" for the whole rupee bounds a shopper set, or
+// nothing when neither is a sensible price.
+func priceRange(lo, hi any) string {
+	bound := func(v any) (int64, bool) {
+		f, ok := num(v)
+		if !ok || f < 0 || f > maxFilterRupees {
+			return 0, false
+		}
+		return int64(f) * 100, true
+	}
+	l, hasLo := bound(lo)
+	h, hasHi := bound(hi)
+	hasLo = hasLo && l > 0 // from ₹0 is no bound at all
+	switch {
+	case hasLo && hasHi:
+		return catalog.FormatRupees(l) + " to " + catalog.FormatRupees(h)
+	case hasLo:
+		return "from " + catalog.FormatRupees(l)
+	case hasHi:
+		return "up to " + catalog.FormatRupees(h)
+	}
+	return ""
 }
 
 // sortBy words the sort the store sent ("price_asc", "price-desc", "newest").
