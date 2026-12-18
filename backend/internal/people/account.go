@@ -128,7 +128,7 @@ func (s *Service) accountOf(ctx context.Context, r dbq.PeopleGetRow) (*Account, 
 		Google: r.HasGoogle, PasswordSetAt: timeOrNil(r.PasswordSetAt), BlockedAt: timeOrNil(r.SignInBlockedAt),
 		TermsAcceptedAt: timeOrNil(r.TermsAcceptedAt), ContactOKAt: timeOrNil(r.ContactOkAt),
 		PhotoURL: googlePhoto(r.PhotoUrl), Devices: []Device{},
-		About:    About{BirthDay: int(r.BirthDay), BirthMonth: int(r.BirthMonth), AgeRange: r.AgeRange, Gender: r.Gender, Picture: r.Picture},
+		About: About{BirthDay: int(r.BirthDay), BirthMonth: int(r.BirthMonth), AgeRange: r.AgeRange, Gender: r.Gender, Picture: r.Picture},
 	}
 	devices, err := s.q.PeopleDevices(ctx, r.ID)
 	if err != nil {
