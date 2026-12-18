@@ -1,6 +1,6 @@
 # Easy editing
 
-How Mission Control stays easy for a partner who is not technical (phases E0 to E8, 18 Dec 2026). Plan and history: `norave-workspace/08-strategy/tech/MC-EASY-PLAN.md`. Every new screen follows these rules and uses these parts; a screen that does not is a finding in review.
+How Mission Control stays easy for a partner who is not technical (phases E0 to E10, 18 Dec 2026). Plan and history: `norave-workspace/08-strategy/tech/MC-EASY-PLAN.md`. Every new screen follows these rules and uses these parts; a screen that does not is a finding in review.
 
 ## The rules
 
@@ -15,6 +15,7 @@ How Mission Control stays easy for a partner who is not technical (phases E0 to 
 9. **Made in steps:** anything with more than a few decisions is asked one question at a time, with Back, a last look with Change, then one Save.
 10. **AI fills it in,** only when tapped: Write it for me puts words in the box unsaved with Undo; Read it for me says what a screen shows in plain words. Both use only the facts on the screen (see [AI](AI.md)).
 11. **Every role:** the server checks; a person who may not act is told why next to the control.
+12. **Show before telling (E10):** a state, kind, source or person is an icon with its word (a mark, initials, an icon beside the word), so a row reads at a glance. Words stay beside every icon; an icon alone is never the only clue.
 
 ## The parts
 
@@ -32,5 +33,11 @@ How Mission Control stays easy for a partner who is not technical (phases E0 to 
 | KPI tile | `components/shared/kpi-tile.tsx` (`href`) | A number that opens its list |
 | Write it for me | `components/shared/ai-words.tsx` (`AiWordsMenu`, `fill`) | AI words for a box, from the screen's facts |
 | Read it for me | `components/shared/ai-reading.tsx` (`AiReading`) | AI reading of a screen: Funnel, Audit log, System |
+| State mark | `components/shared/state-mark.tsx` (`StateMark`) | Where something stands: an icon, its word and a quiet tone (good, look, bad, wait, off). Each screen keeps its own map of state to icon and tone |
+| Icon with words | `components/shared/icon-words.tsx` (`IconWords`) | A kind, source, place or device in a cell: a muted icon before the words, which shorten instead of wrapping |
+| Framed icon | `components/shared/icon-box.tsx` (`IconBox`) | The kind of a row (a list's kind, a lead's kind), in a small bordered square at its start |
+| Filter chips | `components/shared/filter-chips.tsx` (`FilterChips`) | One choice from a few, in the address; every chip has an icon (type enforced), the all chip too (`allIcon`) |
+| Title icon | `components/shared/page-header.tsx` (`icon`) | A page's title icon comes from the menu by itself; a page outside the menu (Your account) passes its own |
+| Person's initials | `components/shared/user-avatar.tsx` (`UserAvatar`) | Whoever a row is about or who did it: initials, or their photo |
 
 Every part animates with Motion on the shared tokens, respects reduced motion, has 44 px touch targets on phones, works by keyboard, and has a unit test.
