@@ -6,7 +6,7 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 import type { DiffChange, DiffImage } from "@/features/publish/api/schemas";
-import { imageChanges, listText, shortText, textOf } from "@/features/publish/lib/diff";
+import { imageChanges, listChanges, listItems, shortText, textOf } from "@/features/publish/lib/diff";
 
 const LONG = 300;
 
@@ -75,8 +75,45 @@ function Row({ change }: { change: DiffChange }) {
       </li>
     );
   }
-  const before = change.kind === "list" ? listText(change.before) : textOf(change.before);
-  const after = change.kind === "list" ? listText(change.after) : textOf(change.after);
+  if (change.kind === "list") {
+    const { added, removed } = listChanges(change.before, change.after);
+    const reordered = added.length === 0 && removed.length === 0;
+    // Items kept as lines (pages, menu links) read best one a line; short items (sizes) on one line.
+    const sep = typeof change.before === "string" || typeof change.after === "string" ? "\n" : ", ";
+    return (
+      <li className="grid gap-2 py-3">
+        <h3 className="text-sm font-medium text-foreground">{change.label}</h3>
+        <div className={cn("grid gap-2", (reordered || (added.length > 0 && removed.length > 0)) && "md:grid-cols-2")}>
+          {reordered ? (
+            <>
+              <Side label="Old order" tone="before">
+                <Words value={listItems(change.before).join(sep)} />
+              </Side>
+              <Side label="New order" tone="after">
+                <Words value={listItems(change.after).join(sep)} />
+              </Side>
+            </>
+          ) : (
+            <>
+              {/* Only the side that changed, so an empty box never shows. */}
+              {removed.length > 0 && (
+                <Side label="Removed" tone="before">
+                  <Words value={removed.join(sep)} removed />
+                </Side>
+              )}
+              {added.length > 0 && (
+                <Side label="Added" tone="after">
+                  <Words value={added.join(sep)} />
+                </Side>
+              )}
+            </>
+          )}
+        </div>
+      </li>
+    );
+  }
+  const before = textOf(change.before);
+  const after = textOf(change.after);
   return (
     <li className="grid gap-2 py-3">
       <h3 className="text-sm font-medium text-foreground">{change.label}</h3>
@@ -97,6 +134,7 @@ type Props = { changes: readonly DiffChange[]; unchangedCount: number; className
 /**
  * Before and after for each changed field: side by side on desktop, stacked on a phone.
  * Removed text is struck through and labelled "removed", added text sits in a tinted box labelled "added".
+ * A list shows only the items it lost and gained, or its old and new order when only the order changed.
  */
 export function DiffView({ changes, unchangedCount, className }: Props) {
   return (

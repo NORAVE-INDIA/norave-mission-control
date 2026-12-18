@@ -8,10 +8,26 @@ export function textOf(v: unknown): string {
   return JSON.stringify(v);
 }
 
-/** A list of words or numbers as one line, "None" when empty. */
-export function listText(v: unknown): string {
-  if (!Array.isArray(v) || v.length === 0) return "";
-  return v.map(textOf).join(", ");
+/** The items of a list, whether it came as a list or as text with one item a line (the menu, the pages). */
+export function listItems(v: unknown): string[] {
+  if (typeof v === "string") return v.split("\n").filter((l) => l.trim() !== "");
+  return Array.isArray(v) ? v.map(textOf) : [];
+}
+
+/**
+ * The items a list gained and lost, matched by their text and counting repeats, so adding one page to a list of nine
+ * shows that one page and not all nine struck out. Neither gained nor lost means only the order changed.
+ */
+export function listChanges(before: unknown, after: unknown): { added: string[]; removed: string[] } {
+  const left = listItems(before);
+  const now = listItems(after);
+  const added = now.filter((t) => {
+    const i = left.indexOf(t);
+    if (i < 0) return true;
+    left.splice(i, 1);
+    return false;
+  });
+  return { added, removed: left };
 }
 
 /** The first `max` characters, cut at a space where there is one, with three dots. */

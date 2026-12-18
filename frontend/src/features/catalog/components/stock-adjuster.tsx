@@ -41,6 +41,7 @@ type Props = { productId: string; variant: Variant; onClose: () => void; onDone:
 /**
  * Changes one size's stock in place, under its row: what is on hand now stays in view beside what it will be, and
  * the second number moves as the quantity is typed. Add, remove or set an exact number, with a reason and a note.
+ * The two sides sit side by side only when the form itself is wide, so it also fits the narrow stock popup.
  */
 export function StockAdjuster({ productId, variant, onClose, onDone }: Props) {
   const qtyId = useId();
@@ -91,7 +92,7 @@ export function StockAdjuster({ productId, variant, onClose, onDone }: Props) {
     <form
       aria-label={`Adjust stock for ${variantName(variant)}`}
       noValidate
-      className="border-t border-border bg-surface px-4 py-4 sm:px-5 sm:py-5"
+      className="@container border-t border-border bg-surface px-4 py-4 sm:px-5 sm:py-5"
       onSubmit={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -104,7 +105,7 @@ export function StockAdjuster({ productId, variant, onClose, onDone }: Props) {
         onClose();
       }}
     >
-      <FieldGroup disabled={adjust.isPending} className="gap-5 lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-8">
+      <FieldGroup disabled={adjust.isPending} className="gap-5 @xl:grid-cols-[auto_minmax(0,1fr)] @xl:gap-8">
         <div className="flex flex-col gap-2">
           <div aria-hidden className="flex items-end gap-4">
             <div className="flex flex-col gap-1">

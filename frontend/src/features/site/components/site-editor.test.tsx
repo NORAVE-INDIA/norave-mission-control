@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sessionFor } from "@/features/catalog/test/fixtures";
 import { error, stubApi } from "@/test/api-mock";
+import { linksRoute } from "@/test/store-link";
 
 import { siteSchema, type Site } from "../api/schemas";
 import { goTo, push, replace } from "@/test/next-nav";
@@ -65,15 +66,17 @@ describe("site editor fields", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("refuses a javascript link kindly without calling the server", async () => {
+  it("the button link is picked, and an outside address other than https cannot be used", async () => {
     const user = userEvent.setup();
-    const { calls } = stubApi([]);
+    const { calls } = stubApi([linksRoute()]);
     show(site());
-    await user.type(screen.getByLabelText("Button text"), "Shop");
-    await user.type(screen.getByLabelText("Button link"), "javascript:alert(1)");
-    await user.click(screen.getByRole("button", { name: "Save draft" }));
-    expect(screen.getByText(/Use a path like/)).toBeInTheDocument();
-    expect(calls).toHaveLength(0);
+    await user.click(screen.getByLabelText("Button link"));
+    const dialog = within(await screen.findByRole("dialog", { name: "Where this link goes" }));
+    await user.type(dialog.getByLabelText("Or an address outside the store"), "javascript:alert(1)");
+    expect(dialog.getByRole("button", { name: "Use this address" })).toBeDisabled();
+    await user.click(await dialog.findByRole("button", { name: /^Shop\b/ }));
+    expect(screen.getByLabelText("Button link")).toHaveTextContent("/shop");
+    expect(calls.filter((c) => c.init.method !== "GET" && c.init.method !== undefined)).toHaveLength(0);
   });
 
   it("saves the draft with the revision, trimmed text and only the hero asset and focus", async () => {

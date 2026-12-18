@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 
+import { StoreLinkField } from "@/components/shared/store-link-field";
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { aiFor } from "@/components/shared/ai-words";
 import { restoreFor } from "@/components/shared/restore-default";
@@ -35,8 +36,8 @@ export function HomeFields({ values, errors, disabled, onChange, defaults, canRe
         <FormField id={ids.label} label="Button text" error={errors.ctaLabel} hint={<LetterCount n={values.ctaLabel.length} max={LIMITS.ctaLabel} />}>
           <Input {...fieldProps(ids.label, errors.ctaLabel, true)} data-site-field="ctaLabel" value={values.ctaLabel} disabled={disabled} onChange={(e) => onChange({ ctaLabel: e.target.value })} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />
         </FormField>
-        <FormField id={ids.href} label="Button link" error={errors.ctaHref} hint="A path like /collections/hats, or an address starting with https://">
-          <Input {...fieldProps(ids.href, errors.ctaHref, true)} data-site-field="ctaHref" value={values.ctaHref} disabled={disabled} onChange={(e) => onChange({ ctaHref: e.target.value })} autoComplete="off" inputMode="url" className="h-11 text-base sm:h-9 sm:text-sm" />
+        <FormField id={ids.href} label="Button link" error={errors.ctaHref}>
+          <StoreLinkField field={fieldProps(ids.href, errors.ctaHref, true)} dataField="ctaHref" value={values.ctaHref} disabled={disabled} outside optional onChange={(ctaHref) => onChange({ ctaHref })} />
         </FormField>
       </div>
       <HeroField hero={values.hero} disabled={disabled} error={errors.hero} onChange={(hero) => onChange({ hero })} />

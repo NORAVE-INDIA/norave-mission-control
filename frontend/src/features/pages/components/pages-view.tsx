@@ -1,12 +1,13 @@
 "use client";
 
-import { FileText, Home, Plus } from "lucide-react";
+import { CloudUpload, FileText, Home, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
+import { Reveal } from "@/components/shared/reveal";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useSession } from "@/features/auth/components/session-provider";
@@ -44,7 +45,7 @@ function Row({ href, icon: Icon, title, line, badges }: { href: string; icon: ty
 }
 
 function PageRow({ page }: { page: PageDoc }) {
-  return <Row href={`/pages/${page.id}`} icon={FileText} title={page.title.trim() || "Untitled page"} line={`/${page.slug} · ${count(page.sections.length)}`} badges={page.hidden ? <Badge variant="outline">Hidden</Badge> : null} />;
+  return <Row href={`/pages/${page.id}`} icon={FileText} title={page.title.trim() || "Untitled page"} line={`/pages/${page.slug} · ${count(page.sections.length)}`} badges={page.hidden ? <Badge variant="outline">Hidden</Badge> : null} />;
 }
 
 /** The Pages list: the home page first, then every page, and a button to make a new one. */
@@ -83,6 +84,23 @@ export function PagesView() {
           ) : undefined
         }
       />
+      {/* A deleted or changed page stays on the store until someone publishes, so the list says so and leads there. */}
+      <Reveal show={site.data?.draft_revision != null}>
+        <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border border-border bg-surface px-4 py-3 sm:px-5">
+          <p className="flex items-center gap-2 text-sm text-foreground">
+            <CloudUpload aria-hidden strokeWidth={1.5} className="size-4 shrink-0 text-muted-foreground" />
+            Saved changes are not on the store yet.
+          </p>
+          {can("publish.run") ? (
+            <Link href="/site?publish=1" className={cn(buttonVariants({ variant: "outline" }), "h-11 px-4 sm:h-9")}>
+              <CloudUpload aria-hidden strokeWidth={1.5} />
+              Review and publish
+            </Link>
+          ) : (
+            <p className="text-sm text-muted-foreground">An owner, admin or editor publishes them.</p>
+          )}
+        </div>
+      </Reveal>
       {site.isPending ? (
         <PagesListSkeleton />
       ) : site.isError ? (

@@ -69,8 +69,8 @@ const ColumnEditor = memo(function ColumnEditor({ column, index, errors, disable
 type Props = { columns: FooterColumnValue[]; errors: FooterErrors; disabled: boolean; onChange: (next: FooterColumnValue[]) => void };
 
 /**
- * The footer's columns of links. A new link starts switched off, so a page that is not on the store yet can
- * wait in the footer without leading anywhere.
+ * The footer's columns of links. A new link starts switched off and switches on once its page is picked; switch it
+ * off to keep it in the footer without shoppers seeing it.
  */
 export function FooterColumns({ columns, errors, disabled, onChange }: Props) {
   const setColumn = (i: number, next: FooterColumnValue) => onChange(columns.map((c, j) => (j === i ? next : c)));
@@ -78,7 +78,7 @@ export function FooterColumns({ columns, errors, disabled, onChange }: Props) {
     <div className="grid gap-3">
       <div>
         <h3 className="flex items-center gap-2 text-sm font-medium text-foreground"><TitleIcon icon={Columns3} />Link columns</h3>
-        <p className="text-xs text-pretty text-muted-foreground">A link that is off waits until its page is on the store. Shoppers only see links that are on.</p>
+        <p className="text-xs text-pretty text-muted-foreground">Shoppers see the links that are on.</p>
       </div>
       {errors["footer.columns"] ? <p className="text-xs text-danger">{errors["footer.columns"]}</p> : null}
       {columns.length > 0 ? (
