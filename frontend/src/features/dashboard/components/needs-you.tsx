@@ -145,27 +145,27 @@ export function NeedsYou() {
         Needs you
       </h2>
       <LazyMotion features={domAnimation}>
-      <AnimatePresence mode="wait" initial={false}>
-      {loading ? (
-        <m.ul key="loading" {...fade} role="status" aria-busy aria-label="Loading what needs you" className={GRID}>
-          {[0, 1, 2, 3].map((i) => (
-            <SkeletonTile key={i} i={i} />
-          ))}
-        </m.ul>
-      ) : lines.length > 0 || news.isPending ? (
-        <m.ul key="lines" {...fade} aria-busy={news.isPending || undefined} className={GRID}>
-          {news.isPending ? [0, 1].map((i) => <SkeletonTile key={i} i={i + 3} label={i === 0 ? "Loading your news" : undefined} />) : null}
-          {lines.map((l) => (
-            <Tile key={l.key} line={l} />
-          ))}
-        </m.ul>
-      ) : news.isError ? null : (
-        <m.p key="clear" {...fade} className={`${NOTE} text-muted-foreground`}>
-          <CheckCheck aria-hidden className="size-4" strokeWidth={1.5} />
-          All clear. Nothing waits on you right now.
-        </m.p>
-      )}
-      </AnimatePresence>
+        <AnimatePresence mode="wait" initial={false}>
+          {loading ? (
+            <m.ul key="loading" {...fade} role="status" aria-busy aria-label="Loading what needs you" className={GRID}>
+              {[0, 1, 2, 3].map((i) => (
+                <SkeletonTile key={i} i={i} />
+              ))}
+            </m.ul>
+          ) : lines.length > 0 || news.isPending ? (
+            <m.ul key="lines" {...fade} aria-busy={news.isPending || undefined} className={GRID}>
+              {news.isPending ? [0, 1].map((i) => <SkeletonTile key={i} i={i + 3} label={i === 0 ? "Loading your news" : undefined} />) : null}
+              {lines.map((l) => (
+                <Tile key={l.key} line={l} />
+              ))}
+            </m.ul>
+          ) : news.isError ? null : (
+            <m.p key="clear" {...fade} className={`${NOTE} text-muted-foreground`}>
+              <CheckCheck aria-hidden className="size-4" strokeWidth={1.5} />
+              All clear. Nothing waits on you right now.
+            </m.p>
+          )}
+        </AnimatePresence>
       </LazyMotion>
       {news.isError && !loading ? (
         <p role="alert" className={`${NOTE} text-danger`}>
