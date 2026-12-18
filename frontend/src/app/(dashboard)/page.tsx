@@ -18,11 +18,11 @@ export default function DashboardPage() {
       <DashboardPlate />
       {/* Now: what waits on this person (D2). Its counts are not repeated below. */}
       <NeedsYou />
-      <Unfold>
+      <Unfold order={1}>
         {/* These days: one range for every number under it (D3, D4). */}
         <BusinessOverview />
       </Unfold>
-      <Unfold>
+      <Unfold order={2}>
         {/* Right now: supply, the team and the system, whatever days are picked above (D5). */}
         <h2 className="mb-3 font-display text-lg text-foreground">Right now</h2>
         <div className="grid items-start gap-4 lg:grid-cols-2">
