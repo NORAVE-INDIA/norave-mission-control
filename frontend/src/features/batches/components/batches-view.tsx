@@ -2,15 +2,18 @@
 
 import { MarkAllSeen, RowDot } from "@/features/news/components/news-bits";
 import { Bookmark, Boxes, CalendarClock, PackageOpen } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { type Column, EntityTable, EntityTableSkeleton } from "@/components/shared/entity-table";
 import { KpiTile, KpiTileSkeleton } from "@/components/shared/kpi-tile";
 import { PageHeader } from "@/components/shared/page-header";
+import { buttonVariants } from "@/components/ui/button";
 import { Pagination } from "@/components/shared/pagination";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
+import { cn } from "@/lib/utils";
 
 import { useBatches } from "../api/hooks";
 import type { Batch } from "../api/schemas";
@@ -67,7 +70,7 @@ function BatchCard({ batch: b }: { batch: Batch }) {
 export function BatchesView() {
   const router = useRouter();
   const { page, size, go } = useListParams();
-  const { data, isPending, error } = useBatches("", page, size);
+  const { data, isPending, error, refetch } = useBatches("", page, size);
   const t = data?.totals ?? { open: 0, reserved: 0, due: 0 };
   // Past the last page (an old link): go to the last page instead of showing nothing.
   const lastPage = Math.max(1, Math.ceil((data?.total ?? 0) / size));
@@ -78,25 +81,35 @@ export function BatchesView() {
     <>
       <PageHeader title="Batches" description="Pre-order batches. Plan one from its product's page, under Batches." action={<MarkAllSeen tab="/batches" />} />
       <div className="flex flex-col gap-8">
-        <div className="grid gap-3 sm:grid-cols-3">
-          {isPending ? (
-            [0, 1, 2].map((i) => <KpiTileSkeleton key={i} />)
-          ) : (
-            <>
-              <KpiTile label="Open now" icon={PackageOpen} value={String(t.open)} />
-              <KpiTile label="Pieces reserved" icon={Bookmark} value={String(t.reserved)} hint="In batches not yet dispatched" />
-              <KpiTile label="Due in 3 days or late" icon={CalendarClock} value={String(t.due)} />
-            </>
-          )}
-        </div>
+        {/* Nothing loaded means no numbers: zeros here would read as a fact. */}
+        {error && !data ? null : (
+          <div className="grid gap-3 sm:grid-cols-3">
+            {isPending ? (
+              [0, 1, 2].map((i) => <KpiTileSkeleton key={i} />)
+            ) : (
+              <>
+                <KpiTile label="Open now" icon={PackageOpen} value={String(t.open)} />
+                <KpiTile label="Pieces reserved" icon={Bookmark} value={String(t.reserved)} hint="In batches not yet dispatched" />
+                <KpiTile label="Due in 3 days or late" icon={CalendarClock} value={String(t.due)} />
+              </>
+            )}
+          </div>
+        )}
         {error ? (
-          <p role="alert" className="text-sm text-danger">
-            The batches could not load. Please try again.
-          </p>
+          <LoadFailed icon={Boxes} title="The batches did not load" error={error} onRetry={() => void refetch()} />
         ) : isPending ? (
           <EntityTableSkeleton columns={COLUMNS.length} />
         ) : data.total === 0 ? (
-          <EmptyState icon={Boxes} title="No batches yet" text="Open a product and plan its first batch under Batches." />
+          <EmptyState
+            icon={Boxes}
+            title="No batches yet"
+            text="Open a product and plan its first batch under Batches."
+            action={
+              <Link href="/products" className={cn(buttonVariants({ variant: "outline" }), "h-11 px-4 sm:h-9")}>
+                Open products
+              </Link>
+            }
+          />
         ) : (
           <div>
             <EntityTable label="Batches" columns={COLUMNS} rows={data.items} rowKey={(b) => b.id} renderCard={(b) => <BatchCard batch={b} />} onRowClick={(b) => router.push(`/batches/${b.id}`)} />

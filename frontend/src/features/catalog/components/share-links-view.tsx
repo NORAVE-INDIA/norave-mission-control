@@ -2,14 +2,13 @@
 
 import { Link2, Plus } from "lucide-react";
 
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useSession } from "@/features/auth/components/session-provider";
 import { MarkAllSeen, NewsElsewhere, RowDot } from "@/features/news/components/news-bits";
-import { errorMessage } from "@/lib/api/client";
 import { formatStamp } from "@/lib/format";
 
 import { type ShareLink, useShareLinks } from "../api/share-links";
@@ -97,10 +96,22 @@ export function ShareLinksView() {
           <EntityTableSkeleton columns={COLUMNS.length} />
         </div>
       ) : links.error ? (
-        <p role="alert" className="text-sm text-danger">{errorMessage(links.error)}</p>
+        <LoadFailed icon={Link2} title="The links did not load" error={links.error} onRetry={() => void links.refetch()} />
       ) : items.length === 0 ? (
         <div className="border border-border">
-          <EmptyState icon={Link2} title="No links yet" text={editable ? "Make the first with New link, or Share on the Lookbook or a collection." : "Links appear here once an owner, admin or editor makes one."} />
+          <EmptyState
+            icon={Link2}
+            title="No links yet"
+            text={editable ? "Make the first with New link, or Share on the Lookbook or a collection." : "Links appear here once an owner, admin or editor makes one."}
+            action={
+              editable ? (
+                <Button type="button" className="h-11 gap-2 px-4 sm:h-9" onClick={() => go({ new: "lookbook", link: "" })}>
+                  <Plus aria-hidden strokeWidth={1.5} />
+                  New link
+                </Button>
+              ) : undefined
+            }
+          />
         </div>
       ) : (
         <EntityTable label="Share links" columns={COLUMNS} rows={items} rowKey={(l) => l.id} renderCard={(l) => <LinkCard link={l} onOpen={() => go({ link: l.id })} />} onRowClick={(l) => go({ link: l.id })} />

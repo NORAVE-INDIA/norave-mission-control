@@ -7,7 +7,7 @@ import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { dayLabel } from "@/components/shared/date-field";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { DetailSheet } from "@/components/shared/detail-sheet";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
@@ -208,20 +208,25 @@ export function PurchaseOrdersView() {
           {list.isPending || pastEnd ? (
             <PurchaseOrdersSkeleton />
           ) : list.error ? (
-            <div className="grid gap-3">
-              <p role="alert" className="text-sm text-danger">
-                {errorMessage(list.error)}
-              </p>
-              <Button variant="outline" className="h-11 w-fit sm:h-9" onClick={() => void list.refetch()}>
-                Try again
-              </Button>
-            </div>
+            <LoadFailed icon={ClipboardList} title="The purchase orders did not load" error={list.error} onRetry={() => void list.refetch()} />
           ) : list.data.items.length === 0 ? (
             <div className="border border-border">
               <EmptyState
                 icon={ClipboardList}
                 title={filtered ? "No purchase order matches" : "No purchase orders yet"}
                 text={filtered ? "Try other words, or every state." : mayMake ? "Make the first with New purchase order." : "Purchase orders appear here once an owner, admin or finance makes one."}
+                action={
+                  filtered ? (
+                    <Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => go({ q: "", state: "", page: "" })}>
+                      Show every purchase order
+                    </Button>
+                  ) : mayMake ? (
+                    <Button className="h-11 gap-2 px-4 sm:h-9" onClick={() => { setOpen(null); setStart(undefined); setMaking((n) => n + 1); }}>
+                      <Plus aria-hidden strokeWidth={1.5} />
+                      New purchase order
+                    </Button>
+                  ) : undefined
+                }
               />
             </div>
           ) : (

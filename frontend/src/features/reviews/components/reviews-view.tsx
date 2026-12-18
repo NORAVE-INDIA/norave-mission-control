@@ -3,7 +3,7 @@
 import { Check, Clock, EyeOff, Layers, MessageSquareQuote } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { PillGroup } from "@/components/shared/pill-group";
@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { MarkAllSeen, NewsElsewhere } from "@/features/news/components/news-bits";
-import { ApiError, errorMessage } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/client";
 
 import { useReviews } from "../api/hooks";
 import { type ReviewTab, reviewsQuery, TABS } from "../api/schemas";
@@ -93,11 +93,13 @@ export function ReviewsView() {
       {reviews.data ? <NewsElsewhere tab="/reviews" shown={reviews.data.reviews.map((r) => r.id)} onOpen={openNews} /> : null}
       {reviews.isPending || pastEnd ? (
         <ReviewsSkeleton />
-      ) : reviews.error ? (
+      ) : reviews.error instanceof ApiError && reviews.error.fields ? (
+        // A broken link's own words ("That link is not right…"), not the general line.
         <p role="alert" className="text-sm text-danger">
-          {/* A broken link's own words ("That link is not right…"), not the general line. */}
-          {reviews.error instanceof ApiError && reviews.error.fields ? Object.values(reviews.error.fields)[0] : errorMessage(reviews.error)}
+          {Object.values(reviews.error.fields)[0]}
         </p>
+      ) : reviews.error ? (
+        <LoadFailed icon={MessageSquareQuote} title="The reviews did not load" error={reviews.error} onRetry={() => void reviews.refetch()} />
       ) : reviews.data.reviews.length === 0 ? (
         <div className="border border-border">
           <EmptyState icon={MessageSquareQuote} title={tab === "waiting" ? "Nothing waiting" : "No reviews here"} text={EMPTY[tab]} />

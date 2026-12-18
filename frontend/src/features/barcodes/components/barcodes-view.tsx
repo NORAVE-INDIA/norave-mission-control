@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { SwipeRow } from "@/components/shared/swipe-row";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { type Column, EntityTable, EntityTableSkeleton } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
@@ -91,7 +91,7 @@ export function BarcodesView() {
   const tab: Tab = isTab(tabParam) ? tabParam : "";
   const q = params.get("q") ?? "";
   const query = new URLSearchParams({ page: String(page), size: String(size), ...(tab ? { tab } : {}), ...(q ? { q } : {}) }).toString();
-  const { data, isPending, error } = useBarcodes(query);
+  const { data, isPending, error, refetch } = useBarcodes(query);
   const [open, setOpen] = useState<BarcodeRow | null>(null);
   const [importing, setImporting] = useState(false);
   const [giving, setGiving] = useState(false);
@@ -148,13 +148,22 @@ export function BarcodesView() {
         <DebouncedSearch value={q} onCommit={(v) => go({ q: v, page: "" })} label="Search by product, SKU or barcode" placeholder="Search product, SKU or barcode" className="lg:w-[22rem]" />
       </div>
       {error ? (
-        <p role="alert" className="text-sm text-danger">
-          The barcodes could not load. Please try again.
-        </p>
+        <LoadFailed icon={ScanBarcode} title="The barcodes did not load" error={error} onRetry={() => void refetch()} />
       ) : isPending ? (
         <EntityTableSkeleton columns={3} />
       ) : data.total === 0 ? (
-        <EmptyState icon={ScanBarcode} title={q ? "Nothing matches" : replaced ? "No barcode was replaced yet" : "Nothing here"} text={q ? "Try another product, SKU or barcode." : undefined} />
+        <EmptyState
+          icon={ScanBarcode}
+          title={q ? "Nothing matches" : replaced ? "No barcode was replaced yet" : "Nothing here"}
+          text={q ? "Try another product, SKU or barcode." : undefined}
+          action={
+            q ? (
+              <Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => go({ q: "", page: "" })}>
+                Show every barcode
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <div>
           <EntityTable
