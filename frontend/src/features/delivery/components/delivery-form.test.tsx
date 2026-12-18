@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { error, stubApi } from "@/test/api-mock";
 
-import { promiseOf, type Delivery } from "../api/delivery";
+import { arrivalOf, promiseOf, type Delivery } from "../api/delivery";
 import { DeliveryForm } from "./delivery-form";
 
 function page(version = 1): Delivery {
@@ -14,6 +14,8 @@ function page(version = 1): Delivery {
     ready_min_days: 2,
     ready_max_days: 4,
     road_days: 7,
+    courier_min_days: 3,
+    courier_max_days: 7,
     couriers: [
       { name: "Shiprocket", track_url: "https://shiprocket.co/tracking/{number}" },
       { name: "India Post", track_url: "" },
@@ -35,6 +37,17 @@ function show(canManage: boolean) {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("arrivalOf", () => {
+  it("adds the courier days to the window in working days, as the store counts them", () => {
+    // Friday 18 Dec 2026, 3:30 PM IST.
+    expect(arrivalOf(new Date("2026-12-18T10:00:00Z"), [2, 4], [3, 7])).toEqual(["Thu 24 Dec", "Thu 31 Dec"]);
+  });
+  it("counts from the day in IST, not in UTC", () => {
+    // Saturday 19 Dec 2026, 12:30 AM IST, still Friday in UTC: one working day later is Monday, Sunday skipped.
+    expect(arrivalOf(new Date("2026-12-18T19:00:00Z"), [1, 1], [0, 0])).toEqual(["Mon 21 Dec", "Mon 21 Dec"]);
+  });
+});
 
 describe("promiseOf", () => {
   it("reads like the store's promise", () => {
@@ -64,7 +77,7 @@ describe("DeliveryForm", () => {
     await user.type(screen.getAllByLabelText("Courier")[2], "Delhivery");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith("Saved as version 2. Orders already paid keep the date they were given."));
-    expect(JSON.parse(String(calls[0].init.body))).toMatchObject({ ready_min_days: 2, ready_max_days: 5, road_days: 7, couriers: [{ name: "Shiprocket" }, { name: "India Post" }, { name: "Delhivery", track_url: "" }] });
+    expect(JSON.parse(String(calls[0].init.body))).toMatchObject({ ready_min_days: 2, ready_max_days: 5, road_days: 7, courier_min_days: 3, courier_max_days: 7, couriers: [{ name: "Shiprocket" }, { name: "India Post" }, { name: "Delhivery", track_url: "" }] });
   });
 
   it("shows a courier's field error from the server", async () => {
@@ -93,6 +106,20 @@ describe("DeliveryForm", () => {
     show(true);
     await user.click(screen.getByRole("button", { name: "Remove India Post" }));
     expect(screen.getByRole("button", { name: "Remove Shiprocket" })).toBeDisabled();
+  });
+
+  it("previews the arrival dates from both windows, and sends the courier days", async () => {
+    const user = userEvent.setup();
+    const { calls } = stubApi([() => error(422, "VALIDATION", "Please check the highlighted fields.", { courier_max_days: "Use the same number as the first one or more." })]);
+    show(true);
+    expect(screen.getByText(/Bought today, shoppers read: Arrives between/)).toBeInTheDocument();
+    await user.clear(screen.getByLabelText("Slowest"));
+    expect(screen.getByText("Shoppers read: fix the days above")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Slowest"), "2");
+    expect(screen.getByText("Shoppers read: fix the days above")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Use the same number as the first one or more.")).toBeInTheDocument();
+    expect(JSON.parse(String(calls[0].init.body))).toMatchObject({ courier_min_days: 3, courier_max_days: 2 });
   });
 
   it("sends the long on the road line and shows its message", async () => {

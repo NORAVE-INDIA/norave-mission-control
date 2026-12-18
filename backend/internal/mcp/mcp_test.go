@@ -371,7 +371,7 @@ func TestTimeArgDates(t *testing.T) {
 func TestDeliveryBodyKeepsTrackingAndChecks(t *testing.T) {
 	s := &Server{}
 	s.SetInner(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"ready_min_days":2,"ready_max_days":4,"road_days":5,"couriers":[{"name":"Fast Post","track_url":"https://fast.example/t/{number}"}]}`))
+		_, _ = w.Write([]byte(`{"ready_min_days":2,"ready_max_days":4,"road_days":5,"courier_min_days":3,"courier_max_days":7,"couriers":[{"name":"Fast Post","track_url":"https://fast.example/t/{number}"}]}`))
 	}))
 	ctx := context.Background()
 	track := func(args map[string]any) string {
@@ -382,6 +382,9 @@ func TestDeliveryBodyKeepsTrackingAndChecks(t *testing.T) {
 		}
 		return body["couriers"].([]any)[0].(map[string]any)["track_url"].(string)
 	}
+	if body, err := deliveryBody(ctx, s, map[string]any{"courier_max_days": 9.0}); err != nil || body["courier_min_days"] != 3 || body["courier_max_days"] != 9 {
+		t.Fatalf("courier days: the one sent is used and the other kept: %v %v", body, err)
+	}
 	if got := track(map[string]any{"couriers": []any{map[string]any{"name": "fast post"}}}); got != "https://fast.example/t/{number}" {
 		t.Fatalf("a courier sent by name lost its tracking address: %q", got)
 	}
@@ -390,6 +393,7 @@ func TestDeliveryBodyKeepsTrackingAndChecks(t *testing.T) {
 	}
 	for _, args := range []map[string]any{
 		{"ready_min_days": 10.0, "ready_max_days": 5.0}, // numbers arrive from JSON as float64
+		{"courier_min_days": 8.0},                       // past the saved slowest day of 7
 		{"couriers": []any{map[string]any{"name": "Slow Post", "track_url": "http://slow.example/{number}"}}},
 	} {
 		if _, err := deliveryBody(ctx, s, args); err == nil || !strings.Contains(err.Error(), "would be refused") {

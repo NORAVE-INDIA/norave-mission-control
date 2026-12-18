@@ -18,7 +18,7 @@ func TestDeliveryHTTP(t *testing.T) {
 		r := owner.b.get("/v1/delivery")
 		mustCode(t, "read delivery", r, 200, "")
 		return int(r.num("version")), map[string]any{"ready_min_days": r.json["ready_min_days"], "ready_max_days": r.json["ready_max_days"],
-			"road_days": r.json["road_days"], "couriers": r.json["couriers"]}
+			"road_days": r.json["road_days"], "courier_min_days": r.json["courier_min_days"], "courier_max_days": r.json["courier_max_days"], "couriers": r.json["couriers"]}
 	}
 	saved := func(r *resp) int {
 		return e.queryInt(`SELECT count(*) FROM admin.audit_log WHERE request_id = $1::text AND action = 'delivery.saved'`, r.header.Get("X-Request-ID"))
@@ -53,6 +53,25 @@ func TestDeliveryHTTP(t *testing.T) {
 		if v, _ := read(); v != version {
 			t.Errorf("a refused save added a version")
 		}
+		// Courier days (19f3) out of order are refused after the range check, on the second number.
+		r = owner.b.put("/v1/delivery", map[string]any{"ready_min_days": form["ready_min_days"], "ready_max_days": form["ready_max_days"], "couriers": form["couriers"],
+			"courier_min_days": 5, "courier_max_days": 4})
+		mustCode(t, "courier days out of order", r, 422, "VALIDATION")
+		if r.field("courier_max_days") == "" {
+			t.Errorf("courier fields: %s", r.body)
+		}
+		// Only the quickest sent, past the saved slowest: the saved day fills in and the pair is refused the same way.
+		if slowest := form["courier_max_days"].(float64); slowest < 30 {
+			r = owner.b.put("/v1/delivery", map[string]any{"ready_min_days": form["ready_min_days"], "ready_max_days": form["ready_max_days"], "couriers": form["couriers"],
+				"courier_min_days": slowest + 1})
+			mustCode(t, "quickest past the saved slowest", r, 422, "VALIDATION")
+			if r.field("courier_max_days") == "" {
+				t.Errorf("one side sent: %s", r.body)
+			}
+		}
+		if v, _ := read(); v != version {
+			t.Errorf("a refused courier save added a version")
+		}
 	})
 
 	t.Run("a change adds one version and one audit row, and the change back restores it", func(t *testing.T) {
@@ -66,14 +85,21 @@ func TestDeliveryHTTP(t *testing.T) {
 		} else {
 			changed["ready_max_days"] = form["ready_max_days"].(float64) - 1
 		}
+		// The courier's slowest day (19f3) moves too: one more, or one less at 30.
+		changed["courier_max_days"] = form["courier_max_days"].(float64) + 1
+		if form["courier_max_days"] == 30.0 {
+			changed["courier_max_days"], changed["courier_min_days"] = 29.0, min(form["courier_min_days"].(float64), 29)
+		}
 		r := owner.b.put("/v1/delivery", changed)
 		mustCode(t, "change", r, 200, "")
-		if v, _ := read(); v != version+1 || saved(r) != 1 || r.num("ready_max_days") != changed["ready_max_days"] || r.num("road_days") != changed["road_days"] {
+		if v, _ := read(); v != version+1 || saved(r) != 1 || r.num("ready_max_days") != changed["ready_max_days"] || r.num("road_days") != changed["road_days"] ||
+			r.num("courier_max_days") != changed["courier_max_days"] {
 			t.Fatalf("change: version %d (was %d), audit %d, body %s", v, version, saved(r), r.body)
 		}
 		back := owner.b.put("/v1/delivery", form)
 		mustCode(t, "change back", back, 200, "")
-		if v, now := read(); v != version+2 || now["ready_max_days"] != form["ready_max_days"] || now["road_days"] != form["road_days"] {
+		if v, now := read(); v != version+2 || now["ready_max_days"] != form["ready_max_days"] || now["road_days"] != form["road_days"] ||
+			now["courier_max_days"] != form["courier_max_days"] {
 			t.Errorf("change back: version %d, max %v", v, now["ready_max_days"])
 		}
 	})

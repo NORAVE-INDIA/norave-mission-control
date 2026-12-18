@@ -496,15 +496,17 @@ var getDeliveryCard = Card{
 
 var updateDeliveryCard = Card{
 	Name: "update_delivery", Title: "Change delivery settings", Part: "Stock", Kind: Confirm, Perm: auth.PermDeliveryManage,
-	Does:    "Changes the delivery settings as a new version: ready days, road days or the couriers. What is not sent stays.",
+	Does:    "Changes the delivery settings as a new version: ready days, the courier's working days, road days or the couriers. What is not sent stays.",
 	When:    "Send couriers as the whole list, each a name and an https tracking address with {number} where the tracking number goes, or none.",
 	Returns: "the saved settings.",
-	Rules:   "Shoppers see the new delivery window at checkout at once; paid orders keep their own dates.",
+	Rules:   "Shoppers see the new delivery window at checkout and the new arrival dates on the product page at once; paid orders keep their own dates.",
 	Screen:  "Settings, Delivery.",
 	Input: object(nil, map[string]any{
-		"ready_min_days": map[string]any{"type": "integer", "minimum": 1, "maximum": 30, "description": "Fewest working days before a piece leaves."},
-		"ready_max_days": map[string]any{"type": "integer", "minimum": 1, "maximum": 30, "description": "Most working days before a piece leaves."},
-		"road_days":      map[string]any{"type": "integer", "minimum": 3, "maximum": 30, "description": "Days on the road."},
+		"ready_min_days":   map[string]any{"type": "integer", "minimum": 1, "maximum": 30, "description": "Fewest working days before a piece leaves."},
+		"ready_max_days":   map[string]any{"type": "integer", "minimum": 1, "maximum": 30, "description": "Most working days before a piece leaves."},
+		"courier_min_days": map[string]any{"type": "integer", "minimum": 1, "maximum": 30, "description": "Fewest working days the courier takes once a piece leaves."},
+		"courier_max_days": map[string]any{"type": "integer", "minimum": 1, "maximum": 30, "description": "Most working days the courier takes once a piece leaves."},
+		"road_days":        map[string]any{"type": "integer", "minimum": 3, "maximum": 30, "description": "Days on the road."},
 		"couriers": map[string]any{"type": "array", "minItems": 1, "maxItems": 20, "items": object([]string{"name"}, map[string]any{
 			"name":      text("The courier's name.", 40),
 			"track_url": text("An https tracking address with {number}, or empty for none; left out, a courier already saved keeps its own.", 300),
@@ -520,8 +522,8 @@ var updateDeliveryCard = Card{
 		for _, c := range body["couriers"].([]any) {
 			names = append(names, argString(c.(map[string]any), "name"))
 		}
-		return fmt.Sprintf("Save delivery settings: ready in %v to %v working days, %v days on the road, couriers %s. Shoppers see the new window at checkout at once; paid orders keep their dates.",
-			body["ready_min_days"], body["ready_max_days"], body["road_days"], andList(names)), nil
+		return fmt.Sprintf("Save delivery settings: ready in %v to %v working days, the courier %v to %v working days, %v days on the road, couriers %s. Shoppers see the new window and arrival dates at once; paid orders keep their dates.",
+			body["ready_min_days"], body["ready_max_days"], body["courier_min_days"], body["courier_max_days"], body["road_days"], andList(names)), nil
 	},
 	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
 		body, err := deliveryBody(ctx, s, args)
@@ -542,6 +544,8 @@ func deliveryBody(ctx context.Context, s *Server, args map[string]any) (map[stri
 		ReadyMinDays int `json:"ready_min_days"`
 		ReadyMaxDays int `json:"ready_max_days"`
 		RoadDays     int `json:"road_days"`
+		CourierMin   int `json:"courier_min_days"`
+		CourierMax   int `json:"courier_max_days"`
 		Couriers     []struct {
 			Name     string `json:"name"`
 			TrackURL string `json:"track_url"`
@@ -554,8 +558,9 @@ func deliveryBody(ctx context.Context, s *Server, args map[string]any) (map[stri
 	for _, c := range now.Couriers {
 		couriers = append(couriers, map[string]any{"name": c.Name, "track_url": c.TrackURL})
 	}
-	body := map[string]any{"ready_min_days": now.ReadyMinDays, "ready_max_days": now.ReadyMaxDays, "road_days": now.RoadDays, "couriers": couriers}
-	for _, k := range []string{"ready_min_days", "ready_max_days", "road_days"} {
+	body := map[string]any{"ready_min_days": now.ReadyMinDays, "ready_max_days": now.ReadyMaxDays, "road_days": now.RoadDays,
+		"courier_min_days": now.CourierMin, "courier_max_days": now.CourierMax, "couriers": couriers}
+	for _, k := range []string{"ready_min_days", "ready_max_days", "road_days", "courier_min_days", "courier_max_days"} {
 		if n, ok := intArg(args, k); ok {
 			body[k] = n
 		}

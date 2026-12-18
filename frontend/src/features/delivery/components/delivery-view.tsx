@@ -43,7 +43,7 @@ function History({ versions }: { versions: Delivery["versions"] }) {
         {versions.map((v) => (
           <li key={v.version} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 py-3 text-sm">
             <span className="text-foreground">
-              Version {v.version}, {promiseOf(v.ready_min_days, v.ready_max_days).replace("Leaves us in ", "")}, long on the road after {v.road_days} days, {v.couriers} {v.couriers === 1 ? "courier" : "couriers"}
+              Version {v.version}, {promiseOf(v.ready_min_days, v.ready_max_days).replace("Leaves us in ", "")}, the courier {v.courier_min_days === v.courier_max_days ? v.courier_min_days : `${v.courier_min_days} to ${v.courier_max_days}`} more, long on the road after {v.road_days} days, {v.couriers} {v.couriers === 1 ? "courier" : "couriers"}
             </span>
             <span className="text-xs text-muted-foreground">
               {v.created_by_name}, {formatStamp(v.created_at)}
