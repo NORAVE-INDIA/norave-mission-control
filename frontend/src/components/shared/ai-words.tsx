@@ -17,11 +17,13 @@ export type AiWords = {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  /** What the screen already knows (a review, a complaint), for Write it for me; only fields the server lets it fill (E8c). */
+  facts?: string;
 };
 
-export type AiAction = "rephrase" | "shorter" | "brief" | "luxury";
+export type AiAction = "rephrase" | "shorter" | "brief" | "luxury" | "fill";
 
-const MENU: { action: AiAction; label: string }[] = [
+const MENU: { action: Exclude<AiAction, "fill">; label: string }[] = [
   { action: "rephrase", label: "Rephrase" },
   { action: "shorter", label: "Shorter" },
   { action: "brief", label: "Brief, one line" },
@@ -32,7 +34,8 @@ const answerSchema = z.object({ text: z.string(), problems: z.array(z.string()).
 
 /**
  * The AI menu by a field's label: it reworks the words in the box and puts the answer in it unsaved, with Undo. Only
- * the words in the box go out. Empty boxes have nothing to rework, so the menu waits for words.
+ * the words in the box go out. Empty boxes have nothing to rework, so the menu waits for words; a field given `facts`
+ * offers Write it for me instead, one tap, which sends only those facts (E8c).
  */
 export function AiWordsMenu({ label, ai }: { label: string; ai: AiWords }) {
   const reduce = useReducedMotion();
@@ -44,7 +47,7 @@ export function AiWordsMenu({ label, ai }: { label: string; ai: AiWords }) {
     latest.current = ai.value;
   });
   const ask = useMutation({
-    mutationFn: (action: AiAction) => apiSend("POST", "/v1/ai/text", { field: ai.field, action, text: ai.value }, answerSchema, { timeoutMs: 55_000 }),
+    mutationFn: (action: AiAction) => apiSend("POST", "/v1/ai/text", { field: ai.field, action, text: action === "fill" ? (ai.facts ?? "") : ai.value }, answerSchema, { timeoutMs: 55_000 }),
   });
   const run = (action: AiAction) => {
     setNote("");
@@ -57,7 +60,7 @@ export function AiWordsMenu({ label, ai }: { label: string; ai: AiWords }) {
         }
         setBefore(was);
         ai.onChange(d.text);
-        setNote(d.problems.length ? `Check before saving: ${d.problems.join(" ")}` : "A suggestion. Save keeps it.");
+        setNote(d.problems.length ? `Check before saving: ${d.problems.join(" ")}` : action === "fill" ? "Written from what is on the screen. Read it, then save." : "A suggestion. Save keeps it.");
       },
       onError: (e) => setNote(errorMessage(e)),
     });
@@ -69,6 +72,12 @@ export function AiWordsMenu({ label, ai }: { label: string; ai: AiWords }) {
     setNote("");
   };
   const empty = !ai.value.trim();
+  const canFill = Boolean(ai.facts?.trim());
+  const spark = (
+    <motion.span aria-hidden className="inline-flex" animate={ask.isPending && !reduce ? { rotate: 360 } : { rotate: 0 }} transition={ask.isPending ? { duration: 0.9, ease: "easeInOut", repeat: Infinity } : { duration: 0 }}>
+      <Sparkles strokeWidth={1.5} className="size-3.5" />
+    </motion.span>
+  );
   return (
     <>
       {before !== null ? (
@@ -76,6 +85,13 @@ export function AiWordsMenu({ label, ai }: { label: string; ai: AiWords }) {
           Undo
         </Button>
       ) : null}
+      {empty && canFill ? (
+        // An empty box with facts to write from: one tap, no menu.
+        <Button type="button" variant="ghost" className="-my-2 h-11 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground sm:-my-1 sm:h-7" disabled={ai.disabled || ask.isPending} onClick={() => run("fill")} aria-label={`Write ${label} for me with AI`}>
+          {spark}
+          {ask.isPending ? "Writing" : "Write it for me"}
+        </Button>
+      ) : (
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
@@ -89,12 +105,15 @@ export function AiWordsMenu({ label, ai }: { label: string; ai: AiWords }) {
             />
           }
         >
-          <motion.span aria-hidden className="inline-flex" animate={ask.isPending && !reduce ? { rotate: 360 } : { rotate: 0 }} transition={ask.isPending ? { duration: 0.9, ease: "easeInOut", repeat: Infinity } : { duration: 0 }}>
-            <Sparkles strokeWidth={1.5} className="size-3.5" />
-          </motion.span>
+          {spark}
           {ask.isPending ? "Writing" : "AI"}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
+          {canFill ? (
+            <DropdownMenuItem className="min-h-11 px-2 md:min-h-9" onClick={() => run("fill")}>
+              Write it again for me
+            </DropdownMenuItem>
+          ) : null}
           {MENU.map((m) => (
             <DropdownMenuItem key={m.action} className="min-h-11 px-2 md:min-h-9" onClick={() => run(m.action)}>
               {m.label}
@@ -102,6 +121,7 @@ export function AiWordsMenu({ label, ai }: { label: string; ai: AiWords }) {
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
+      )}
       {note ? (
         <p role="status" className="order-last basis-full text-xs text-pretty text-muted-foreground">
           {note}

@@ -24,8 +24,17 @@ import (
 // ActionBrief cuts the words to one short line.
 const ActionBrief = "brief"
 
+// ActionFill writes an empty field's words from the facts on the screen (E8c, "Write it for me").
+const ActionFill = "fill"
+
 // textActions are the actions of the AI menu and the bot each one follows.
-var textActions = map[string]string{ActionRephrase: "words_rephrase", ActionShorter: "words_shorter", ActionBrief: "words_brief", ActionLuxury: "words_luxury"}
+var textActions = map[string]string{ActionRephrase: "words_rephrase", ActionShorter: "words_shorter", ActionBrief: "words_brief", ActionLuxury: "words_luxury", ActionFill: "words_fill"}
+
+// fillable are the fields Write it for me works on: their facts are already on the screen (a review, a complaint).
+var fillable = map[string]bool{"review.reply": true, "support.reply": true}
+
+// maxFacts is the most letters of facts sent with Write it for me.
+const maxFacts = 4000
 
 // Field is a text field the AI menu helps with.
 type Field struct {
@@ -65,6 +74,7 @@ var Fields = map[string]Field{
 	"page.line":                {"a short line on a store page (a heading, an eyebrow or a caption)", 200, true, false, auth.PermContentEdit},
 	"page.text":                {"a paragraph of a store page", 2000, true, true, auth.PermContentEdit},
 	"page.doc":                 {"the body of a store page such as shipping, refunds, privacy or terms; never change a promise, a time limit, a fee or a legal statement, only how it is said", 30000, true, true, auth.PermContentEdit},
+	"review.reply":             {"NORAVÉ's short public reply under a shopper's review on the store; thank them warmly by what they said, answer a worry calmly, never argue, never offer money, a refund, a code or a promise", 600, false, false, auth.PermReviewsManage},
 	"support.reply":            {"a reply to a shopper's complaint, emailed to them; keep every fact, date and promise, warm and plain", 2000, false, true, auth.PermSupportReply},
 	"catalog.description":      {"a product's or collection's description on its store page; never add a material, size or feature that is not in the words", 5000, false, true, auth.PermCatalogManage},
 	"campaign.offer":           {"what a campaign offers, one short line at the top of its emails; never add a price, discount or promise that is not in the words", 300, true, false, auth.PermCampaignsEdit},
@@ -206,16 +216,21 @@ func (w Writer) text(ctx context.Context, f Field, action, text string, t Trial)
 		kind = "Plain words; keep one line per point."
 	}
 	data, _ := json.Marshal(map[string]string{"text": text})
+	given, before := "The words (data):", text
+	if action == ActionFill {
+		// The facts are what to write from, never words to keep: the answer is checked as new words.
+		given, before = "The facts to write from (data):", ""
+	}
 	msgs := []message{
 		{Role: "system", Content: wordsRules},
-		{Role: "user", Content: ask + "\n\nThese words are " + f.What + ". At most " + fmt.Sprint(f.Max) + " letters. " + kind + "\n\nThe words (data):\n" + string(data)},
+		{Role: "user", Content: ask + "\n\nThese words are " + f.What + ". At most " + fmt.Sprint(f.Max) + " letters. " + kind + "\n\n" + given + "\n" + string(data)},
 	}
 	model := ModelFor(ctx, w.DB, PurposeWriting)
 	d, err := w.textOnce(ctx, key, model, msgs)
 	if err != nil {
 		return TextDraft{}, err
 	}
-	if problems := CheckText(f, text, d.Text); len(problems) > 0 {
+	if problems := CheckText(f, before, d.Text); len(problems) > 0 {
 		answer, _ := json.Marshal(d)
 		msgs = append(msgs, message{Role: "assistant", Content: string(answer)},
 			message{Role: "user", Content: "That breaks these rules: " + strings.Join(problems, " ") + " Write it again, keeping every rule."})
@@ -227,7 +242,7 @@ func (w Writer) text(ctx context.Context, f Field, action, text string, t Trial)
 			d.Problems = problems
 		default:
 			d = again
-			d.Problems = CheckText(f, text, d.Text)
+			d.Problems = CheckText(f, before, d.Text)
 		}
 	}
 	d.Text = strings.TrimSpace(d.Text)
@@ -274,7 +289,14 @@ func TextRoutes(r chi.Router, w Writer) {
 			httpapi.Error(rw, r, http.StatusBadRequest, "VALIDATION", "Choose what to do with the words.", nil)
 			return
 		}
-		if strings.TrimSpace(in.Text) == "" || utf8.RuneCountInString(in.Text) > maxText {
+		switch {
+		case in.Action == ActionFill && !fillable[in.Field]:
+			httpapi.Error(rw, r, http.StatusBadRequest, "VALIDATION", "This field cannot be written for you.", nil)
+			return
+		case in.Action == ActionFill && (strings.TrimSpace(in.Text) == "" || utf8.RuneCountInString(in.Text) > maxFacts):
+			httpapi.Error(rw, r, http.StatusBadRequest, "VALIDATION", "There is nothing on the screen yet to write from.", nil)
+			return
+		case strings.TrimSpace(in.Text) == "" || utf8.RuneCountInString(in.Text) > maxText:
 			httpapi.Error(rw, r, http.StatusBadRequest, "VALIDATION", "Write some words first, then ask for help with them.", nil)
 			return
 		}

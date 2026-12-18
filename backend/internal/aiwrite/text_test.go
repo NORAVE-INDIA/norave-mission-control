@@ -9,6 +9,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 )
 
 func TestCheckText(t *testing.T) {
@@ -83,5 +87,63 @@ func TestEveryTextActionHasABot(t *testing.T) {
 		if !strings.Contains(builtins[bot].prompt, "{max}") {
 			t.Errorf("%s does not say the limit", bot)
 		}
+	}
+}
+
+// E8c: Write it for me fills an empty field from the facts on screen, only on fields that take it.
+func TestFillWritesFromFacts(t *testing.T) {
+	var sent string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		sent = string(b)
+		content, _ := json.Marshal(map[string]string{"text": "Thank you for wearing the Ranch hat so well."})
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": string(content)}}}})
+	}))
+	defer srv.Close()
+	w := Writer{Key: func(context.Context) (string, error) { return "k", nil }, Groq: Groq{URL: srv.URL}}
+	d, err := w.Text(context.Background(), Fields["review.reply"], ActionFill, "Product: Ranch hat\nStars: 5\nReview: Fits perfectly.")
+	if err != nil || d.Text == "" || len(d.Problems) != 0 {
+		t.Fatalf("draft %+v, err %v", d, err)
+	}
+	if !strings.Contains(sent, `The facts to write from (data)`) || strings.Contains(sent, `The words (data)`) || !strings.Contains(sent, "Fits perfectly") {
+		t.Errorf("the ask names the facts as data: %s", sent)
+	}
+	for key := range fillable {
+		if _, ok := Fields[key]; !ok {
+			t.Errorf("%s takes Write it for me but is not a field", key)
+		}
+	}
+}
+
+func TestFillRoute(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		content, _ := json.Marshal(map[string]string{"text": "Thank you, it is made to last."})
+		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": string(content)}}}})
+	}))
+	defer srv.Close()
+	w := Writer{Key: func(context.Context) (string, error) { return "k", nil }, Groq: Groq{URL: srv.URL}}
+	post := func(role, body string) *httptest.ResponseRecorder {
+		r := chi.NewRouter()
+		TextRoutes(r, w)
+		req := httptest.NewRequest(http.MethodPost, "/ai/text", strings.NewReader(body))
+		req = req.WithContext(auth.WithPrincipal(req.Context(), &auth.Principal{StaffID: "s-" + role, Role: role}))
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := post("owner", `{"field":"site.footer.note","action":"fill","text":"facts"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("a field without Write it for me refuses fill: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := post("viewer", `{"field":"review.reply","action":"fill","text":"Stars: 5"}`); rec.Code != http.StatusForbidden {
+		t.Errorf("a viewer may not fill a reply: %d", rec.Code)
+	}
+	if rec := post("editor", `{"field":"review.reply","action":"fill","text":"   "}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("fill needs facts: %d", rec.Code)
+	}
+	if rec := post("editor", `{"field":"review.reply","action":"fill","text":"`+strings.Repeat("a", maxFacts+1)+`"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("too many facts are refused: %d", rec.Code)
+	}
+	if rec := post("editor", `{"field":"review.reply","action":"fill","text":"Stars: 5"}`); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "made to last") {
+		t.Errorf("an editor fills a reply: %d %s", rec.Code, rec.Body.String())
 	}
 }
