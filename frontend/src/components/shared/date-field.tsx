@@ -24,7 +24,7 @@ function dayOf(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-function addDays(day: string, n: number): string {
+export function addDays(day: string, n: number): string {
   const d = dateOf(day);
   d.setUTCDate(d.getUTCDate() + n);
   return dayOf(d);

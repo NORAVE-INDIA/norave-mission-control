@@ -1,8 +1,11 @@
 "use client";
 
-import { Check, PenLine, type LucideIcon } from "lucide-react";
-import { forwardRef } from "react";
+import { Check, PenLine, Pencil, type LucideIcon } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { forwardRef, useCallback, useEffect, useRef } from "react";
 
+import { Button } from "@/components/ui/button";
+import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 /** Every answer has an icon (owner rule, 5 Dec 2026: every choice carries an icon) and may say in a line what it does. */
@@ -191,5 +194,104 @@ export function StepDots({ count, at, reached, onGo }: StepDotsProps) {
         </button>
       ))}
     </div>
+  );
+}
+
+type StepFrameProps = {
+  /** The id the footer's Next button submits. */
+  formId: string;
+  /** The question shown now; a new key slides the next one in. */
+  stepKey: string;
+  at: number;
+  count: number;
+  reached: number;
+  /** 1 going forward, -1 going back: the questions slide the way the person moves. */
+  dir: number;
+  title: string;
+  help: string;
+  disabled?: boolean;
+  onGo: (i: number) => void;
+  onNext: () => void;
+  children: React.ReactNode;
+};
+
+/**
+ * One question at a time inside a sheet (E8c, from New code): where the person is, the question sliding in the way
+ * they move, its heading taking the focus once a new one is drawn, and Enter as Next. The footer holds Back and Next.
+ */
+export function StepFrame({ formId, stepKey, at, count, reached, dir, title, help, disabled, onGo, onNext, children }: StepFrameProps) {
+  const reduce = useReducedMotion();
+  // A question sliding out keeps the props it last had; Enter or Next on it must still move from where the person is now.
+  const next = useRef(onNext);
+  useEffect(() => {
+    next.current = onNext;
+  });
+  // The first question keeps the sheet's own focus; each later one takes it, so a screen reader hears the new question.
+  const drawn = useRef(false);
+  const heading = useCallback((el: HTMLHeadingElement | null) => {
+    if (!el) return;
+    if (drawn.current) el.focus({ preventScroll: true });
+    drawn.current = true;
+  }, []);
+  return (
+    <fieldset disabled={disabled} className="grid gap-4 p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">
+          Question {at + 1} of {count}
+        </p>
+        <StepDots count={count} at={at} reached={reached} onGo={onGo} />
+      </div>
+      <AnimatePresence mode="wait" initial={false} custom={dir}>
+        <motion.form
+          key={stepKey}
+          id={formId}
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            next.current();
+          }}
+          initial={reduce ? { opacity: 0 } : { opacity: 0, x: 16 * dir }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={reduce ? { opacity: 0 } : { opacity: 0, x: -16 * dir }}
+          transition={{ duration: duration.fast, ease }}
+          className="grid gap-4"
+        >
+          <div className="grid gap-1">
+            <h3 tabIndex={-1} ref={heading} className="font-display text-xl leading-snug outline-none">
+              {title}
+            </h3>
+            <p className="text-sm text-muted-foreground">{help}</p>
+          </div>
+          {children}
+        </motion.form>
+      </AnimatePresence>
+    </fieldset>
+  );
+}
+
+export type CheckRow = { label: string; value: React.ReactNode; error?: string; onChange?: () => void };
+
+/** The last look: every answer in a line, a refusal under it, and Change back to its question. */
+export function CheckRows({ rows }: { rows: readonly CheckRow[] }) {
+  return (
+    <dl className="grid border-t border-border">
+      {rows.map((r) => (
+        <div key={r.label} className="grid grid-cols-[6.5rem_1fr_auto] items-center gap-3 border-b border-border py-2">
+          <dt className="text-xs text-muted-foreground">{r.label}</dt>
+          <dd className="min-w-0 text-sm break-words text-foreground">
+            {r.value}
+            {r.error ? <span role="alert" className="block text-xs text-danger">{r.error}</span> : null}
+          </dd>
+          {r.onChange ? (
+            <Button type="button" variant="ghost" className="h-11 gap-1.5 px-2 text-xs sm:h-8" aria-label={`Change ${r.label.toLowerCase()}`} onClick={r.onChange}>
+              <Pencil aria-hidden strokeWidth={1.5} className="size-3.5" />
+              Change
+            </Button>
+          ) : (
+            <span />
+          )}
+        </div>
+      ))}
+    </dl>
   );
 }

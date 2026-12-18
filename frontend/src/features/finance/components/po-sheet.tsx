@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, PackageCheck, Scissors, Send, Truck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Ban, PackageCheck, Scissors, Send, Truck } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 
@@ -9,6 +9,7 @@ import { DateField, dayLabel, todayIst } from "@/components/shared/date-field";
 import { DetailSheet } from "@/components/shared/detail-sheet";
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { PxSelect } from "@/components/shared/px-select";
+import { StepFrame } from "@/components/shared/question-steps";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
@@ -21,6 +22,7 @@ import { cn } from "@/lib/utils";
 
 import { type PO, type POForm, type POInput, usePOAction, usePOForm, useSavePO } from "../api/purchase-orders";
 import { type DraftLine, POLines, piecesOf, sizeName } from "./po-lines";
+import { OtherSizes, type PODraft, type POStep, POQuestion, poAnswered, poQuestion, poSteps } from "./po-questions";
 import { POReceive } from "./po-receive";
 import { BISNote } from "./vendor-licences";
 
@@ -32,7 +34,7 @@ export const PO_STATE_WORDS: Record<PO["state"], string> = {
   cancelled: "Cancelled",
 };
 
-export type Draft = { vendor_id: string; batch_id: string; expected_on: string; note: string; lines: DraftLine[] };
+export type Draft = PODraft;
 
 function draftOf(po: PO | null): Draft {
   if (!po) return { vendor_id: "", batch_id: "", expected_on: "", note: "", lines: [] };
@@ -172,9 +174,6 @@ function DraftFields({ draft, form, po, fields, disabled, set, onChangeLine, onR
   const batches = [{ value: "", label: "None, stock to sell" }, ...form.batches.map((b) => ({ value: b.id, label: b.label }))];
   if (po?.batch_id && !batches.some((b) => b.value === po.batch_id)) batches.push({ value: po.batch_id, label: po.batch_label });
   const product = form.batches.find((b) => b.id === draft.batch_id)?.product_id ?? "";
-  // Sizes of another product than the batch's, said at once rather than refused line by line on saving.
-  const productOf = new Map(form.sizes.map((z) => [z.variant_id, z.product_id]));
-  const others = product ? draft.lines.filter((l) => productOf.get(l.variant_id) !== product) : [];
   return (
     <fieldset disabled={disabled} className="grid gap-5 p-4 sm:p-5">
       <div className="grid gap-4 sm:grid-cols-2">
@@ -183,14 +182,7 @@ function DraftFields({ draft, form, po, fields, disabled, set, onChangeLine, onR
         </FormField>
         <FormField id="po-batch" label="Batch it fills" error={fields.batch_id} hint="A pre-order batch takes that product's sizes only.">
           <PxSelect id="po-batch" value={draft.batch_id} onChange={(v) => set("batch_id", v)} items={batches} invalid={Boolean(fields.batch_id)} className="h-11 sm:h-9" />
-          {others.length > 0 ? (
-            <span className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-danger">
-              {others.length === 1 ? "1 size on the order is" : `${others.length} sizes on the order are`} not this batch&apos;s product.
-              <Button type="button" variant="link" className="h-11 px-0 text-xs sm:h-9" onClick={() => set("lines", draft.lines.filter((l) => productOf.get(l.variant_id) === product))}>
-                Take them off
-              </Button>
-            </span>
-          ) : null}
+          <OtherSizes form={form} draft={draft} product={product} onTakeOff={(lines) => set("lines", lines)} />
         </FormField>
       </div>
       <FormField id="po-ready" label="Ready by" error={fields.expected_on} hint="The day the maker said it will be ready. Needed to order.">
@@ -255,6 +247,10 @@ export function POSheet({ po, start, onClose, onDone }: Props) {
   const sending = useRef(false);
   // Said here before anything is sent: ordering needs the day it will be ready, so a new PO is never saved and left unordered.
   const [own, setOwn] = useState<Record<string, string>>({});
+  // A new order asks one question at a time (E8c); Order more starts at its sizes, every question already reachable.
+  const [step, setStep] = useState<POStep>(start ? "sizes" : "maker");
+  const [reached, setReached] = useState(start ? 5 : 0);
+  const [dir, setDir] = useState(1);
   const busy = save.isPending || act.isPending;
   const err = (save.error ?? act.error) instanceof ApiError ? ((save.error ?? act.error) as ApiError) : null;
   const fields = { ...own, ...(err?.fields ?? {}) };
@@ -335,6 +331,19 @@ export function POSheet({ po, start, onClose, onDone }: Props) {
     }
   };
 
+  const fresh = po === null;
+  const steps = poSteps(form.data, draft);
+  const at = Math.max(0, steps.indexOf(step));
+  const go = (i: number) => {
+    const to = Math.max(0, Math.min(i, steps.length - 1));
+    setDir(to >= at ? 1 : -1);
+    setStep(steps[to]);
+    setReached((r) => Math.max(r, to));
+  };
+  const goTo = (s: POStep) => go(steps.indexOf(s));
+  const answered = poAnswered(step, draft);
+  const q = poQuestion(step, draft);
+
   const shown = new Set(["vendor_id", "batch_id", "expected_on", "note", "lines", ...draft.lines.map((_, i) => `lines.${i}`)]);
   const general = err && (!editable || !Object.keys(fields).some((f) => shown.has(f)));
   const mayCancel = po !== null && po.can_manage && (po.state === "draft" || po.state === "ordered") && po.received === 0;
@@ -342,7 +351,7 @@ export function POSheet({ po, start, onClose, onDone }: Props) {
   const mayClose = po !== null && po.can_manage && po.state === "ordered" && po.batch_id === "";
   const mayReceive = po !== null && po.can_receive && po.state === "ordered";
   const title = po ? po.number : "New purchase order";
-  const description = po ? `${PO_STATE_WORDS[po.state]}, ${po.vendor_name}` : "An order to a maker for some sizes.";
+  const description = po ? `${PO_STATE_WORDS[po.state]}, ${po.vendor_name}` : "An order to a maker, a few questions at a time.";
 
   return (
     <DetailSheet
@@ -351,7 +360,37 @@ export function POSheet({ po, start, onClose, onDone }: Props) {
       title={title}
       description={description}
       footer={
-        editable || mayCancel || mayClose || mayReceive ? (
+        fresh && editable ? (
+          <div className="flex w-full flex-wrap items-center justify-between gap-2">
+            {at > 0 ? (
+              <Button type="button" variant="outline" className="h-11 gap-2 px-4 sm:h-9" disabled={busy} onClick={() => go(at - 1)}>
+                <ArrowLeft aria-hidden strokeWidth={1.5} />
+                Back
+              </Button>
+            ) : (
+              <span />
+            )}
+            {step === "check" ? (
+              <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" disabled={busy || !form.data} onClick={() => void submit(false)}>
+                  {save.isPending && !act.isPending ? "Saving" : "Save draft"}
+                </Button>
+                <Button type="button" className="h-11 gap-2 px-4 sm:h-9" disabled={busy || !form.data} onClick={() => void submit(true)}>
+                  <Send aria-hidden strokeWidth={1.5} />
+                  {act.isPending ? "Ordering" : "Save and order"}
+                </Button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-3">
+                {!answered && q.need ? <p className="text-xs text-muted-foreground">{q.need}</p> : null}
+                <Button type="submit" form="po-question" className="h-11 gap-2 px-4 sm:h-9" disabled={busy || !form.data || !answered}>
+                  Next
+                  <ArrowRight aria-hidden strokeWidth={1.75} />
+                </Button>
+              </div>
+            )}
+          </div>
+        ) : editable || mayCancel || mayClose || mayReceive ? (
           <div className="flex flex-wrap items-center gap-2">
             {editable ? (
               <>
@@ -401,7 +440,14 @@ export function POSheet({ po, start, onClose, onDone }: Props) {
       ) : null}
       {editable ? (
         form.data ? (
-          <DraftFields draft={draft} form={form.data} po={po} fields={fields} disabled={busy} set={set} onChangeLine={changeLine} onRemoveLine={removeLine} />
+          fresh ? (
+            <StepFrame formId="po-question" stepKey={step} at={at} count={steps.length} reached={Math.min(reached, steps.length - 1)} dir={dir} title={q.title} help={q.help}
+              disabled={busy} onGo={go} onNext={() => step !== "check" && answered && go(at + 1)}>
+              <POQuestion step={step} draft={draft} form={form.data} fields={fields} disabled={busy} set={set} onChangeLine={changeLine} onRemoveLine={removeLine} onGo={goTo} />
+            </StepFrame>
+          ) : (
+            <DraftFields draft={draft} form={form.data} po={po} fields={fields} disabled={busy} set={set} onChangeLine={changeLine} onRemoveLine={removeLine} />
+          )
         ) : form.error ? (
           <p role="alert" className="p-4 text-sm text-danger sm:p-5">
             {errorMessage(form.error)}
