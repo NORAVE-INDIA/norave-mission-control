@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 
+import { StoreLinkField } from "@/components/shared/store-link-field";
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { LetterCount } from "@/components/shared/letter-count";
 import { Input } from "@/components/ui/input";
@@ -20,8 +21,8 @@ export function CtaFields({ label, href, errors, disabled, onChange }: Props) {
       <FormField id={ids.label} label="Button text" error={errors.label ?? errors.both} hint={<LetterCount n={label.length} max={LIMITS.ctaLabel} />}>
         <Input {...fieldProps(ids.label, errors.label ?? errors.both, true)} value={label} disabled={disabled} onChange={(e) => onChange({ ctaLabel: e.target.value })} autoComplete="off" className={INPUT} />
       </FormField>
-      <FormField id={ids.href} label="Button link" error={errors.href} hint="A path like /collections/hats, or an address starting with https://">
-        <Input {...fieldProps(ids.href, errors.href, true)} value={href} disabled={disabled} onChange={(e) => onChange({ ctaHref: e.target.value })} autoComplete="off" inputMode="url" className={INPUT} />
+      <FormField id={ids.href} label="Button link" error={errors.href}>
+        <StoreLinkField field={fieldProps(ids.href, errors.href, true)} value={href} disabled={disabled} outside optional onChange={(ctaHref) => onChange({ ctaHref })} />
       </FormField>
     </div>
   );

@@ -51,7 +51,7 @@ function Thumb({ target, icon: Icon }: { target?: LinkTarget; icon: LucideIcon }
   );
 }
 
-type RowProps = { target: LinkTarget; chosen: boolean; plain: boolean; onPick: (href: string) => void };
+type RowProps = { target: LinkTarget; chosen: boolean; plain: boolean; onPick: (href: string, label?: string) => void };
 
 const Row = memo(function Row({ target, chosen, plain, onPick }: RowProps) {
   return (
@@ -59,7 +59,7 @@ const Row = memo(function Row({ target, chosen, plain, onPick }: RowProps) {
       <button
         type="button"
         aria-pressed={chosen}
-        onClick={() => onPick(target.href)}
+        onClick={() => onPick(target.href, target.label)}
         className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left outline-none transition-[background-color,transform] duration-150 ease-out hover:bg-surface focus-visible:bg-surface focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset active:scale-[0.99] sm:px-5"
       >
         <Thumb target={target} icon={ICON[target.kind]} />
@@ -89,7 +89,7 @@ function ListSkeleton() {
   );
 }
 
-type BodyProps = { value: string; optional: boolean; outside: boolean; products: boolean; onPick: (href: string) => void };
+type BodyProps = { value: string; optional: boolean; outside: boolean; products: boolean; onPick: (href: string, label?: string) => void };
 
 /** What is inside the picker. Mounted only while open, so every opening starts with an empty search. */
 function PickerBody({ value, optional, outside, products, onPick }: BodyProps) {
@@ -190,7 +190,8 @@ type StoreLinkFieldProps = {
   dataField?: string;
   /** Only the products on the store are offered (a featured section), and the words say product, not page. */
   products?: boolean;
-  onChange: (href: string) => void;
+  /** The page's name comes along when one is picked from the list, so a link's text can fill itself. */
+  onChange: (href: string, label?: string) => void;
 };
 
 /**
@@ -253,8 +254,8 @@ export function StoreLinkField({ field, value, disabled, optional = false, outsi
               optional={optional}
               outside={outside}
               products={products}
-              onPick={(href) => {
-                onChange(href);
+              onPick={(href, label) => {
+                onChange(href, label);
                 setOpen(false);
               }}
             />
