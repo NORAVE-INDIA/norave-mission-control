@@ -1,6 +1,6 @@
 "use client";
 
-import { Calculator, CalendarSync, Landmark, Plus, ReceiptIndianRupee, Scale, Wallet } from "lucide-react";
+import { Calculator, CalendarSync, ChartPie, Landmark, Percent, Plus, ReceiptIndianRupee, ReceiptText, Scale, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -92,10 +92,10 @@ function MonthTiles({ list, money }: { list: ExpenseList; money: boolean }) {
   const m = list.month;
   return (
     <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <KpiTile label="Spent" value={formatPaise(m.total_paise)} hint={monthLabel(m.month)} />
-      <KpiTile label="GST on the bills" value={formatPaise(m.gst_paise)} hint="On bills that show it" href={money ? `/expenses?view=credit&month=${m.month}` : undefined} />
-      {m.share_paise !== null ? <KpiTile label="Your share" value={formatPaise(m.share_paise)} hint="Your part of the month" href="/expenses?view=balances" /> : null}
-      <KpiTile label="Expenses" value={String(m.expenses)} hint="Recorded in the month" />
+      <KpiTile label="Spent" icon={Wallet} value={formatPaise(m.total_paise)} hint={monthLabel(m.month)} />
+      <KpiTile label="GST on the bills" icon={Percent} value={formatPaise(m.gst_paise)} hint="On bills that show it" href={money ? `/expenses?view=credit&month=${m.month}` : undefined} />
+      {m.share_paise !== null ? <KpiTile label="Your share" icon={ChartPie} value={formatPaise(m.share_paise)} hint="Your part of the month" href="/expenses?view=balances" /> : null}
+      <KpiTile label="Expenses" icon={ReceiptText} value={String(m.expenses)} hint="Recorded in the month" />
     </div>
   );
 }

@@ -7,8 +7,8 @@ import { cn } from "@/lib/utils";
 
 type KpiTileProps = {
   label: string;
-  /** A small mark beside the label, so the tile is found at a glance. */
-  icon?: LucideIcon;
+  /** A small mark beside the label, so the tile is found at a glance. Required (E10a): no tile is words alone. */
+  icon: LucideIcon;
   /** Formatted value; null shows the empty state. */
   value: string | null;
   hint?: string;
@@ -34,7 +34,7 @@ function TileBody({ label, icon: Icon, value, hint, emptyText = "No data yet", c
     <div className={cn("flex min-w-0 flex-col gap-3 border border-border bg-background p-4 sm:p-5", className)}>
       <div className="flex items-center justify-between gap-2">
         <p className="tracking-label text-[0.65rem] uppercase text-muted-foreground">{label}</p>
-        {Icon ? <TitleIcon icon={Icon} /> : null}
+        <TitleIcon icon={Icon} />
       </div>
       {value === null ? (
         <p className="text-sm text-muted-foreground">{emptyText}</p>

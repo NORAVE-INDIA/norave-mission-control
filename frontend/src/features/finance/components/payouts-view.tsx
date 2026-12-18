@@ -1,6 +1,6 @@
 "use client";
 
-import { Banknote, Landmark, RefreshCw, TrendingUp } from "lucide-react";
+import { Banknote, Landmark, Percent, Receipt, RefreshCw, TrendingUp, Undo2 } from "lucide-react";
 import Link from "next/link";
 
 import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
@@ -194,10 +194,10 @@ export function PayoutsView() {
           <div>
             <MonthStepper month={month} onChange={(m) => go({ month: m })} />
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <KpiTile label="Paid into the bank" value={formatPaise(data.data.month.paid_in_paise)} />
-              <KpiTile label="Razorpay fees" value={formatPaise(data.data.month.fee_paise)} hint="With the GST on them" />
-              <KpiTile label="GST on the fees" value={formatPaise(data.data.month.tax_paise)} hint="May be claimed back" href={`/expenses?view=credit&month=${month}`} />
-              <KpiTile label="Refunds taken back" value={formatPaise(data.data.month.refunds_paise)} />
+              <KpiTile label="Paid into the bank" icon={Landmark} value={formatPaise(data.data.month.paid_in_paise)} />
+              <KpiTile label="Razorpay fees" icon={Receipt} value={formatPaise(data.data.month.fee_paise)} hint="With the GST on them" />
+              <KpiTile label="GST on the fees" icon={Percent} value={formatPaise(data.data.month.tax_paise)} hint="May be claimed back" href={`/expenses?view=credit&month=${month}`} />
+              <KpiTile label="Refunds taken back" icon={Undo2} value={formatPaise(data.data.month.refunds_paise)} />
             </div>
           </div>
           {data.data.payouts.length === 0 ? (

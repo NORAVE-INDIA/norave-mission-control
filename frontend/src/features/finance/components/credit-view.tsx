@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, CircleCheck, Landmark, Undo2 } from "lucide-react";
+import { Ban, CircleCheck, Hourglass, Landmark, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -78,9 +78,9 @@ function Who({ l }: { l: CreditLine }) {
 function Tiles({ m }: { m: CreditMonth }) {
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-      <KpiTile label="Claimable" value={formatPaise(m.claimable_paise)} hint="Seen in GSTR-2B" />
-      <KpiTile label="Waiting" value={formatPaise(m.waiting_paise)} hint={m.razorpay_paise > 0 ? "Not claimable yet, Razorpay's fees too" : "Not claimable yet"} />
-      <KpiTile label="Blocked" value={formatPaise(m.blocked_paise)} hint="Not claimed" className="col-span-2 lg:col-span-1" />
+      <KpiTile label="Claimable" icon={CircleCheck} value={formatPaise(m.claimable_paise)} hint="Seen in GSTR-2B" />
+      <KpiTile label="Waiting" icon={Hourglass} value={formatPaise(m.waiting_paise)} hint={m.razorpay_paise > 0 ? "Not claimable yet, Razorpay's fees too" : "Not claimable yet"} />
+      <KpiTile label="Blocked" icon={Ban} value={formatPaise(m.blocked_paise)} hint="Not claimed" className="col-span-2 lg:col-span-1" />
     </div>
   );
 }
