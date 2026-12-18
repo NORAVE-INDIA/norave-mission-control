@@ -1,6 +1,7 @@
 import { CalendarCheck, CircleDot, CircleOff, Factory, Handshake, MessageSquareReply, Send, Shapes, Store, type LucideIcon } from "lucide-react";
 import { memo } from "react";
 
+import { IconBox } from "@/components/shared/icon-box";
 import { StateMark, type Tone } from "@/components/shared/state-mark";
 
 import type { LeadKind, LeadStatus } from "../api/schemas";
@@ -25,10 +26,5 @@ export const LeadStatusMark = memo(function LeadStatusMark({ status }: { status:
 
 /** The kind of lead as a small framed icon beside its name, so makers and shops are told apart at a glance. */
 export function KindIcon({ kind }: { kind: string }) {
-  const Icon = KIND_ICONS[kind as LeadKind] ?? Shapes;
-  return (
-    <span aria-hidden className="grid size-9 shrink-0 place-items-center border border-border text-muted-foreground">
-      <Icon className="size-4" strokeWidth={1.5} />
-    </span>
-  );
+  return <IconBox icon={KIND_ICONS[kind as LeadKind] ?? Shapes} />;
 }

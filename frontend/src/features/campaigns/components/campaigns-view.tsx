@@ -1,6 +1,6 @@
 "use client";
 
-import { Flag, ImageOff, Plus } from "lucide-react";
+import { CalendarClock, CalendarDays, CalendarX2, Flag, ImageOff, PencilLine, Plus, Radio, Route, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { memo, useEffect } from "react";
@@ -8,6 +8,7 @@ import { memo, useEffect } from "react";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
+import { StateMark, type Tone } from "@/components/shared/state-mark";
 import { Button } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
@@ -17,7 +18,7 @@ import { MarkAllSeen, NewsElsewhere, RowDot } from "@/features/news/components/n
 import { thisMonth } from "@/lib/month";
 import { cn } from "@/lib/utils";
 
-import { type Campaign, STATE_LABEL, datesText, useCampaigns } from "../api/campaigns";
+import { type Campaign, type CampaignState, STATE_LABEL, datesText, useCampaigns } from "../api/campaigns";
 import { CampaignCalendar } from "./campaign-calendar";
 import { CampaignJourneys, SENDING_ROW } from "./campaign-journeys";
 import { NO_EDIT } from "./campaign-form";
@@ -29,8 +30,17 @@ function piecesText(n: number): string {
   return n === 0 ? "No pieces" : n === 1 ? "1 piece" : `${n} pieces`;
 }
 
+// Live is the good state; scheduled is waiting for its day; a draft and an ended campaign are quiet (E10c).
+const STATE_LOOK: Record<CampaignState, { icon: LucideIcon; tone: Tone }> = {
+  draft: { icon: PencilLine, tone: "off" },
+  scheduled: { icon: CalendarClock, tone: "wait" },
+  live: { icon: Radio, tone: "good" },
+  ended: { icon: CalendarX2, tone: "off" },
+};
+
+const TAB_ICON = "size-3.5";
+
 const CampaignCard = memo(function CampaignCard({ campaign }: { campaign: Campaign }) {
-  const on = campaign.state === "live" || campaign.state === "scheduled";
   return (
     <li>
       <Link href={`/campaigns/${encodeURIComponent(campaign.id)}`} className="group grid w-full gap-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
@@ -46,12 +56,14 @@ const CampaignCard = memo(function CampaignCard({ campaign }: { campaign: Campai
           )}
         </span>
         <span className="grid gap-1">
-          <span className="flex items-baseline justify-between gap-3">
+          <span className="flex items-center justify-between gap-3">
             <span className="flex min-w-0 items-center gap-2">
               <span className="truncate text-sm font-medium text-foreground group-hover:underline">{campaign.title}</span>
               <RowDot tab="/campaigns" row={campaign.id} />
             </span>
-            <span className={cn("shrink-0 text-xs tracking-label uppercase", on ? "text-foreground" : "text-muted-foreground")}>{STATE_LABEL[campaign.state]}</span>
+            <StateMark icon={STATE_LOOK[campaign.state].icon} tone={STATE_LOOK[campaign.state].tone} className="shrink-0">
+              {STATE_LABEL[campaign.state]}
+            </StateMark>
           </span>
           <span className="truncate text-xs text-muted-foreground">
             {datesText(campaign)}, {piecesText(campaign.piece_count).toLowerCase()}
@@ -127,9 +139,18 @@ export function CampaignsView() {
       />
       <Tabs value={tab} onValueChange={(v) => go({ tab: v === "campaigns" ? "" : String(v), month: "" })}>
         <TabsList aria-label="Campaign views" className="mb-4">
-          <TabsTab value="campaigns">Campaigns</TabsTab>
-          <TabsTab value="calendar">Calendar</TabsTab>
-          <TabsTab value="journeys">Journeys</TabsTab>
+          <TabsTab value="campaigns" className="gap-1.5">
+            <Flag aria-hidden className={TAB_ICON} strokeWidth={1.5} />
+            Campaigns
+          </TabsTab>
+          <TabsTab value="calendar" className="gap-1.5">
+            <CalendarDays aria-hidden className={TAB_ICON} strokeWidth={1.5} />
+            Calendar
+          </TabsTab>
+          <TabsTab value="journeys" className="gap-1.5">
+            <Route aria-hidden className={TAB_ICON} strokeWidth={1.5} />
+            Journeys
+          </TabsTab>
         </TabsList>
       </Tabs>
       {calendar ? (
