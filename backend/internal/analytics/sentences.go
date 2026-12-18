@@ -437,7 +437,7 @@ func priceRange(lo, hi any) string {
 	}
 	l, hasLo := bound(lo)
 	h, hasHi := bound(hi)
-	hasLo = hasLo && l > 0 // from ₹0 is no bound at all
+	hasLo, hasHi = hasLo && l > 0, hasHi && h > 0 // a bound of ₹0 is no bound at all
 	switch {
 	case hasLo && hasHi:
 		return catalog.FormatRupees(l) + " to " + catalog.FormatRupees(h)

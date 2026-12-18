@@ -13,6 +13,7 @@ import { DateRangeField } from "./date-range-field";
 import { AudiencePanel } from "./demand-audience";
 import { DemandCharts } from "./demand-charts";
 import { CollectionsPanel, OptionsPanel, ProductsPanel } from "./demand-tables";
+import { FiltersPanel } from "./demand-filters";
 import { RangeFailed } from "./range-failed";
 import { StatStrip } from "./stat-strip";
 
@@ -66,6 +67,7 @@ export function DemandView() {
           <CollectionsPanel rows={data?.collections} threshold={threshold} />
           <ProductsPanel rows={data?.products} threshold={threshold} />
           <OptionsPanel rows={data?.options} />
+          <FiltersPanel rows={data?.filters} />
           <AudiencePanel range={range} threshold={threshold} />
         </div>
       )}
