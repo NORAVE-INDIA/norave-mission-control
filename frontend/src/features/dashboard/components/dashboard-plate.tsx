@@ -28,7 +28,7 @@ export function DashboardPlate() {
       className="mb-6 h-72 sm:h-80 lg:mb-8 lg:h-[26rem]"
       priority
       mark="none"
-      photoFrame="lg:left-[42%]"
+      photoFrame="lg:left-[42%] lg:[mask-image:linear-gradient(to_right,transparent,black_22%)]"
     />
   );
 }

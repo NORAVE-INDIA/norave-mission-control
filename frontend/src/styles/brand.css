@@ -54,6 +54,11 @@
 }
 
 /* A soft dark wash from the bottom so words on a photo stay readable. */
+/* Darkens the soft copy of a framed photo so the words in front stay easy to read. */
+.photo-side {
+  background: linear-gradient(to right, rgb(0 0 0 / 0.62), rgb(0 0 0 / 0.38));
+}
+
 .photo-scrim {
   background: linear-gradient(to top, rgb(0 0 0 / 0.72), rgb(0 0 0 / 0.28) 45%, rgb(0 0 0 / 0.05) 75%);
 }
