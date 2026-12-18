@@ -24,7 +24,11 @@ export function systemFacts(status: Check<SystemStatus>, services: Check<Service
   else out.push("Outside services: could not be checked.");
   if (jobs.data) {
     out.push(`Scheduled jobs: ${schedulerText(jobs.data).text}`);
-    for (const j of jobs.data.jobs) out.push(`${j.title}: ${lastRunText(j)}${j.failed_day > 0 ? `. Did not finish ${j.failed_day === 1 ? "once" : `${j.failed_day} times`} in the last day` : ""}.`);
+    // Only the jobs with a problem by name, so the facts stay short however many jobs there are.
+    const bad = jobs.data.jobs.filter((j) => j.last_outcome === "failed" || j.failed_day > 0);
+    for (const j of bad) out.push(`${j.title}: ${lastRunText(j)}${j.failed_day > 0 ? `. Did not finish ${j.failed_day === 1 ? "once" : `${j.failed_day} times`} in the last day` : ""}.`);
+    const rest = jobs.data.jobs.length - bad.length;
+    if (rest > 0) out.push(`${bad.length ? "The other " : ""}${rest === 1 ? "1 job has" : `${rest} jobs have`} no problem.`);
   } else out.push("Scheduled jobs: could not be checked.");
   out.push(
     outbox.data

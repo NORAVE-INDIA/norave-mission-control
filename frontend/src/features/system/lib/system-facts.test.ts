@@ -9,7 +9,11 @@ const status: SystemStatus = { service: "api", version: "1", env: "development",
 const services: ServicesReport = { can_fix: true, services: [{ key: "email", name: "Email", state: "problem", what: "tested_failed", at: "2026-12-06T08:44:00Z", count: 0 }] };
 const jobs: JobsReport = {
   scheduled: false,
-  jobs: [{ name: "payouts", title: "Reading payouts", every: "day", last_at: "2026-12-06T08:44:00Z", last_ms: 10, last_outcome: "failed", last_reason: "dial tcp 10.0.0.1: refused", failed_day: 2 }],
+  jobs: [
+    { name: "payouts", title: "Reading payouts", every: "day", last_at: "2026-12-06T08:44:00Z", last_ms: 10, last_outcome: "failed", last_reason: "dial tcp 10.0.0.1: refused", failed_day: 2 },
+    { name: "uploads", title: "Clear unfinished uploads", every: "tick", last_at: "2026-12-06T08:44:00Z", last_ms: 10, last_outcome: "done", last_reason: "", failed_day: 0 },
+    { name: "bills", title: "Clear bills never saved", every: "tick", last_at: null, last_ms: 0, last_outcome: "", last_reason: "", failed_day: 0 },
+  ],
 };
 const outbox = { pending: 1, dead: 2, needs_attention: true };
 
@@ -25,9 +29,11 @@ describe("system facts", () => {
       "Email: Needs a look. The last test failed, 6 Dec 2026, 2:14 PM.",
       "Scheduled jobs: Here jobs run only when started by hand. On the live sites a scheduler starts them every 30 minutes.",
       "Reading payouts: Did not finish, 6 Dec 2026, 2:14 PM. Did not finish 2 times in the last day.",
+      "The other 2 jobs have no problem.",
       "Store updates: 1 waiting, 2 stopped trying, needs a look.",
     ]);
     expect(facts).not.toContain("10.0.0.1");
+    expect(facts).not.toContain("Clear unfinished uploads");
   });
 
   it("says a check that failed could not be checked, never that it is fine", () => {
