@@ -1,9 +1,9 @@
 "use client";
 
-import { Landmark, RefreshCw, TrendingUp } from "lucide-react";
+import { Banknote, Landmark, Percent, Receipt, RefreshCw, TrendingUp, Undo2 } from "lucide-react";
 import Link from "next/link";
 
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { KpiTile, KpiTileSkeleton } from "@/components/shared/kpi-tile";
 import { MonthStepper } from "@/components/shared/month-stepper";
@@ -174,13 +174,8 @@ export function PayoutsView() {
       {data.isPending ? (
         <PayoutsSkeleton />
       ) : data.error ? (
-        <div className="grid gap-3">
-          <p role="alert" className="text-sm text-danger">
-            {errorMessage(data.error)}
-          </p>
-          <Button variant="outline" className="h-11 w-fit sm:h-9" onClick={() => void data.refetch()}>
-            Try again
-          </Button>
+        <div className="border border-border">
+          <LoadFailed icon={Banknote} title="The payouts did not load" error={data.error} onRetry={() => void data.refetch()} />
         </div>
       ) : (
         <div className={cn("grid gap-6 transition-opacity duration-150", data.isPlaceholderData && "opacity-60")}>
@@ -199,10 +194,10 @@ export function PayoutsView() {
           <div>
             <MonthStepper month={month} onChange={(m) => go({ month: m })} />
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <KpiTile label="Paid into the bank" value={formatPaise(data.data.month.paid_in_paise)} />
-              <KpiTile label="Razorpay fees" value={formatPaise(data.data.month.fee_paise)} hint="With the GST on them" />
-              <KpiTile label="GST on the fees" value={formatPaise(data.data.month.tax_paise)} hint="May be claimed back" />
-              <KpiTile label="Refunds taken back" value={formatPaise(data.data.month.refunds_paise)} />
+              <KpiTile label="Paid into the bank" icon={Landmark} value={formatPaise(data.data.month.paid_in_paise)} />
+              <KpiTile label="Razorpay fees" icon={Receipt} value={formatPaise(data.data.month.fee_paise)} hint="With the GST on them" />
+              <KpiTile label="GST on the fees" icon={Percent} value={formatPaise(data.data.month.tax_paise)} hint="May be claimed back" href={`/expenses?view=credit&month=${month}`} />
+              <KpiTile label="Refunds taken back" icon={Undo2} value={formatPaise(data.data.month.refunds_paise)} />
             </div>
           </div>
           {data.data.payouts.length === 0 ? (

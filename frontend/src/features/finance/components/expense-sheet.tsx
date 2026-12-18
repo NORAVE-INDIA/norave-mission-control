@@ -326,8 +326,8 @@ export function ExpenseSheet({ expense, list, open, onOpenChange, onOpenOther, s
           <FormField id="exp-total" label="Amount paid" error={fields.total_paise}>
             <PriceInput id="exp-total" value={draft.total} onChange={(v) => set("total", v)} aria-invalid={fields.total_paise ? true : undefined} className="h-11 sm:h-9" />
           </FormField>
-          <FormField id="exp-mode" label="Paid with" error={fields.payment_mode}>
-            <PxSelect id="exp-mode" value={draft.payment_mode} onChange={(v) => set("payment_mode", v)} items={PAY_MODES} className="h-11 sm:h-9" />
+          <FormField id="exp-mode" label="Paid with" error={fields.payment_mode} className="sm:col-span-2">
+            <ChoiceToggle label="Paid with" options={PAY_MODES} value={draft.payment_mode} onChange={(v) => set("payment_mode", v)} describedBy={fields.payment_mode ? "exp-mode-error" : undefined} className="grid-cols-2 sm:grid-cols-3" />
           </FormField>
         </div>
         <div className="grid gap-2">

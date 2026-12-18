@@ -7,11 +7,12 @@ import { useUnsavedGuard } from "./unsaved-guard";
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
-function Page({ dirty }: { dirty: boolean }) {
-  const { leaving, stay, leave } = useUnsavedGuard(dirty);
+function Page({ dirty, samePage = false }: { dirty: boolean; samePage?: boolean }) {
+  const { leaving, stay, leave } = useUnsavedGuard(dirty, samePage);
   return (
     <>
       <a href="/media">Media</a>
+      <a href={`${window.location.pathname}?part=menu`}>Menu part</a>
       <a href={`${window.location.pathname}#section-seo`}>SEO</a>
       <p data-testid="leaving">{leaving ?? "no"}</p>
       <button onClick={stay}>Stay</button>
@@ -51,6 +52,26 @@ describe("useUnsavedGuard", () => {
     render(<Page dirty />);
     await user.click(screen.getByRole("link", { name: "SEO" }));
     expect(screen.getByTestId("leaving")).toHaveTextContent("no");
+  });
+
+  it("lets a page move between its own views when it says so, and catches it otherwise", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<Page dirty samePage />);
+    await user.click(screen.getByRole("link", { name: "Menu part" }));
+    expect(screen.getByTestId("leaving")).toHaveTextContent("no");
+    unmount();
+    render(<Page dirty />);
+    await user.click(screen.getByRole("link", { name: "Menu part" }));
+    expect(screen.getByTestId("leaving")).toHaveTextContent("?part=menu");
+  });
+
+  it("keeps the extra entry when the page moved inside itself meanwhile", () => {
+    const back = vi.spyOn(window.history, "back").mockImplementation(() => {});
+    const { rerender } = render(<Page dirty samePage />);
+    window.history.replaceState(null, "", "?part=look");
+    rerender(<Page dirty={false} samePage />);
+    expect(back).not.toHaveBeenCalled();
+    window.history.replaceState(null, "", window.location.pathname);
   });
 
   it("asks the browser before a reload or closing the tab", () => {

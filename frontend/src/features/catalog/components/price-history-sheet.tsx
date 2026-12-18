@@ -4,12 +4,10 @@ import { History } from "lucide-react";
 import { memo, useState } from "react";
 
 import { DetailSheet } from "@/components/shared/detail-sheet";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { Pagination } from "@/components/shared/pagination";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
-import { errorMessage } from "@/lib/api/client";
 import { formatDateTime } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 
@@ -65,7 +63,7 @@ export function PriceHistorySheet({ variant, onClose }: Props) {
           ))}
         </div>
       ) : history.isError && !data ? (
-        <EmptyState icon={History} title="The history did not load" text={errorMessage(history.error)} action={<Button variant="outline" className="h-11 px-4" onClick={() => void history.refetch()}>Try again</Button>} />
+        <LoadFailed icon={History} title="The history did not load" error={history.error} onRetry={() => void history.refetch()} />
       ) : data && data.items.length === 0 ? (
         <EmptyState icon={History} title="No prices yet" text="Set a price and it will show here." />
       ) : data ? (

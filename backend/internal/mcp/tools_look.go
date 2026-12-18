@@ -22,13 +22,13 @@ var uuidShape = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4
 func allCards() []Card {
 	return []Card{
 		whoamiCard, howtoCard, searchCard, whatsNewCard, markNewsSeenCard, checkWordsCard,
-		getSiteCard, siteChangesCard, siteVersionsCard, savePageCard, updateSiteCard, previewLinkCard, previewEmailCard, testEmailCard,
+		getSiteCard, siteLinksCard, siteChangesCard, siteVersionsCard, savePageCard, updateSiteCard, previewLinkCard, previewEmailCard, testEmailCard,
 		publishSiteCard, setStoreModeCard, discardDraftCard, restoreVersionCard,
 		listProductsCard, getProductCard, createProductCard, updateProductCard, setProductPhotosCard, draftSEOCard, duplicateProductCard, updateSizesCard, setSizeSellingCard,
 		schedulePriceCard, endPriceCard, getDiscountsCard, saveDiscountCard, setDiscountActiveCard,
 		getSizeChartsCard, saveSizeChartCard, getSubBrandsCard, saveSubBrandCard,
 		amazonCheckCard, runAmazonCheckCard, setAmazonSKUCard,
-		listCollectionsCard, getCollectionCard, saveCollectionCard, setCollectionProductsCard,
+		listCollectionsCard, getCollectionCard, saveCollectionCard, setCollectionProductsCard, productCategoriesCard, setProductCategoryCard,
 		getRailsCard, updateTrendingCard, updateClothingRailCard, getLooksCard, saveLookCard, setLookPinsCard, reorderCard,
 		getShareLinksCard, saveShareLinkCard, setShareLinkActiveCard,
 		getMediaCard, uploadPhotoCard, finishUploadCard, updateMediaCard, lookFitCard,
@@ -266,12 +266,24 @@ var checkWordsCard = Card{
 // siteParts are the parts of the site get_site reads one at a time, so an answer stays small.
 var siteParts = []string{"status", "pages", "page", "home", "footer", "announcement", "notice", "notify", "checkout", "nav", "brand", "contact", "fonts", "theme", "emails", "seo", "mode", "design", "frame", "redirects", "readiness"}
 
+var siteLinksCard = Card{
+	Name: "site_links", Title: "Store pages a link can lead to", Part: "Store content", Kind: Read, Perm: auth.PermContentView,
+	Does:    "Lists every store page a menu, footer, announcement or campaign link can lead to right now, each with its name and address. That is the fixed pages, the pages made in Pages, and the categories and products on the store.",
+	When:    "Use it before setting any link, and pick an address from it, so the link never leads to a page that is not on the store. Publishing refuses a link that is not in this list.",
+	Returns: "items, each with kind (page, content, category or product), label, href and a small photo address when it has one.",
+	Screen:  "Site: the Choose a page button beside any link.",
+	Covers:  []string{"GET /site/links"},
+	Run: func(ctx context.Context, s *Server, _ map[string]any) (any, error) {
+		return s.get(ctx, "/site/links", nil)
+	},
+}
+
 var getSiteCard = Card{
 	Name: "get_site", Title: "Read the site", Part: "Store content", Kind: Read, Perm: auth.PermContentView,
-	Does:    "Reads one part of the store's site as Mission Control shows it: the draft when there is one, else what is live. Parts: status, pages (the list), page (one, by its address), home, footer, announcement, notice, notify, checkout, nav (the menu), brand, contact, fonts, theme, emails, seo, mode, design (which store people see), frame (the new store's dock and search words, and the piece notes), redirects, readiness.",
+	Does:    "Reads one part of the store's site as Mission Control shows it: the draft when there is one, else what is live. Parts: status, pages (the list), page (one, by its address), home, footer, announcement, notice, notify, checkout, nav (the menu), brand, contact, fonts, theme, emails, seo, mode, design (which store people see), frame (the new store's dock and search words, the piece notes and the Delivery and returns lines), redirects, readiness.",
 	When:    "Use it before changing any words, and to answer what a page says. Use site_changes to see what differs from the live site.",
 	Returns: "that part as JSON; status tells whether there are unpublished changes, the live version and when it was published.",
-	Screen:  "Site content and Pages in the menu.",
+	Screen:  "Site and Pages in the menu.",
 	Input: object([]string{"part"}, map[string]any{
 		"part": map[string]any{"type": "string", "enum": siteParts, "description": "Which part to read."},
 		"slug": text("For part page: the page's address, for example \"about\" or \"shipping\"; \"home\" for the home page.", 120),
@@ -357,7 +369,7 @@ var siteChangesCard = Card{
 	Does:    "Shows what the site's draft changes compared with what is live, part by part.",
 	When:    "Use it before publishing, and to tell the person what is waiting.",
 	Returns: "the changed parts with what is live and what the draft says.",
-	Screen:  "Site content, the changes beside Publish.",
+	Screen:  "Site, the changes beside Publish.",
 	Covers:  []string{"GET /site/diff"},
 	Run: func(ctx context.Context, s *Server, _ map[string]any) (any, error) {
 		return s.get(ctx, "/site/diff", nil)
@@ -369,7 +381,7 @@ var siteVersionsCard = Card{
 	Does:    "Lists the site's published versions, newest first, with who published each, when and why, or reads one version in full.",
 	When:    "Use it to see what was live before, or which version to bring back.",
 	Returns: "the versions 20 at a time (page for more), or with version set, that version in full.",
-	Screen:  "Site content, Versions.",
+	Screen:  "Site, Version history.",
 	Input: object(nil, map[string]any{
 		"page":    map[string]any{"type": "integer", "minimum": 1, "description": "Which page of versions, from 1."},
 		"version": map[string]any{"type": "integer", "minimum": 1, "description": "Read this one version in full instead of the list."},

@@ -1,7 +1,8 @@
 "use client";
 
 import { useId } from "react";
-import { AlignCenter, AlignLeft, Hash, LayoutGrid, List } from "lucide-react";
+import { AlignCenter, AlignLeft, ArrowRight, Hash, LayoutGrid, List } from "lucide-react";
+import Link from "next/link";
 
 import { DateField } from "@/components/shared/date-field";
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
@@ -20,6 +21,13 @@ import { kindOf, LIMITS } from "../lib/sections";
 import { CtaFields } from "./cta-fields";
 import { ProductPicker } from "./product-picker";
 import { SectionImageField } from "./section-image-field";
+
+/** Where a section that fills itself gets its pieces, so the person can change them there. */
+const FILLS_FROM: Record<string, { href: string; label: string } | undefined> = {
+  trending: { href: "/trending", label: "Choose and order its pieces in Trending" },
+  lookbook: { href: "/looks", label: "Set up the looks in Lookbook" },
+  tiles: { href: "/collections", label: "Set the category covers in Collections" },
+};
 
 type MdProps = { label: string; name: string; kind: MarkdownKind; value: string; max: number; error?: string; rows?: number; disabled: boolean; onChange: (next: string) => void };
 
@@ -100,9 +108,16 @@ export function SectionFields({ section: s, errors: e, disabled, onChange }: Pro
   if (!kind) return <p className="text-sm text-muted-foreground">This kind of section is not available here.</p>;
   if (s.type === "person") return <PersonFields section={s} errors={e} disabled={disabled} onChange={onChange} />;
   const has = (f: (typeof kind.fields)[number]) => kind.fields.includes(f);
+  const fills = FILLS_FROM[s.type];
   return (
     <div className="grid gap-5">
       {kind.fields.length === 0 ? <p className="text-sm text-muted-foreground">Nothing to write here. It fills itself from the store.</p> : null}
+      {fills ? (
+        <Link href={fills.href} className="inline-flex min-h-11 items-center gap-1.5 justify-self-start text-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline sm:min-h-9">
+          {fills.label}
+          <ArrowRight aria-hidden strokeWidth={1.5} className="size-3.5" />
+        </Link>
+      ) : null}
       {has("eyebrow") ? <MdField label="Eyebrow" name="eyebrow" kind="line" value={s.eyebrow} max={LIMITS.eyebrow} error={e.eyebrow} disabled={disabled} onChange={(eyebrow) => onChange({ eyebrow })} /> : null}
       {has("headline") ? <MdField label="Headline" name="headline" kind="line" value={s.headline} max={LIMITS.headline} error={e.headline} disabled={disabled} onChange={(headline) => onChange({ headline })} /> : null}
       {has("heading") ? <MdField label={s.type === "document" ? "Title" : "Heading"} name="heading" kind="line" value={s.heading} max={s.type === "lookbook" ? LIMITS.lookbookHeading : LIMITS.sectionHeading} error={e.heading} disabled={disabled} onChange={(heading) => onChange({ heading })} /> : null}

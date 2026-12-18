@@ -1,13 +1,14 @@
 "use client";
 
-import { BadgePercent, LayoutGrid, Plus, Ticket, Users, X } from "lucide-react";
+import { BadgePercent, CalendarClock, CalendarX2, CircleCheck, CirclePause, LayoutGrid, Plus, Store, Ticket, UserRound, Users, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
+import { StateMark, type Tone } from "@/components/shared/state-mark";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useSession } from "@/features/auth/components/session-provider";
@@ -25,9 +26,42 @@ function codeName(c: DiscountCode): string {
   return c.batch_size ? `${c.code}-…` : c.code;
 }
 
+const STATE_LOOK: Record<ReturnType<typeof codeState>["kind"], { icon: LucideIcon; tone: Tone }> = {
+  on: { icon: CircleCheck, tone: "good" },
+  soon: { icon: CalendarClock, tone: "wait" },
+  ended: { icon: CalendarX2, tone: "off" },
+  off: { icon: CirclePause, tone: "off" },
+};
+
+/** Whether a code works now, as a mark (E10b): on, starts later, ended or switched off. */
 function StateCell({ code }: { code: DiscountCode }) {
   const s = codeState(code, new Date());
-  return <span className={s.on ? "text-sm text-foreground" : "text-sm text-muted-foreground"}>{s.label}</span>;
+  return (
+    <StateMark icon={STATE_LOOK[s.kind].icon} tone={STATE_LOOK[s.kind].tone}>
+      {s.label}
+    </StateMark>
+  );
+}
+
+/** What a code gives, as the bold first thing in its row (E10b). */
+function GivesTag({ code }: { code: DiscountCode }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+      <BadgePercent aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
+      {codeGives(code)}
+    </span>
+  );
+}
+
+/** Who a code belongs to: the house or a creator, with its mark. */
+function CreatorCell({ creator }: { creator: string }) {
+  const Icon = creator ? UserRound : Store;
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+      <Icon aria-hidden className="size-3.5 shrink-0" strokeWidth={1.5} />
+      {creator || "The house"}
+    </span>
+  );
 }
 
 const COLUMNS: Column<DiscountCode>[] = [
@@ -35,9 +69,12 @@ const COLUMNS: Column<DiscountCode>[] = [
     id: "code",
     header: "Code",
     cell: (c) => (
-      <span className="inline-flex items-center gap-2 font-mono text-sm tracking-wide text-foreground">
-        {codeName(c)}
-        <RowDot tab="/discounts" row={c.id} />
+      <span className="grid gap-0.5">
+        <span className="inline-flex items-center gap-2 font-mono text-sm tracking-wide text-foreground">
+          {codeName(c)}
+          <RowDot tab="/discounts" row={c.id} />
+        </span>
+        <CreatorCell creator={c.creator} />
       </span>
     ),
   },
@@ -46,16 +83,23 @@ const COLUMNS: Column<DiscountCode>[] = [
     header: "Gives",
     cell: (c) => (
       <span className="grid text-sm">
-        {codeGives(c)}
+        <GivesTag code={c} />
         {c.for_person ? <span className="text-xs text-muted-foreground">{codeFor(c)}</span> : null}
       </span>
     ),
   },
-  { id: "covers", header: "Covers", cell: (c) => <span className="text-sm">{codeCovers(c)}</span> },
-  { id: "limits", header: "Limits", cell: (c) => <span className="text-sm">{codeLimits(c)}</span> },
-  { id: "uses", header: "Used", cell: (c) => <span className="text-sm tabular-nums">{codeUses(c)}</span> },
+  {
+    id: "covers",
+    header: "Covers",
+    cell: (c) => (
+      <span className="grid min-w-36 text-sm">
+        {codeCovers(c)}
+        <span className="text-xs text-muted-foreground">{codeLimits(c)}</span>
+      </span>
+    ),
+  },
+  { id: "uses", header: "Used", cell: (c) => <span className="text-sm whitespace-nowrap tabular-nums">{codeUses(c)}</span> },
   { id: "state", header: "Now", cell: (c) => <StateCell code={c} /> },
-  { id: "creator", header: "Creator", cell: (c) => <span className="text-sm">{c.creator || "The house"}</span> },
 ];
 
 /** A code on a phone: the whole card opens it (the table's rows do the same on wider screens). */
@@ -69,7 +113,10 @@ function CodeCard({ code, onOpen }: { code: DiscountCode; onOpen: () => void }) 
         </span>
         <StateCell code={code} />
       </span>
-      <span className="text-sm text-foreground">{codeGives(code)}, {codeCovers(code).toLowerCase()}</span>
+      <span className="flex flex-wrap items-center gap-x-2 text-sm text-foreground">
+        <GivesTag code={code} />
+        <span className="text-muted-foreground">{codeCovers(code)}</span>
+      </span>
       <span className="text-xs text-muted-foreground">{codeUses(code)}{code.creator ? `, ${code.creator}` : ""}{code.for_person ? `. ${codeFor(code)}` : ""}</span>
     </button>
   );
@@ -174,12 +221,14 @@ export function DiscountsView() {
           <EntityTableSkeleton columns={COLUMNS.length} />
         </div>
       ) : codes.error ? (
-        <p role="alert" className="text-sm text-danger">{errorMessage(codes.error)}</p>
+        <div className="border border-border">
+          <LoadFailed icon={BadgePercent} title="The codes did not load" error={codes.error} onRetry={() => void codes.refetch()} />
+        </div>
       ) : view === "creators" ? (
         <CreatorsView codes={items} money={money} only={only} onOpen={setOpen} onShowAll={() => go({ creator: "" })} />
       ) : codes.data.items.length === 0 ? (
         <div className="border border-border">
-          <EmptyState icon={BadgePercent} title="No codes yet" text={editable ? "Make the first with New code: a percent or an amount off, for every product or chosen ones." : "Codes appear here once an owner or admin makes one."} />
+          <EmptyState icon={BadgePercent} title="No codes yet" text={editable ? "Make the first with New code: a percent or an amount off, for every product or chosen ones." : "Codes appear here once an owner or admin makes one."} action={editable ? <Button className="h-11 px-4 sm:h-9" onClick={() => setMaking((n) => n + 1)}>New code</Button> : undefined} />
         </div>
       ) : (
         <>

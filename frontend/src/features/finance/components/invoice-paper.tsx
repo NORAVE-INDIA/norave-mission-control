@@ -163,7 +163,40 @@ export function InvoicePaper({ seller, status, number, date, input, placeCode, p
         </dl>
       </div>
 
-      <div className="-mx-4 overflow-x-auto px-4 sm:-mx-6 sm:px-6">
+      {/* On a phone each line stacks, so the paper never slides sideways. */}
+      <ol aria-label="Lines" className="divide-y divide-border border-b border-border sm:hidden">
+        {lines.length === 0 ? <li className="py-6 text-center text-xs text-muted-foreground">No lines yet</li> : null}
+        {lines.map((l, i) => (
+          <li key={i} className="grid gap-2 py-3 text-xs">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="min-w-0 text-foreground">
+                <span className="text-muted-foreground tabular-nums">{i + 1}.</span> {l.description || "Item"}
+              </span>
+              <span className="shrink-0 font-medium tabular-nums">{formatPaise(l.total_paise)}</span>
+            </div>
+            {l.sku || l.barcode || l.discount_paise > 0 ? (
+              <div className="text-muted-foreground">
+                {l.sku ? <span className="block">{l.sku}</span> : null}
+                {l.barcode ? <span className="block font-mono tabular-nums">Barcode {groupedBarcode(l.barcode)}</span> : null}
+                {l.discount_paise > 0 ? <span className="block">Discount {formatPaise(l.discount_paise)}</span> : null}
+              </div>
+            ) : null}
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5">
+              <dt className="text-muted-foreground">HSN</dt>
+              <dd className="text-right tabular-nums">{l.hsn}</dd>
+              <dt className="text-muted-foreground">Quantity and price</dt>
+              <dd className="text-right tabular-nums">
+                {l.quantity} {unit(l.unit)} at {formatPaise(l.price_paise)}
+              </dd>
+              <dt className="text-muted-foreground">Taxable</dt>
+              <dd className="text-right tabular-nums">{formatPaise(l.taxable_paise)}</dd>
+              <dt className="text-muted-foreground">GST {pct(l.rate_bp)}</dt>
+              <dd className="text-right tabular-nums">{formatPaise(l.cgst_paise + l.sgst_paise + l.igst_paise)}</dd>
+            </dl>
+          </li>
+        ))}
+      </ol>
+      <div className="-mx-4 hidden overflow-x-auto px-4 sm:-mx-6 sm:block sm:px-6">
         <table className="w-full min-w-[32rem] border-collapse text-xs">
           <thead>
             <tr className="border-b border-border text-left text-muted-foreground">

@@ -3,12 +3,11 @@
 import { Activity, Radio } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { KpiTile, KpiTileSkeleton } from "@/components/shared/kpi-tile";
 import { PageHeader } from "@/components/shared/page-header";
 import { Panel } from "@/components/shared/panel";
-import { errorMessage } from "@/lib/api/client";
 
 import { useLive } from "../api/hooks";
 import type { Visit } from "../api/schemas";
@@ -40,12 +39,16 @@ export function LiveView() {
     <>
       <PageHeader title="Live" description="Who is on the store right now, what they are doing and what happens to the orders. This page updates by itself." />
       <div className="mb-6 grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-3">
-        {live.data ? <KpiTile label="On the store now" icon={Radio} value={String(live.data.now)} hint={nowText(live.data.now)} /> : <KpiTileSkeleton />}
+        {live.data ? <KpiTile label="On the store now" icon={Radio} value={String(live.data.now)} hint={nowText(live.data.now)} href="#on-the-store" /> : <KpiTileSkeleton />}
         <LiveMinutes className="lg:col-span-2" />
       </div>
-      {live.error && !live.data ? <p role="alert" className="mb-6 text-sm text-danger">{errorMessage(live.error)}</p> : null}
+      {live.error && !live.data ? (
+        <div className="mb-6">
+          <LoadFailed icon={Radio} title="Live did not load" error={live.error} onRetry={() => void live.refetch()} />
+        </div>
+      ) : null}
       <div className="grid gap-6">
-        <Panel title="On the store" icon={Radio} description="Everyone with the store open in the last few minutes." className="[&>div]:p-0">
+        <Panel id="on-the-store" title="On the store" icon={Radio} description="Everyone with the store open in the last few minutes." className="scroll-mt-20 [&>div]:p-0">
           {!live.data ? (
             <EntityTableSkeleton columns={6} rows={4} />
           ) : live.data.visits.length === 0 ? (

@@ -88,6 +88,8 @@ var readinessChecks = []readinessCheck{
 	{"NO_DETAILS", "Add a few details, like the material and care, so shoppers and search engines get the facts.", sectionStory, levelWarning,
 		func(p *Product, _ []Variant) bool { return len(p.Details) == 0 }},
 	// Phase 4: a warning only. A chart beside the size picker heads off size returns.
+	{"NO_CATEGORY", "Put it in a category and publish that category, so shoppers browsing the store find it.", sectionBasics, levelWarning,
+		func(p *Product, _ []Variant) bool { return !p.InStoreCategory }},
 	{"NO_SIZE_CHART", "Link a size chart, so shoppers can check their size before they order.", sectionFit, levelWarning,
 		func(p *Product, _ []Variant) bool { return p.UsesSize && p.SizeChartID == nil }},
 }

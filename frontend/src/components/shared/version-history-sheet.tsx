@@ -6,7 +6,7 @@ import { memo, useState } from "react";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DetailSheet } from "@/components/shared/detail-sheet";
 import { DiffView } from "@/components/shared/diff-view";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { Pagination } from "@/components/shared/pagination";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -149,7 +149,7 @@ function Body({ onOpenChange, target, canRestore, entityVersion, restoreNote, on
         {list.isPending ? (
           <ListSkeleton />
         ) : list.isError && !list.data ? (
-          <EmptyState icon={RotateCcw} title="The versions did not load" text={errorMessage(list.error)} action={<Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => void list.refetch()}>Try again</Button>} />
+          <LoadFailed icon={RotateCcw} title="The versions did not load" error={list.error} onRetry={() => void list.refetch()} />
         ) : items.length === 0 ? (
           <EmptyState icon={RotateCcw} title="Nothing published yet" text={`The first time you publish this ${noun}, it appears here.`} />
         ) : (

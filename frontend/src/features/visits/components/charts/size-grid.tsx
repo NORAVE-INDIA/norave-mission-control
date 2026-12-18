@@ -1,3 +1,4 @@
+import { SwipeRow } from "@/components/shared/swipe-row";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -14,8 +15,9 @@ const SHADE = ["bg-surface", "bg-chart-5 text-foreground", "bg-chart-4 text-fore
  */
 export function SizeGrid({ grid, rows, label, className }: { grid: OptionGrid; rows: OptionGrid["rows"]; label: string; className?: string }) {
   return (
-    // relative: the hidden screen reader words inside are placed against this box, so they never widen the page.
-    <div className={cn("relative overflow-x-auto", className)}>
+    // The swipe row is relative, so the hidden screen reader words inside never widen the page; its edge fades when
+    // more sizes sit past it.
+    <SwipeRow watch={null} className={cn("block", className)}>
       <table className="w-full border-separate border-spacing-1 text-xs">
         <caption className="sr-only">{label}</caption>
         <thead>
@@ -49,7 +51,7 @@ export function SizeGrid({ grid, rows, label, className }: { grid: OptionGrid; r
           ))}
         </tbody>
       </table>
-    </div>
+    </SwipeRow>
   );
 }
 

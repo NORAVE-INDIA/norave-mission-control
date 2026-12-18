@@ -179,6 +179,79 @@ func (q *Queries) InsertSiteDraft(ctx context.Context, arg InsertSiteDraftParams
 	return i, err
 }
 
+const linkCollections = `-- name: LinkCollections :many
+SELECT c.slug::text AS slug, c.name::text AS name, COALESCE(c.cover_variants, '[]'::jsonb)::jsonb AS thumb_variants
+  FROM catalog_public.collections_v1 c
+ ORDER BY c.position, c.name
+ LIMIT 500
+`
+
+type LinkCollectionsRow struct {
+	Slug          string `json:"slug"`
+	Name          string `json:"name"`
+	ThumbVariants []byte `json:"thumb_variants"`
+}
+
+// The categories on the store, for the link picker (E1): the same set CollectionOnStore counts, in the store's order.
+func (q *Queries) LinkCollections(ctx context.Context) ([]LinkCollectionsRow, error) {
+	rows, err := q.db.Query(ctx, linkCollections)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LinkCollectionsRow{}
+	for rows.Next() {
+		var i LinkCollectionsRow
+		if err := rows.Scan(&i.Slug, &i.Name, &i.ThumbVariants); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const linkProducts = `-- name: LinkProducts :many
+SELECT p.slug::text AS slug, p.name::text AS name,
+       COALESCE((SELECT a.variants FROM catalog.product_images pi JOIN catalog.media_assets a ON a.id = pi.asset_id
+         WHERE pi.product_id = p.id AND pi.position = 0 AND a.status = 'ready' AND a.deleted_at IS NULL LIMIT 1), '[]'::jsonb)::jsonb AS thumb_variants
+  FROM catalog_public.products_v1 p
+ ORDER BY p.name, p.slug
+ LIMIT 500
+`
+
+type LinkProductsRow struct {
+	Slug          string `json:"slug"`
+	Name          string `json:"name"`
+	ThumbVariants []byte `json:"thumb_variants"`
+}
+
+// The products on the store, for the link picker (E1): the same set ProductOnStore counts as there, by name, with
+// the main photo (finished and not deleted, as the store shows it).
+// shortcut: capped at 500, so past 500 products a link to one left out reads as missing in the picker; search on the
+// server when the catalog grows that far.
+func (q *Queries) LinkProducts(ctx context.Context) ([]LinkProductsRow, error) {
+	rows, err := q.db.Query(ctx, linkProducts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LinkProductsRow{}
+	for rows.Next() {
+		var i LinkProductsRow
+		if err := rows.Scan(&i.Slug, &i.Name, &i.ThumbVariants); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSiteVersions = `-- name: ListSiteVersions :many
 SELECT version, status, note, published_by_name, published_at, restored_from, count(*) OVER ()::bigint AS total_rows
 FROM content.site_versions WHERE status <> 'draft' ORDER BY version DESC LIMIT $2 OFFSET $1

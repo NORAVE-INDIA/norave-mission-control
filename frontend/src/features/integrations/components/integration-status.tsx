@@ -1,26 +1,43 @@
-import { Check, Clock, Minus, TriangleAlert } from "lucide-react";
+import { Check, CircleDashed, CircleUserRound, Clock, CreditCard, Mail, MapPin, Minus, Package, Plug, Send, ShieldCheck, Sparkles, TriangleAlert, Truck, type LucideIcon } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
+import { StateMark, type Tone } from "@/components/shared/state-mark";
 
 import type { Integration } from "../api/schemas";
 import { integrationState, stateLabel, type IntegrationState } from "../lib/state";
 
-const LOOK: Record<IntegrationState, { variant: "outline" | "secondary" | "destructive" | "ghost"; icon: typeof Check }> = {
-  connected: { variant: "outline", icon: Check },
-  not_set_up: { variant: "secondary", icon: Minus },
-  test_failed: { variant: "destructive", icon: TriangleAlert },
-  untested: { variant: "secondary", icon: Minus },
-  later: { variant: "ghost", icon: Clock },
+// Connected is good, a failed test is a problem, not tested yet waits on a test, the rest are quiet (E10e).
+const LOOK: Record<IntegrationState, { tone: Tone; icon: LucideIcon }> = {
+  connected: { tone: "good", icon: Check },
+  not_set_up: { tone: "off", icon: Minus },
+  test_failed: { tone: "bad", icon: TriangleAlert },
+  untested: { tone: "wait", icon: CircleDashed },
+  later: { tone: "off", icon: Clock },
 };
+
+// What each service does, as its card's icon, so the cards are told apart without reading their names.
+const SERVICE_ICONS: Record<string, LucideIcon> = {
+  turnstile: ShieldCheck,
+  google_signin: CircleUserRound,
+  razorpay: CreditCard,
+  shiprocket: Truck,
+  resend: Send,
+  gmail: Mail,
+  amazon: Package,
+  groq: Sparkles,
+  google_places: MapPin,
+};
+
+/** The icon for a service's card; a new one gets the plug. */
+export function serviceIcon(key: string): LucideIcon {
+  return SERVICE_ICONS[key] ?? Plug;
+}
 
 /** The status of an integration in words and an icon, so colour is never the only signal. */
 export function IntegrationStatusBadge({ integration }: { integration: Integration }) {
   const state = integrationState(integration);
-  const { variant, icon: Icon } = LOOK[state];
   return (
-    <Badge variant={variant} data-state={state} className={state === "later" ? "text-muted-foreground" : undefined}>
-      <Icon aria-hidden strokeWidth={1.75} />
+    <StateMark icon={LOOK[state].icon} tone={LOOK[state].tone}>
       {stateLabel(state, integration.available_in_step)}
-    </Badge>
+    </StateMark>
   );
 }

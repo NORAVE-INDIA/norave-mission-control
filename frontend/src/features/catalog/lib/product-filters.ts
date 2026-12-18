@@ -41,7 +41,7 @@ export type ProductFilters = {
   stock: StockFilter;
   /** A sub brand id, or empty for any. */
   sub_brand: string;
-  /** A collection id, or empty for any. */
+  /** A category id, "none" for the products in no category, or empty for any. */
   collection: string;
   sort: ProductSort;
   view: ProductView;
@@ -70,7 +70,7 @@ export function parseFilters(params: Reader): ProductFilters {
     q: (params.get("q") ?? "").trim().slice(0, 100),
     stock: (STOCKS as readonly string[]).includes(stock) ? (stock as StockFilter) : "all",
     sub_brand: id("sub_brand"),
-    collection: id("collection"),
+    collection: params.get("collection") === "none" ? "none" : id("collection"),
     sort: (SORTS as readonly string[]).includes(sort) ? (sort as ProductSort) : DEFAULT_FILTERS.sort,
     view: params.get("view") === "trash" ? "trash" : "live",
     status: (STATUSES as readonly string[]).includes(params.get("status") ?? "") ? (params.get("status") as StatusFilter) : "all",

@@ -1,11 +1,12 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { OrderDetail } from "../api/schemas";
 import { CameBackPart } from "./order-came-back";
 
+const { mark } = vi.hoisted(() => ({ mark: vi.fn() }));
 vi.mock("../api/hooks", () => ({
-  useOrderAction: () => ({ mutate: vi.fn(), isPending: false }),
+  useOrderAction: () => ({ mutate: mark, isPending: false }),
   useOrderStep: () => ({ mutate: vi.fn(), isPending: false }),
   useRefundAfterLeft: () => ({ mutate: vi.fn(), isPending: false }),
 }));
@@ -55,5 +56,17 @@ describe("came back to us", () => {
     expect(screen.getByText("Only owners and admins refund an order.")).toBeInTheDocument();
     rerender(<CameBackPart order={order("returned", null, [{ status: "processed" }])} allowed canRefund onDone={() => {}} />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("asks why it came back with a card for each reason, one tap each", () => {
+    render(<CameBackPart order={order("shipped", null)} allowed canRefund={false} onDone={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Came back to us" }));
+    const dialog = screen.getByRole("dialog");
+    const reasons = within(dialog).getByRole("radiogroup", { name: "Why it came back" });
+    expect(within(reasons).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Refused by the shopper", "Nobody at home", "A wrong address", "Something elseSay what happened in the note"]);
+    fireEvent.click(within(reasons).getByRole("radio", { name: "Nobody at home" }));
+    expect(within(reasons).getByRole("radio", { name: "Nobody at home" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(mark.mock.calls[0][0]).toMatchObject({ id: "o1", body: { reason: "not_at_home" } });
   });
 });

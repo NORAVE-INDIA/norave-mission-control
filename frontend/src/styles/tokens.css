@@ -247,6 +247,8 @@
 
   /* Motion: slow, soft, rare. Mirrored in src/lib/motion.ts. */
   --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Moving and leaving: eases in and out, so nothing starts or stops with a jolt. */
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   --duration-fast: 160ms;
   --duration-base: 320ms;
   --duration-slow: 700ms;

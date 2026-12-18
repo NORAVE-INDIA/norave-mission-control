@@ -1,10 +1,10 @@
 "use client";
 
-import { RotateCcw } from "lucide-react";
+import { DoorClosed, MapPinOff, MessageCircleQuestion, RotateCcw, UserX } from "lucide-react";
 import { useId, useState } from "react";
 
 import { FormModal } from "@/components/shared/form-modal";
-import { PxSelect } from "@/components/shared/px-select";
+import { ChoiceToggle, type ChoiceOption } from "@/components/shared/choice-toggle";
 import { TitleIcon } from "@/components/shared/title-icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,11 +21,11 @@ import { type After, RefundAfterDialog } from "./refund-after-dialog";
 /** Came back to us (13b-3c): a parcel on its way that returned to us is marked with the reason, then sent out again
  * with a new tracking number (the shopper is emailed it), or refunded (13b-3d). */
 
-const REASONS = [
-  { value: "refused", label: "Refused by the shopper" },
-  { value: "not_at_home", label: "Nobody at home" },
-  { value: "wrong_address", label: "A wrong address" },
-  { value: "other", label: "Something else" },
+const REASONS: ChoiceOption<string>[] = [
+  { value: "refused", label: "Refused by the shopper", icon: UserX },
+  { value: "not_at_home", label: "Nobody at home", icon: DoorClosed },
+  { value: "wrong_address", label: "A wrong address", icon: MapPinOff },
+  { value: "other", label: "Something else", description: "Say what happened in the note", icon: MessageCircleQuestion },
 ];
 
 function MarkCameBack({ order, onClose, onDone }: { order: OrderDetail; onClose: () => void; onDone: Done }) {
@@ -50,8 +50,8 @@ function MarkCameBack({ order, onClose, onDone }: { order: OrderDetail; onClose:
   return (
     <FormModal open onOpenChange={(v) => !v && onClose()} title="Came back to us" description="The parcel returned to us. Say why, then send it again or refund it." submitLabel="Save" pending={mark.isPending} error={errors.form} onSubmit={submit}>
       <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-r`}>Why it came back</Label>
-        <PxSelect id={`${id}-r`} label="Why it came back" value={reason} items={REASONS} placeholder="Choose a reason" onChange={setReason} disabled={mark.isPending} invalid={!!errors.reason} describedBy={`${id}-rn`} className="h-11 sm:h-9" />
+        <span aria-hidden className="text-sm leading-none font-medium">Why it came back</span>
+        <ChoiceToggle label="Why it came back" options={REASONS} value={reason} onChange={setReason} disabled={mark.isPending} describedBy={`${id}-rn`} className="grid-cols-1 sm:grid-cols-2" />
         <FieldNote id={`${id}-rn`} error={errors.reason} />
       </div>
       <div className="grid gap-1.5">

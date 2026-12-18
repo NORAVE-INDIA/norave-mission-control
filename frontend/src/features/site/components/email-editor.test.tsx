@@ -7,13 +7,15 @@ import { sessionFor } from "@/features/catalog/test/fixtures";
 import { error, stubApi, type Route } from "@/test/api-mock";
 
 import { siteSchema, type Site } from "../api/schemas";
+import { goTo } from "@/test/next-nav";
+
 import { SiteEditor } from "./site-editor";
 
 let granted: string[] = [];
 vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor(...granted) }));
 // The Blinking Dot on the design card reads the news feed; these tests count calls to the server, so it stays quiet.
 vi.mock("@/features/news/api/hooks", () => ({ useNews: () => ({ data: undefined }), useMarkSeen: () => ({ mutate: vi.fn() }) }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/site", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", async () => (await import("@/test/next-nav")).nav);
 
 const KIND = {
   key: "invoice",
@@ -51,6 +53,7 @@ const body = () => within(card()).getByLabelText("Body") as HTMLTextAreaElement;
 const subject = () => within(card()).getByLabelText("Subject") as HTMLInputElement;
 
 beforeEach(() => {
+  goTo("/site?part=emails");
   granted = ["content.view", "content.edit", "publish.run"];
 });
 afterEach(() => {
@@ -88,6 +91,8 @@ describe("emails card", () => {
     body().setSelectionRange(6, 6);
     await user.click(within(group).getByRole("button", { name: "Invoice number" }));
     expect(body()).toHaveValue("Hello {invoice_number}{customer_name},\n\nThank you,\n{brand}");
+    // The cursor moves after the inserted detail a frame later; select only once it has, as a person would.
+    await waitFor(() => expect(body().selectionStart).toBe(22));
     body().setSelectionRange(6, 22);
     await user.click(within(group).getByRole("button", { name: "Brand name" }));
     expect(body().value.startsWith("Hello {brand}{customer_name},")).toBe(true);
@@ -206,6 +211,7 @@ describe("emails and the site save", () => {
     const user = userEvent.setup();
     const saved = site({ emails: { invoice: { subject: KIND.default_subject, body: "Own words" } } });
     const { calls } = stubApi([preview, (url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? [200, saved] : undefined)]);
+    goTo("/site?part=home");
     show(site());
     // A change to something else sends no emails.
     const headline = screen.getByLabelText("Headline");
@@ -237,7 +243,12 @@ describe("emails and the site save", () => {
     expect(await within(card()).findByText("Keep the email shorter, please.")).toBeInTheDocument();
     expect(body()).toHaveAttribute("aria-invalid", "true");
     expect(body()).toHaveAttribute("data-site-field", "emails.invoice.body");
-    expect(screen.getByLabelText("Body", { selector: "[data-site-field=body]" })).not.toHaveAttribute("aria-invalid");
+    expect(screen.getByText("Some fields need a look. They are marked above.")).toBeInTheDocument();
+    // The home page's body, a part away, stays clear, and the refusal is still there on coming back.
+    act(() => goTo("/site?part=home"));
+    expect(await screen.findByLabelText("Body", { selector: "[data-site-field=body]" })).not.toHaveAttribute("aria-invalid");
+    act(() => goTo("/site?part=emails"));
+    expect(await within(await screen.findByRole("region", { name: "Emails" })).findByText("Keep the email shorter, please.")).toBeInTheDocument();
     // Typing clears it.
     fireEvent.change(body(), { target: { value: "Own words again" } });
     expect(within(card()).queryByText("Keep the email shorter, please.")).not.toBeInTheDocument();

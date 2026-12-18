@@ -25,10 +25,8 @@ import {
   SquareKanban,
   MapPinned,
   Megaphone,
-  Menu,
   MessageSquareQuote,
   Package,
-  Palette,
   PanelsTopLeft,
   Plug,
   Radio,
@@ -52,6 +50,7 @@ import {
 } from "lucide-react";
 
 import type { Permission } from "@/features/auth/api/schemas";
+import { sectionHref } from "@/features/site/lib/site-parts";
 
 export type NavItem = {
   title: string;
@@ -81,7 +80,7 @@ export type NavGroup = { label: string; items: NavItem[] };
 /** Every area Mission Control will have, in the order of the build plan. */
 export const NAV: NavGroup[] = [
   {
-    label: "Overview",
+    label: "Today",
     items: [
       {
         title: "Dashboard",
@@ -103,30 +102,44 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    label: "Store",
+    label: "Sell",
+    items: [
+      { title: "Orders", icon: ShoppingBag, href: "/orders", permission: "orders.view" },
+      { title: "Delivery", icon: Truck, href: "/orders/delivery", permission: "orders.view" },
+      // Help with this order (S10a1-3): the shoppers' tickets with their one month clock.
+      { title: "Complaints", icon: LifeBuoy, href: "/complaints", permission: "support.view" },
+      // Redeem codes (Phase 7): every role reads, owners and admins change.
+      { title: "Discounts", icon: BadgePercent, href: "/discounts", permission: "catalog.view", keywords: ["codes", "coupons", "redeem", "creators", "code by product", "saving per product"] },
+    ],
+  },
+  {
+    label: "Catalog",
     items: [
       { title: "Products", icon: Package, href: "/products", permission: "catalog.view" },
-      { title: "Barcodes", icon: ScanBarcode, href: "/barcodes", permission: "catalog.view", keywords: ["gs1", "ean", "labels", "sku codes"] },
+      { title: "Collections", icon: Layers, href: "/collections", permission: "catalog.view" },
       { title: "Size charts", icon: Ruler, href: "/size-charts", permission: "catalog.view", keywords: ["size guide", "fit", "measurements"] },
+      { title: "Barcodes", icon: ScanBarcode, href: "/barcodes", permission: "catalog.view", keywords: ["gs1", "ean", "labels", "sku codes"] },
       { title: "Batches", icon: Boxes, href: "/batches", permission: "batches.view" },
       // Purchase orders (Phase 12a): orders to makers; owners, admins, finance and operations.
       { title: "Purchase orders", icon: ClipboardList, href: "/purchase-orders", permission: "purchases.view", keywords: ["po", "orders to makers", "sourcing", "buy"] },
-      { title: "Collections", icon: Layers, href: "/collections", permission: "catalog.view" },
-      { title: "Trending", icon: Star, href: "/trending", permission: "catalog.view" },
-      { title: "Lookbook", icon: Aperture, href: "/looks", permission: "catalog.view" },
       // Reviews (Phase 8b): what buyers wrote; every role reads, owners, admins and editors answer.
       { title: "Reviews", icon: MessageSquareQuote, href: "/reviews", permission: "catalog.view", keywords: ["ratings", "stars", "feedback", "buyers", "approve"] },
-      // Share links (Phase 17a): the lookbook or a collection at a private address.
-      { title: "Share links", icon: Link2, href: "/share-links", permission: "catalog.view", keywords: ["share", "private link", "buyer", "press", "wholesale"] },
+    ],
+  },
+  {
+    // Everything a shopper sees of the store around the products (E6, 18 Dec 2026).
+    label: "Store look",
+    items: [
       {
-        title: "Site content",
+        // One item for the whole site (E5): its hub opens each part. Navigation and Brand and site were folded in here.
+        title: "Site",
         icon: PanelsTopLeft,
         href: "/site",
         permission: "content.view",
-        keywords: ["store words", "settings"],
-        // Every card on the page, so search opens straight at it. site-parts.test.ts fails when a card is added there
-        // without a line here.
-        parts: [
+        keywords: ["site content", "store words", "settings", "navigation", "brand and site", "look", "words on the store"],
+        // Every card on the page, opening in the part that holds it, so search lands straight on it. site-parts.test.ts
+        // fails when a card is added there without a line here.
+        parts: ([
           { title: "Store mode", id: "mode", keywords: ["maintenance", "launch", "open", "closed"] },
           { title: "Store design", id: "design", keywords: ["new store", "redesign", "switch", "team"] },
           { title: "Brand", id: "brand", keywords: ["name", "tagline", "logo"] },
@@ -134,7 +147,7 @@ export const NAV: NavGroup[] = [
           { title: "Visit counting notice", id: "notice", keywords: ["cookies", "consent"] },
           { title: "Notify me words", id: "notify", keywords: ["coming soon"] },
           { title: "Checkout words", id: "checkout", keywords: ["pay", "reassurance"] },
-          { title: "New store words", id: "frame", keywords: ["dock", "search bar", "placeholder", "promise", "free delivery", "size exchange", "refund"] },
+          { title: "New store words", id: "frame", keywords: ["dock", "deals", "search bar", "placeholder", "promise", "free delivery", "size exchange", "refund", "few left", "offer ends", "delivery and returns"] },
           { title: "Menu", id: "menu", keywords: ["navigation", "links"] },
           { title: "Home page", id: "home", keywords: ["hero", "photograph"] },
           { title: "Footer", id: "footer", keywords: ["social links"] },
@@ -144,14 +157,14 @@ export const NAV: NavGroup[] = [
           { title: "Emails", id: "emails", keywords: ["mail", "order email"] },
           { title: "Redirects", id: "redirects", keywords: ["old address", "301"] },
           { title: "Search results", id: "seo", keywords: ["seo", "google", "sharing"] },
-        ],
+        ] satisfies NavPart[]).map((p) => ({ ...p, href: sectionHref(p.id) })),
       },
-      { title: "Media", icon: Images, href: "/media", permission: "media.view" },
       { title: "Pages", icon: FileText, href: "/pages", permission: "content.view" },
-      // The menu is edited with the rest of the site, so it opens the Menu card on Site content.
-      { title: "Navigation", icon: Menu, href: "/site#menu", permission: "content.view" },
-      // Brand and contact details are edited with the rest of the site, so it opens the Brand card on Site content.
-      { title: "Brand and site", icon: Palette, href: "/site#brand", permission: "content.view" },
+      { title: "Media", icon: Images, href: "/media", permission: "media.view" },
+      { title: "Trending", icon: Star, href: "/trending", permission: "catalog.view" },
+      { title: "Lookbook", icon: Aperture, href: "/looks", permission: "catalog.view" },
+      // Share links (Phase 17a): the lookbook or a collection at a private address.
+      { title: "Share links", icon: Link2, href: "/share-links", permission: "catalog.view", keywords: ["share", "private link", "buyer", "press", "wholesale"] },
     ],
   },
   {
@@ -183,17 +196,6 @@ export const NAV: NavGroup[] = [
           { title: "Journeys", id: "journeys", href: "/campaigns?tab=journeys", keywords: ["automatic emails", "abandoned checkout", "win back", "back in size", "batch opening"] },
         ],
       },
-    ],
-  },
-  {
-    label: "Sales",
-    items: [
-      { title: "Orders", icon: ShoppingBag, href: "/orders", permission: "orders.view" },
-      { title: "Delivery", icon: Truck, href: "/orders/delivery", permission: "orders.view" },
-      // Help with this order (S10a1-3): the shoppers' tickets with their one month clock.
-      { title: "Complaints", icon: LifeBuoy, href: "/complaints", permission: "support.view" },
-      // Redeem codes (Phase 7): every role reads, owners and admins change.
-      { title: "Discounts", icon: BadgePercent, href: "/discounts", permission: "catalog.view", keywords: ["codes", "coupons", "redeem", "creators", "code by product", "saving per product"] },
     ],
   },
   {
@@ -302,7 +304,7 @@ export function togglePin(groups: NavGroup[], pins: string[], href: string): str
 }
 
 /**
- * The one sidebar link to light for where the person is. A link with a #part (Navigation, Brand and site) wins on
+ * The one sidebar link to light for where the person is. A link with a #part (such as /site#menu) wins on
  * its own part of the page; otherwise the link whose page this is, or a page under it, the closest one winning (Seller
  * details at /invoices/seller, not Invoices).
  */
@@ -310,4 +312,11 @@ export function activeHref(hrefs: string[], pathname: string, hash: string): str
   if (hash && hrefs.includes(pathname + hash)) return pathname + hash;
   const matches = hrefs.filter((h) => !h.includes("#") && (h === pathname || (h !== "/" && pathname.startsWith(`${h}/`))));
   return matches.sort((a, b) => b.length - a.length)[0];
+}
+
+/** The menu icon of the page at this address (E10a), so a page's title shows the same mark as its menu item. */
+export function pageIcon(pathname: string, groups: NavGroup[] = NAV): LucideIcon | undefined {
+  const items = groups.flatMap((g) => g.items);
+  const href = activeHref(items.flatMap((i) => (i.href ? [i.href] : [])), pathname, "");
+  return href ? items.find((i) => i.href === href)?.icon : undefined;
 }

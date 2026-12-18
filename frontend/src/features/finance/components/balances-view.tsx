@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { dayLabel } from "@/components/shared/date-field";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { Button } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
@@ -129,13 +129,8 @@ export function BalancesView({ mayRecord }: { mayRecord: boolean }) {
   if (data.isPending) return <BalancesSkeleton />;
   if (data.error) {
     return (
-      <div className="grid gap-3">
-        <p role="alert" className="text-sm text-danger">
-          {errorMessage(data.error)}
-        </p>
-        <Button variant="outline" className="h-11 w-fit sm:h-9" onClick={() => void data.refetch()}>
-          Try again
-        </Button>
+      <div className="border border-border">
+        <LoadFailed icon={Scale} title="The balances did not load" error={data.error} onRetry={() => void data.refetch()} />
       </div>
     );
   }

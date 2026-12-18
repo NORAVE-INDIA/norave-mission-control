@@ -169,12 +169,12 @@ var siteWordParts = []string{"footer", "announcement", "notice", "notify", "chec
 
 var updateSiteCard = Card{
 	Name: "update_site", Title: "Change site words and settings", Part: "Store content", Kind: Draft, Perm: auth.PermContentEdit,
-	Does:    "Saves one part of the site into its draft, from footer to redirects (the list in part). Theme holds the greys and the new store's highlight (red or ink); design is which store people see (current, team or everyone), moved only by owners and admins; frame is the new store's dock and search words, plus the piece notes every store shows (few left, how many left with {count}, when an offer ends with {date}). Opening or closing the store is set_store_mode, for owners only.",
+	Does:    "Saves one part of the site into its draft, from footer to redirects (the list in part). Theme holds the greys and the new store's highlight (red or ink); design is which store people see (current, team or everyone), moved only by owners and admins; frame is the new store's dock and search words, plus the piece notes every store shows (few left, how many left with {count}, when an offer ends with {date}) and the new product page's Delivery and returns lines (delivery_1 to delivery_4, delivery_read). Opening or closing the store is set_store_mode, for owners only.",
 	When:    "Read the part with get_site first, change only what was asked, and send the whole part back. Pages and the home page use save_page. Use publish_site to make it live.",
 	Returns: "the saved draft's revision and whether the site has unpublished changes.",
 	Rules:   "Store text is Markdown with links only to store paths or https. Run check_words on every text first.",
 	Next:    "Tell the person it is saved as a draft, and offer publish_site.",
-	Screen:  "Site content, the part's section, Save.",
+	Screen:  "Site, the part's card, Save draft.",
 	Input: object([]string{"part", "value"}, map[string]any{
 		"part":  map[string]any{"type": "string", "enum": siteWordParts, "description": "Which part to save."},
 		"value": map[string]any{"description": "The whole part, as get_site returned it, with the change made."},
@@ -266,7 +266,7 @@ var publishSiteCard = Card{
 	When:    "Use it when the person asks to make draft changes live; site_changes shows what will change first.",
 	Returns: "the new live version and when shoppers see it. If someone published in between, it says so; read site_changes again.",
 	Next:    "Say what went live.",
-	Screen:  "Site content, Publish.",
+	Screen:  "Site, Publish.",
 	Input:   object(nil, map[string]any{"note": text("A short note for the version history, for example \"New shipping words\".", 200)}),
 	Covers:  []string{"GET /site/diff", "POST /site/publish"},
 	Preview: func(ctx context.Context, s *Server, _ map[string]any) (string, error) {
@@ -310,7 +310,7 @@ var discardDraftCard = Card{
 	Does:    "Throws away every unpublished change to the site, so the draft matches what is live again.",
 	When:    "Use it only when the person asks to drop the draft; site_changes shows what would be lost.",
 	Returns: "that the draft is gone.",
-	Screen:  "Site content, Discard changes.",
+	Screen:  "Site, Discard.",
 	Covers:  []string{"GET /site/diff", "DELETE /site/draft"},
 	Preview: func(ctx context.Context, s *Server, _ map[string]any) (string, error) {
 		w, err := changesWords(ctx, s)
@@ -330,7 +330,7 @@ var restoreVersionCard = Card{
 	When:    "Find the version with list_site_versions, or get_product or get_collection include versions (send its id and current_version, the record's version now). A site draft that already exists is replaced only with replace_draft true.",
 	Returns: "the new draft, and any photograph that no longer exists and was left out.",
 	Next:    "Offer publish_site, or publish for a product, to make it live.",
-	Screen:  "Site content, Versions, or the product's or collection's Versions, open the version, Restore.",
+	Screen:  "Site, Version history, or the product's or collection's Versions, open the version, Restore.",
 	Input: object([]string{"kind", "version"}, map[string]any{
 		"kind":            map[string]any{"type": "string", "enum": []string{"site", "product", "collection"}, "description": "What to bring back: site, product or collection."},
 		"version":         map[string]any{"type": "integer", "minimum": 1, "description": "The version number to bring back."},
@@ -368,7 +368,7 @@ var previewLinkCard = Card{
 	Does:    "Makes a short lived link that shows the store with the site's draft, so the person can look before publishing.",
 	When:    "Use it after saving changes, before publish_site.",
 	Returns: "the link and when it stops working.",
-	Screen:  "Site content, Preview.",
+	Screen:  "Site, Preview on the store.",
 	Covers:  []string{"POST /site/preview-link"},
 	Run: func(ctx context.Context, s *Server, _ map[string]any) (any, error) {
 		raw, err := s.call(ctx, http.MethodPost, "/site/preview-link", nil, nil)
@@ -390,11 +390,11 @@ var emailInput = object([]string{"kind", "subject", "body"}, map[string]any{
 })
 
 var previewEmailCard = Card{
-	Name: "preview_email", Title: "Preview an email", Part: "Store content", Kind: Read, Perm: auth.PermContentEdit,
+	Name: "preview_email", Title: "Preview an email", Part: "Store content", Kind: Read, Perm: auth.PermContentView,
 	Does:    "Shows an email's words as a shopper would get it, with sample details, without sending it.",
 	When:    "Use it before saving new email words with update_site part emails.",
 	Returns: "the subject and the email as a shopper reads it.",
-	Screen:  "Site content, Emails, the email, Preview.",
+	Screen:  "Site, Emails, the email, Preview.",
 	Input:   emailInput,
 	Covers:  []string{"POST /site/emails/preview"},
 	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
@@ -411,7 +411,7 @@ var testEmailCard = Card{
 	Does:    "Sends one test of an email to the person's own address, never a shopper's.",
 	When:    "Use it when the person wants to see an email in their own inbox.",
 	Returns: "that it was sent, and to which of their addresses.",
-	Screen:  "Site content, Emails, the email, Send a test.",
+	Screen:  "Site, Emails, the email, Send a test.",
 	Input:   emailInput,
 	Covers:  []string{"POST /site/emails/test"},
 	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {

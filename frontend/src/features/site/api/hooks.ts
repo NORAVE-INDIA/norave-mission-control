@@ -6,7 +6,7 @@ import { publishKeys } from "@/features/publish/api/keys";
 import { apiGet, apiSend } from "@/lib/api/client";
 
 import { siteKeys } from "./keys";
-import { siteSchema, type Site } from "./schemas";
+import { linkTargetsSchema, siteSchema, type Site } from "./schemas";
 
 export function useSite() {
   return useQuery({
@@ -14,6 +14,16 @@ export function useSite() {
     queryFn: ({ signal }) => apiGet("/v1/site", siteSchema, signal),
     // The person's unsaved text lives in the form, so a background reload never needs to run.
     refetchOnWindowFocus: false,
+  });
+}
+
+/** The store pages a link can lead to right now, for the link picker. Read when a picker opens. */
+export function useLinkTargets(enabled: boolean) {
+  return useQuery({
+    queryKey: siteKeys.links(),
+    queryFn: ({ signal }) => apiGet("/v1/site/links", linkTargetsSchema, signal),
+    enabled,
+    staleTime: 30_000,
   });
 }
 

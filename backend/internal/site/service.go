@@ -299,7 +299,7 @@ func (s *Service) readinessOf(ctx context.Context, d document, flat map[string]a
 	f := footerOf(d.payload)
 	c := contactOf(d.payload)
 	doc := pagesOf(d.payload)
-	p := pages{q: s.q, contact: c.hasPage(), officer: c.Grievance.Email != "", slugs: liveSlugs(doc)}
+	p := pagesFor(s.q, d.payload)
 	legacyBody := str(flat["body"])
 	if sectionsHome(flat) {
 		legacyBody = "" // the old home text is not shown, so its links do not count

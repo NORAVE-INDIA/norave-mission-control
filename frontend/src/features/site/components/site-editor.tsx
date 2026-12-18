@@ -1,7 +1,9 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BellRing, Contact, CreditCard, Gem, House, Mail, Megaphone, Menu, Palette, PanelBottom, Search, ShieldCheck, Signpost, Store, Type } from "lucide-react";
 
 import { TitleIcon } from "@/components/shared/title-icon";
@@ -13,6 +15,7 @@ import type { Ask, PublishFacts } from "@/features/publish/lib/facts";
 import type { ReadinessItem } from "@/features/publish/api/schemas";
 import { useTransientMessage } from "@/hooks/use-transient-message";
 import { ApiError } from "@/lib/api/client";
+import { duration, ease, easeInOut } from "@/lib/motion";
 
 import { reloadSite, useSaveDraft } from "../api/hooks";
 import type { Site } from "../api/schemas";
@@ -30,6 +33,7 @@ import { sameFooter, toFooterBody, toFooterForm, validateFooter, type FooterErro
 import { sameForm, toDraftBody, toForm, validate, type Errors, type HomeValues } from "../lib/home-form";
 import { sameRedirects, toRedirectBody, toRedirectForm, validateRedirects, type RedirectErrors, type RedirectValues } from "../lib/redirect-form";
 import { sameMenu, toMenuBody, toMenuForm, validateMenu, type MenuErrors, type MenuValues } from "../lib/menu-form";
+import { changedParts, fieldPart, partNames, partOf, partPreviews, readinessPart, readPart, sectionHref, type SitePartId } from "../lib/site-parts";
 import { AnnouncementFields } from "./announcement-fields";
 import { BrandFields, ContactFields } from "./brand-fields";
 import { ContactPreview } from "./contact-preview";
@@ -50,17 +54,20 @@ import { ModeFields } from "./mode-fields";
 import { FrameCard, StoreDesignCard } from "./new-store-cards";
 import { SeoFields } from "./seo-fields";
 import { SiteBar } from "./site-bar";
+import { PartTrail, ReadinessList, SiteHub } from "./site-hub";
 import { TopPreview } from "./top-preview";
 
 /** Where each readiness code is fixed. */
 const CODE_FIELD: Record<string, string> = { NO_HEADLINE: "headline", NO_BODY: "body", NO_HERO: "hero", NO_EYEBROW: "eyebrow", FOOTER_LINK_MISSING: "footer", ANNOUNCEMENT_LINK_MISSING: "announcementHref", NAV_LINK_MISSING: "menu", NO_CARE_EMAIL: "contactEmail", NO_GRIEVANCE_OFFICER: "grievanceEmail", NO_GRIEVANCE_NAME: "grievanceName", STORE_NOT_OPEN: "modeState", REDIRECT_LINK_MISSING: "redirects", REDIRECT_HIDES_PAGE: "redirects" };
 
-function jumpTo(item: ReadinessItem) {
+/** Scrolls to and focuses the field a readiness item is fixed in, when its part is on screen; says whether it was. */
+function jumpTo(item: ReadinessItem): boolean {
   // A link in a text that leads nowhere is fixed in that text: the home body ("text") or the footer note.
   const name = CODE_FIELD[item.code] ?? (item.section === "text" ? "body" : item.section);
   const el = name === "hero" ? document.getElementById("site-hero") : document.querySelector<HTMLElement>(`[data-site-field="${name}"]`);
   el?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
   el?.focus({ preventScroll: true });
+  return el !== null;
 }
 
 /** Only these show before the first Save or Publish, so a half typed button is not nagged about. */
@@ -115,6 +122,10 @@ export function SiteEditor({ site }: { site: Site }) {
   const [redirects, setRedirects] = useState<RedirectValues>(serverRedirects);
   const [brand, setBrand] = useState<BrandValues>(serverBrand);
   const canEdit = can("content.edit");
+  const router = useRouter();
+  // The hub when no part is named; one part's cards otherwise. The form below stays one, so typed text survives a
+  // move between parts and one Save and Publish covers them all.
+  const part = readPart(useSearchParams().get("part"));
   // The search card names its pattern "template"; the server's default calls it title_template.
   const seoDefaults = site.defaults && { title: site.defaults.seo.title, template: site.defaults.seo.title_template, description: site.defaults.seo.description };
   const emails = useEmailsSection(site, canEdit);
@@ -134,7 +145,7 @@ export function SiteEditor({ site }: { site: Site }) {
   }
 
   const save = useSaveDraft();
-  const guard = useUnsavedGuard(dirty);
+  const guard = useUnsavedGuard(dirty, true);
   const [attempted, setAttempted] = useState(false);
   const [apiErrors, setApiErrors] = useState<Errors>({});
   const [footerApi, setFooterApi] = useState<FooterErrors>({});
@@ -169,6 +180,65 @@ export function SiteEditor({ site }: { site: Site }) {
   // Before the first Save only a missing name, a line that is too long or a mistyped address shows; a half
   // filled grievance officer is not nagged about.
   const shownBrand: BrandErrors = { ...(attempted ? liveBrand : Object.fromEntries(Object.entries(liveBrand).filter(([, v]) => !v.startsWith("Add the grievance officer") && !v.startsWith("Write the headline shoppers see")))), ...brandApi };
+  const now = { form: values, footer, announcement: ann, notice: visitNote, notify: notifyWords, checkout: checkoutWords, menu, redirects, brand };
+  const changed = dirty ? changedParts(now, base, emails.dirty) : new Set<SitePartId>();
+  const show = (section: string) => part !== null && partOf(section) === part;
+  const previews = part ? partPreviews(part) : [];
+  // Where the marked fields are, so a refusal names the parts to open when the person is looking at another.
+  const needsLook = (keys: string[]) => {
+    const parts = new Set(keys.map(fieldPart));
+    return parts.size > 0 && !(part && parts.size === 1 && parts.has(part)) ? `Some fields need a look, in ${partNames(parts)}.` : "Some fields need a look. They are marked above.";
+  };
+
+  // While something is unsaved a move between parts replaces the address, so Back still meets the leave question.
+  const go = (href: string) => (dirty ? router.replace : router.push)(href, { scroll: false });
+  const still = useReducedMotion();
+
+  // An old address (/site#menu, a pin, a bookmark) opens the part that holds that card.
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (!part && partOf(id)) router.replace(sectionHref(id), { scroll: false });
+  }, [part, router]);
+  // A readiness item in another part opens that part, then lands on its field once it is on screen. A plain move
+  // lands keyboard and screen reader users where the view changed: on the part's name, or back on the card they opened.
+  const pendingJump = useRef<ReadinessItem | null>(null);
+  const lastPart = useRef(part);
+  useEffect(() => {
+    const from = lastPart.current;
+    const item = pendingJump.current;
+    const id = window.location.hash.slice(1);
+    const done = () => {
+      pendingJump.current = null;
+      lastPart.current = part;
+    };
+    if (!item && !(id && part) && from === part) return done();
+    const find = (): boolean => {
+      if (item) return jumpTo(item);
+      const el = id && part ? document.getElementById(id) : document.querySelector<HTMLElement>(part ? "[data-part-title]" : `a[href="/site?part=${from}"]`);
+      if (!el) return false;
+      el.scrollIntoView({ block: id && part ? "start" : "nearest" });
+      if (!(id && part)) el.focus({ preventScroll: true });
+      return true;
+    };
+    // The part fades in after the one before has gone, so it appears a few frames later: wait for it, briefly.
+    // Nothing is cleared until it lands, so a second run of this effect (React's strict mode) still finds the work.
+    let frame = 0;
+    let tries = 0;
+    const land = () => {
+      if (find() || ++tries >= 40) done();
+      else frame = requestAnimationFrame(land);
+    };
+    frame = requestAnimationFrame(land);
+    return () => cancelAnimationFrame(frame);
+  }, [part]);
+  const jump = (item: ReadinessItem) => {
+    const to = readinessPart(item.section);
+    if (!to) return router.push("/pages");
+    if (to === part) return jumpTo(item);
+    pendingJump.current = item;
+    go(`/site?part=${to}`);
+  };
+
   const change = (patch: Partial<HomeValues>) => {
     setValues((v) => ({ ...v, ...patch }));
     setApiErrors({});
@@ -234,7 +304,7 @@ export function SiteEditor({ site }: { site: Site }) {
     setProblem(null);
     emails.attempt();
     if (emails.invalid || Object.keys(live).length > 0 || Object.keys(liveFooter).length > 0 || Object.keys(liveAnn).length > 0 || Object.keys(liveNotice).length > 0 || Object.keys(liveMenu).length > 0 || Object.keys(liveRedirects).length > 0 || Object.keys(liveBrand).length > 0) {
-      setProblem("Some fields need a look. They are marked above.");
+      setProblem(needsLook([...Object.keys(live), ...Object.keys(liveFooter), ...Object.keys(liveAnn), ...Object.keys(liveNotice), ...Object.keys(liveMenu), ...Object.keys(liveRedirects), ...Object.keys(liveBrand), ...(emails.invalid ? ["emails"] : [])]));
       done?.(false);
       return;
     }
@@ -261,7 +331,8 @@ export function SiteEditor({ site }: { site: Site }) {
           setBrandApi(split.brand);
           emails.refused(split.emails);
           setApiErrors(errors);
-          setProblem(marked ? "Some fields need a look. They are marked above." : (rest ?? "Some fields need a look. They are marked above."));
+          const refused = [...Object.keys(split.footer), ...Object.keys(split.announcement), ...Object.keys(split.notice), ...Object.keys(split.menu), ...Object.keys(split.redirects), ...Object.keys(split.brand), ...Object.keys(split.emails), ...Object.keys(errors)];
+          setProblem(marked ? needsLook(refused) : (rest ?? "Some fields need a look. They are marked above."));
         },
       },
     );
@@ -321,171 +392,219 @@ export function SiteEditor({ site }: { site: Site }) {
           </p>
         ) : null}
       </div>
-      <div className="mt-4 grid grid-cols-1 gap-6 pb-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
-        <div className="order-last lg:order-none">
-          <section id="mode" aria-labelledby="mode-title" className="mb-6 scroll-mt-20 border border-border bg-background">
-            <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="mode-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Store} />Store mode</h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">Open for shoppers, or one page while the store is getting ready or being worked on.</p>
-            </header>
-            <div className="p-4 sm:p-5">
-              <ModeFields defaults={site.defaults?.mode} canRestore={canEdit} values={brand.mode} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(mode) => changeBrand({ ...brand, mode })} />
-            </div>
-          </section>
-          <StoreDesignCard values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} />
-          <section id="brand" aria-labelledby="brand-title" className="mb-6 scroll-mt-20 border border-border bg-background">
-            <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="brand-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Gem} />Brand</h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">The name in the top bar and footer of every store page, and the small line under it.</p>
-            </header>
-            <div className="p-4 sm:p-5">
-              <BrandFields defaults={site.defaults?.brand} canRestore={canEdit} values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} />
-            </div>
-          </section>
-          <section id="announcement" aria-labelledby="announcement-title" className="mb-6 border border-border bg-background">
-            <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="announcement-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Megaphone} />Announcement bar</h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">One line above the top bar of every store page.</p>
-            </header>
-            <div className="p-4 sm:p-5">
-              <AnnouncementFields defaults={site.defaults ? { text: site.defaults.announcement } : undefined} canRestore={canEdit} values={ann} errors={shownAnn} disabled={!canEdit || save.isPending} onChange={changeAnn} />
-            </div>
-          </section>
-          <section id="notice" aria-labelledby="notice-title" className="mb-6 scroll-mt-20 border border-border bg-background">
-            <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="notice-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={ShieldCheck} />Visit counting notice</h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">Shown to a new shopper once, asking to count their visit.</p>
-            </header>
-            <div className="p-4 sm:p-5">
-              <NoticeFields defaults={site.defaults?.notice} canRestore={canEdit} values={visitNote} errors={shownNotice} disabled={!canEdit || save.isPending} onChange={changeNotice} />
-            </div>
-          </section>
-          <section id="notify" aria-labelledby="notify-title" className="mb-6 scroll-mt-20 border border-border bg-background">
-            <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="notify-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={BellRing} />Notify me words</h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">Shown on a product that is not open yet, where shoppers leave their details to hear when it opens.</p>
-            </header>
-            <div className="p-4 sm:p-5">
-              <NotifyFields defaults={site.defaults?.notify} canRestore={canEdit} values={notifyWords} errors={shownNotice} disabled={!canEdit || save.isPending} onChange={changeNotify} />
-            </div>
-          </section>
-          <section id="checkout" aria-labelledby="checkout-title" className="mb-6 scroll-mt-20 border border-border bg-background">
-            <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="checkout-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={CreditCard} />Checkout words</h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">Shown on the checkout page: the line under the title, the three short reassurances beside Pay and the line under the order.</p>
-            </header>
-            <div className="p-4 sm:p-5">
-              <CheckoutFields defaults={site.defaults?.checkout} canRestore={canEdit} values={checkoutWords} errors={shownNotice} disabled={!canEdit || save.isPending} onChange={changeCheckout} />
-            </div>
-          </section>
-          <FrameCard defaults={site.defaults?.frame} canRestore={canEdit} values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} />
-          <section id="menu" aria-labelledby="menu-title" className="mb-6 scroll-mt-20 border border-border bg-background">
-            <header className="border-b border-border px-4 py-3 sm:px-5">
-              {/* A menu link that leads nowhere jumps here: the card names the link in its message. */}
-              <h2 id="menu-title" data-site-field="menu" tabIndex={-1} className="flex items-center gap-2 font-display text-lg leading-snug text-foreground outline-none"><TitleIcon icon={Menu} />
-                Menu
-              </h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">The links across the top of every store page.</p>
-            </header>
-            <div className="p-4 sm:p-5">
-              <MenuFields values={menu} errors={shownMenu} disabled={!canEdit || save.isPending} onChange={changeMenu} />
-            </div>
-          </section>
-          <section aria-labelledby="home-title" className="border border-border bg-background">
-            <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="home-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={House} />Home page</h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">The words and photograph at the top of the store.</p>
-            </header>
-            <div className="p-4 sm:p-5">
-              <HomeFields defaults={site.defaults?.home} canRestore={canEdit} values={values} errors={shown} disabled={!canEdit || save.isPending} onChange={change} />
-            </div>
-          </section>
-          <section id="footer" aria-labelledby="footer-title" className="mt-6 border border-border bg-background">
-            <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="footer-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={PanelBottom} />Footer</h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">The note, social links and links at the foot of every store page.</p>
-            </header>
-            <div className="p-4 sm:p-5">
-              <FooterFields defaults={site.defaults?.footer} canRestore={canEdit} values={footer} errors={shownFooter} disabled={!canEdit || save.isPending} onChange={changeFooter} />
-            </div>
-          </section>
-          <section id="contact" aria-labelledby="contact-title" className="mt-6 scroll-mt-20 border border-border bg-background">
-            <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="contact-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Contact} />Contact</h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">How shoppers reach you, shown on the store&apos;s contact page at /contact.</p>
-            </header>
-            <div className="p-4 sm:p-5">
-              <ContactFields values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} />
-            </div>
-          </section>
-          <section id="fonts" aria-labelledby="fonts-title" className="mt-6 scroll-mt-20 border border-border bg-background">
-            <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="fonts-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Type} />Fonts</h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">The heading and body fonts of every store page. The previews show your pick before you publish.</p>
-            </header>
-            <div className="p-4 sm:p-5">
-              <FontFields values={brand.fonts} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(fonts) => changeBrand({ ...brand, fonts })} />
-            </div>
-          </section>
-          <section id="greys" aria-labelledby="greys-title" className="mt-6 scroll-mt-20 border border-border bg-background">
-            <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="greys-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Palette} />Greys</h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">The shade of grey across the store. The previews show your pick before you publish.</p>
-            </header>
-            <div className="p-4 sm:p-5">
-              <GreyFields values={brand.theme} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(theme) => changeBrand({ ...brand, theme })} />
-            </div>
-          </section>
-          <section id="emails" aria-labelledby="emails-title" className="mt-6 scroll-mt-20 border border-border bg-background">
-            <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="emails-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Mail} />Emails</h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">The words of the emails customers get from NORAVÉ.</p>
-            </header>
-            <div className="p-4 sm:p-5">
-              <EmailFields kinds={emails.kinds} values={emails.values} errors={emails.errors} disabled={!canEdit || save.isPending} onChange={emails.change} />
-            </div>
-          </section>
-          <section id="redirects" aria-labelledby="redirects-title" className="mt-6 scroll-mt-20 border border-border bg-background">
-            <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="redirects-title" data-site-field="redirects" tabIndex={-1} className="flex items-center gap-2 font-display text-lg leading-snug text-foreground outline-none"><TitleIcon icon={Signpost} />
-                Redirects
-              </h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">Old store addresses and where they now lead, for shoppers and search engines.</p>
-            </header>
-            <div className="p-4 sm:p-5">
-              <RedirectFields values={redirects} errors={shownRedirects} disabled={!canEdit || save.isPending} onChange={changeRedirects} />
-            </div>
-          </section>
-          <section id="seo" aria-labelledby="seo-title" className="mt-6 scroll-mt-20 border border-border bg-background">
-            <header className="border-b border-border px-4 py-3 sm:px-5">
-              <h2 id="seo-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Search} />Search results</h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">How the store shows in search engines and when a link is shared.</p>
-            </header>
-            <div className="p-4 sm:p-5">
-              <SeoFields defaults={seoDefaults} canRestore={canEdit} values={brand.seo} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(seo) => changeBrand({ ...brand, seo })} />
-            </div>
-          </section>
-          {site.readiness.length > 0 ? (
-            <ul aria-label="Before publishing" className="mt-4 border border-border px-4 py-2 text-sm">
-              {site.readiness.map((i) => (
-                <li key={`${i.code}-${i.message}`}>
-                  <a href={`#${i.section}`} onClick={(e) => { e.preventDefault(); jumpTo(i); }} className={i.level === "required" ? "flex min-h-11 items-center font-medium text-foreground underline-offset-4 hover:underline sm:min-h-8" : "flex min-h-11 items-center text-muted-foreground underline-offset-4 hover:underline sm:min-h-8"}>
-                    {i.message}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-        {/* The picked greys inside the previews only, built from the fixed list. */}
-        {previewGreys(brand.theme.greys, "[data-site-previews]") ? <style>{previewGreys(brand.theme.greys, "[data-site-previews]")}</style> : null}
-        <div data-testid="site-previews" data-site-previews="" style={previewFonts(brand.fonts)} className="order-first grid gap-4 font-sans lg:sticky lg:top-20 lg:order-none lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto">
-          <TopPreview announcement={ann} menu={menu} brand={brand} />
-          <HomePreview values={values} />
-          <FooterPreview values={footer} brandName={brand.name} />
-          <ContactPreview values={brand} />
-        </div>
-      </div>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={part ?? "hub"}
+          initial={still ? { opacity: 0 } : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0, transition: { duration: duration.base, ease } }}
+          exit={{ opacity: 0, transition: { duration: duration.fast, ease: easeInOut } }}
+          className="mt-4 pb-6"
+        >
+          {part === null ? (
+            <>
+              <SiteHub
+                values={{ home: values, brand, announcement: ann, menu, footer, redirects, emails: emails.kinds.length }}
+                changed={changed}
+                replace={dirty}
+              />
+              <ReadinessList items={site.readiness} part={null} onJump={jump} />
+            </>
+          ) : (
+            <>
+              <PartTrail part={part} replace={dirty} />
+              <div className={previews.length > 0 ? "grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]" : "grid max-w-3xl grid-cols-1 gap-6"}>
+                <div className="order-last grid min-w-0 content-start gap-6 lg:order-none">
+                  {show("mode") ? (
+                    <section id="mode" aria-labelledby="mode-title" className="scroll-mt-20 border border-border bg-background">
+                      <header className="border-b border-border px-4 py-3 sm:px-5">
+                        <h2 id="mode-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Store} />Store mode</h2>
+                        <p className="mt-0.5 text-sm text-muted-foreground">Open for shoppers, or one page while the store is getting ready or being worked on.</p>
+                      </header>
+                      <div className="p-4 sm:p-5">
+                        <ModeFields defaults={site.defaults?.mode} canRestore={canEdit} values={brand.mode} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(mode) => changeBrand({ ...brand, mode })} />
+                      </div>
+                    </section>
+                  ) : null}
+                  {show("design") ? <StoreDesignCard values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} /> : null}
+                  {show("brand") ? (
+                    <section id="brand" aria-labelledby="brand-title" className="scroll-mt-20 border border-border bg-background">
+                      <header className="border-b border-border px-4 py-3 sm:px-5">
+                        <h2 id="brand-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Gem} />Brand</h2>
+                        <p className="mt-0.5 text-sm text-muted-foreground">The name in the top bar and footer of every store page, and the small line under it.</p>
+                      </header>
+                      <div className="p-4 sm:p-5">
+                        <BrandFields defaults={site.defaults?.brand} canRestore={canEdit} values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} />
+                      </div>
+                    </section>
+                  ) : null}
+                  {show("announcement") ? (
+                    <section id="announcement" aria-labelledby="announcement-title" className="scroll-mt-20 border border-border bg-background">
+                      <header className="border-b border-border px-4 py-3 sm:px-5">
+                        <h2 id="announcement-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Megaphone} />Announcement bar</h2>
+                        <p className="mt-0.5 text-sm text-muted-foreground">One line above the top bar of every store page.</p>
+                      </header>
+                      <div className="p-4 sm:p-5">
+                        <AnnouncementFields defaults={site.defaults ? { text: site.defaults.announcement } : undefined} canRestore={canEdit} values={ann} errors={shownAnn} disabled={!canEdit || save.isPending} onChange={changeAnn} />
+                      </div>
+                    </section>
+                  ) : null}
+                  {show("notice") ? (
+                    <section id="notice" aria-labelledby="notice-title" className="scroll-mt-20 border border-border bg-background">
+                      <header className="border-b border-border px-4 py-3 sm:px-5">
+                        <h2 id="notice-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={ShieldCheck} />Visit counting notice</h2>
+                        <p className="mt-0.5 text-sm text-muted-foreground">Shown to a new shopper once, asking to count their visit.</p>
+                      </header>
+                      <div className="p-4 sm:p-5">
+                        <NoticeFields defaults={site.defaults?.notice} canRestore={canEdit} values={visitNote} errors={shownNotice} disabled={!canEdit || save.isPending} onChange={changeNotice} />
+                      </div>
+                    </section>
+                  ) : null}
+                  {show("notify") ? (
+                    <section id="notify" aria-labelledby="notify-title" className="scroll-mt-20 border border-border bg-background">
+                      <header className="border-b border-border px-4 py-3 sm:px-5">
+                        <h2 id="notify-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={BellRing} />Notify me words</h2>
+                        <p className="mt-0.5 text-sm text-muted-foreground">Shown on a product that is not open yet, where shoppers leave their details to hear when it opens.</p>
+                      </header>
+                      <div className="p-4 sm:p-5">
+                        <NotifyFields defaults={site.defaults?.notify} canRestore={canEdit} values={notifyWords} errors={shownNotice} disabled={!canEdit || save.isPending} onChange={changeNotify} />
+                      </div>
+                    </section>
+                  ) : null}
+                  {show("checkout") ? (
+                    <section id="checkout" aria-labelledby="checkout-title" className="scroll-mt-20 border border-border bg-background">
+                      <header className="border-b border-border px-4 py-3 sm:px-5">
+                        <h2 id="checkout-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={CreditCard} />Checkout words</h2>
+                        <p className="mt-0.5 text-sm text-muted-foreground">Shown on the checkout page: the line under the title, the three short reassurances beside Pay and the line under the order.</p>
+                      </header>
+                      <div className="p-4 sm:p-5">
+                        <CheckoutFields defaults={site.defaults?.checkout} canRestore={canEdit} values={checkoutWords} errors={shownNotice} disabled={!canEdit || save.isPending} onChange={changeCheckout} />
+                      </div>
+                    </section>
+                  ) : null}
+                  {show("frame") ? <FrameCard defaults={site.defaults?.frame} canRestore={canEdit} values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} /> : null}
+                  {show("menu") ? (
+                    <section id="menu" aria-labelledby="menu-title" className="scroll-mt-20 border border-border bg-background">
+                      <header className="border-b border-border px-4 py-3 sm:px-5">
+                        {/* A menu link that leads nowhere jumps here: the card names the link in its message. */}
+                        <h2 id="menu-title" data-site-field="menu" tabIndex={-1} className="flex items-center gap-2 font-display text-lg leading-snug text-foreground outline-none"><TitleIcon icon={Menu} />
+                          Menu
+                        </h2>
+                        <p className="mt-0.5 text-sm text-muted-foreground">The links across the top of every store page.</p>
+                      </header>
+                      <div className="p-4 sm:p-5">
+                        <MenuFields values={menu} errors={shownMenu} disabled={!canEdit || save.isPending} onChange={changeMenu} />
+                      </div>
+                    </section>
+                  ) : null}
+                  {show("home") ? (
+                    <section id="home" aria-labelledby="home-title" className="scroll-mt-20 border border-border bg-background">
+                      <header className="border-b border-border px-4 py-3 sm:px-5">
+                        <h2 id="home-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={House} />Home page</h2>
+                        <p className="mt-0.5 text-sm text-muted-foreground">The words and photograph at the top of the store.</p>
+                      </header>
+                      <div className="p-4 sm:p-5">
+                        <HomeFields defaults={site.defaults?.home} canRestore={canEdit} values={values} errors={shown} disabled={!canEdit || save.isPending} onChange={change} />
+                      </div>
+                    </section>
+                  ) : null}
+                  {show("footer") ? (
+                    <section id="footer" aria-labelledby="footer-title" className="scroll-mt-20 border border-border bg-background">
+                      <header className="border-b border-border px-4 py-3 sm:px-5">
+                        <h2 id="footer-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={PanelBottom} />Footer</h2>
+                        <p className="mt-0.5 text-sm text-muted-foreground">The note, social links and links at the foot of every store page.</p>
+                      </header>
+                      <div className="p-4 sm:p-5">
+                        <FooterFields defaults={site.defaults?.footer} canRestore={canEdit} values={footer} errors={shownFooter} disabled={!canEdit || save.isPending} onChange={changeFooter} />
+                      </div>
+                    </section>
+                  ) : null}
+                  {show("contact") ? (
+                    <section id="contact" aria-labelledby="contact-title" className="scroll-mt-20 border border-border bg-background">
+                      <header className="border-b border-border px-4 py-3 sm:px-5">
+                        <h2 id="contact-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Contact} />Contact</h2>
+                        <p className="mt-0.5 text-sm text-muted-foreground">How shoppers reach you, shown on the store&apos;s contact page at /contact.</p>
+                      </header>
+                      <div className="p-4 sm:p-5">
+                        <ContactFields values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} />
+                      </div>
+                    </section>
+                  ) : null}
+                  {show("fonts") ? (
+                    <section id="fonts" aria-labelledby="fonts-title" className="scroll-mt-20 border border-border bg-background">
+                      <header className="border-b border-border px-4 py-3 sm:px-5">
+                        <h2 id="fonts-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Type} />Fonts</h2>
+                        <p className="mt-0.5 text-sm text-muted-foreground">The heading and body fonts of every store page. The previews show your pick before you publish.</p>
+                      </header>
+                      <div className="p-4 sm:p-5">
+                        <FontFields values={brand.fonts} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(fonts) => changeBrand({ ...brand, fonts })} />
+                      </div>
+                    </section>
+                  ) : null}
+                  {show("greys") ? (
+                    <section id="greys" aria-labelledby="greys-title" className="scroll-mt-20 border border-border bg-background">
+                      <header className="border-b border-border px-4 py-3 sm:px-5">
+                        <h2 id="greys-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Palette} />Greys</h2>
+                        <p className="mt-0.5 text-sm text-muted-foreground">The shade of grey across the store. The previews show your pick before you publish.</p>
+                      </header>
+                      <div className="p-4 sm:p-5">
+                        <GreyFields values={brand.theme} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(theme) => changeBrand({ ...brand, theme })} />
+                      </div>
+                    </section>
+                  ) : null}
+                  {show("emails") ? (
+                    <section id="emails" aria-labelledby="emails-title" className="scroll-mt-20 border border-border bg-background">
+                      <header className="border-b border-border px-4 py-3 sm:px-5">
+                        <h2 id="emails-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Mail} />Emails</h2>
+                        <p className="mt-0.5 text-sm text-muted-foreground">The words of the emails customers get from NORAVÉ.</p>
+                      </header>
+                      <div className="p-4 sm:p-5">
+                        <EmailFields kinds={emails.kinds} values={emails.values} errors={emails.errors} disabled={!canEdit || save.isPending} onChange={emails.change} />
+                      </div>
+                    </section>
+                  ) : null}
+                  {show("redirects") ? (
+                    <section id="redirects" aria-labelledby="redirects-title" className="scroll-mt-20 border border-border bg-background">
+                      <header className="border-b border-border px-4 py-3 sm:px-5">
+                        <h2 id="redirects-title" data-site-field="redirects" tabIndex={-1} className="flex items-center gap-2 font-display text-lg leading-snug text-foreground outline-none"><TitleIcon icon={Signpost} />
+                          Redirects
+                        </h2>
+                        <p className="mt-0.5 text-sm text-muted-foreground">Old store addresses and where they now lead, for shoppers and search engines.</p>
+                      </header>
+                      <div className="p-4 sm:p-5">
+                        <RedirectFields values={redirects} errors={shownRedirects} disabled={!canEdit || save.isPending} onChange={changeRedirects} />
+                      </div>
+                    </section>
+                  ) : null}
+                  {show("seo") ? (
+                    <section id="seo" aria-labelledby="seo-title" className="scroll-mt-20 border border-border bg-background">
+                      <header className="border-b border-border px-4 py-3 sm:px-5">
+                        <h2 id="seo-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Search} />Search results</h2>
+                        <p className="mt-0.5 text-sm text-muted-foreground">How the store shows in search engines and when a link is shared.</p>
+                      </header>
+                      <div className="p-4 sm:p-5">
+                        <SeoFields defaults={seoDefaults} canRestore={canEdit} values={brand.seo} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(seo) => changeBrand({ ...brand, seo })} />
+                      </div>
+                    </section>
+                  ) : null}
+                  <ReadinessList items={site.readiness} part={part} onJump={jump} />
+                </div>
+                {previews.length > 0 ? (
+                  <>
+                    {/* The picked greys inside the previews only, built from the fixed list. */}
+                    {previewGreys(brand.theme.greys, "[data-site-previews]") ? <style>{previewGreys(brand.theme.greys, "[data-site-previews]")}</style> : null}
+                    <div data-testid="site-previews" data-site-previews="" style={previewFonts(brand.fonts)} className="order-first grid gap-4 font-sans lg:sticky lg:top-20 lg:order-none lg:max-h-[calc(100dvh-7rem)] lg:self-start lg:overflow-y-auto">
+                      {previews.includes("top") ? <TopPreview announcement={ann} menu={menu} brand={brand} /> : null}
+                      {previews.includes("home") ? <HomePreview values={values} /> : null}
+                      {previews.includes("footer") ? <FooterPreview values={footer} brandName={brand.name} /> : null}
+                      {previews.includes("contact") ? <ContactPreview values={brand} /> : null}
+                    </div>
+                  </>
+                ) : null}
+              </div>
+            </>
+          )}
+        </motion.div>
+      </AnimatePresence>
       <SiteBar
         dirty={dirty}
         saving={save.isPending}
@@ -504,7 +623,7 @@ export function SiteEditor({ site }: { site: Site }) {
         facts={facts}
         ask={ask}
         onClose={() => setAsk(null)}
-        onJump={jumpTo}
+        onJump={jump}
         onDone={showNotice}
         onRestored={() => showNotice("Restored into a draft. Review it, then publish.")}
         onStale={() => setStale(true)}

@@ -1,11 +1,13 @@
 "use client";
 
-import { ImagePlus } from "lucide-react";
+import { CircleDashed, ImagePlus } from "lucide-react";
+import { AnimatePresence, LazyMotion, domAnimation, m, useReducedMotion } from "motion/react";
 import { memo, useState } from "react";
 
 import { MediaPicker } from "@/components/shared/media-picker";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/api/client";
+import { duration, ease, easeInOut } from "@/lib/motion";
 
 import { useUpdateCollection } from "../api/collection-hooks";
 import type { Collection } from "../api/collection-schemas";
@@ -24,6 +26,7 @@ export const CollectionCover = memo(function CollectionCover({ collection, disab
     update.mutate({ version: collection.version, cover_asset_id: assetId }, { onError: (e) => setProblem(`The cover was not saved. ${errorMessage(e)}`) });
   };
   const cover = collection.cover;
+  const still = useReducedMotion() ?? false;
   return (
     <div className="grid gap-3">
       <div className="flex items-center gap-4">
@@ -45,6 +48,22 @@ export const CollectionCover = memo(function CollectionCover({ collection, disab
           )}
         </div>
       </div>
+      <LazyMotion features={domAnimation}>
+        <AnimatePresence mode="wait" initial={false}>
+          <m.p
+            key={cover ? "with" : "without"}
+            className="flex items-start gap-1.5 text-xs text-muted-foreground"
+            initial={{ opacity: 0, y: still ? 0 : 4 }}
+            animate={{ opacity: 1, y: 0, transition: { duration: still ? 0 : duration.menu, ease } }}
+            exit={{ opacity: 0, y: still ? 0 : -4, transition: { duration: still ? 0 : duration.menu * 0.7, ease: easeInOut } }}
+          >
+            <CircleDashed aria-hidden strokeWidth={1.5} className="mt-px size-3.5 shrink-0" />
+            {cover
+              ? "In the new store this photo fills the collection's round button and its card in Shop by category."
+              : "Without a cover the new store shows a plain mark on the collection's round button and leaves it out of Shop by category."}
+          </m.p>
+        </AnimatePresence>
+      </LazyMotion>
       <p role="status" aria-live="polite" className={problem ? "text-sm text-danger" : "sr-only"}>
         {problem ?? (update.isPending ? "Saving the cover" : "")}
       </p>

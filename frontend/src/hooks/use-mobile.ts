@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-const MOBILE_BREAKPOINT = 768;
+const MOBILE_BREAKPOINT = 1024;
 const QUERY = `(max-width: ${MOBILE_BREAKPOINT - 1}px)`;
 
 function subscribe(onChange: () => void) {
@@ -9,7 +9,7 @@ function subscribe(onChange: () => void) {
   return () => mql.removeEventListener("change", onChange);
 }
 
-/** True below 768 px, where the sidebar becomes a drawer. */
+/** True below 1024 px, where the sidebar becomes a drawer, so a tablet keeps its full width for the page. */
 export function useIsMobile() {
   return useSyncExternalStore(
     subscribe,

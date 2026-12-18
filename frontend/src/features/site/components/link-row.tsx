@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { memo, useId } from "react";
 
 import { FormField, fieldProps } from "@/components/shared/form-field";
+import { StoreLinkField } from "@/components/shared/store-link-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -28,7 +29,7 @@ export const LinkRow = memo(function LinkRow({ link, field, errors, disabled, on
           <Input {...fieldProps(ids.label, errors[`${field}.label`])} value={link.label} disabled={disabled} onChange={(e) => onChange({ ...link, label: e.target.value })} autoComplete="off" className={FIELD} />
         </FormField>
         <FormField id={ids.href} label="Goes to" error={errors[`${field}.href`]}>
-          <Input {...fieldProps(ids.href, errors[`${field}.href`])} value={link.href} disabled={disabled} placeholder="/products/classic-leather-belt" onChange={(e) => onChange({ ...link, href: e.target.value })} autoComplete="off" inputMode="url" className={FIELD} />
+          <StoreLinkField field={fieldProps(ids.href, errors[`${field}.href`])} value={link.href} disabled={disabled} outside onChange={(href) => onChange({ ...link, href })} />
         </FormField>
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

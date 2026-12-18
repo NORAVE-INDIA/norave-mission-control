@@ -8,6 +8,7 @@ import { useCallback, useMemo, useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
+import { Reveal } from "@/components/shared/reveal";
 import { Pagination } from "@/components/shared/pagination";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/features/auth/components/session-provider";
@@ -19,7 +20,8 @@ import { useProducts, useRestoreProduct } from "../api/hooks";
 import type { ProductSummary } from "../api/schemas";
 import { DEFAULT_FILTERS, hasFilters, parseFilters, toSearch, type ProductFilters } from "../lib/product-filters";
 import { NewProductDialog } from "./new-product-dialog";
-import { NameCell, PriceText, ProductCard, SellCell, StatusBadge, StockCell, UpdatedText } from "./product-row-parts";
+import { AddToCategory } from "./add-to-category";
+import { CategoryCell, NameCell, PriceText, ProductCard, SellCell, StatusBadge, StockCell, UpdatedText } from "./product-row-parts";
 import { StarButton } from "./star-button";
 import { StockInDialog } from "./stock-in-dialog";
 import { ProductsToolbar } from "./products-toolbar";
@@ -63,6 +65,7 @@ export function ProductsView() {
     () => [
       ...(trash ? [] : [{ id: "star", header: "Trending", className: "w-16", cell: (p: ProductSummary) => <StarButton id={p.id} name={p.name} onNotice={showNotice} /> }]),
       { id: "name", header: "Product", cell: (p) => <NameCell product={p} /> },
+      ...(trash ? [] : [{ id: "category", header: "Category", cell: (p: ProductSummary) => <CategoryCell product={p} /> }]),
       { id: "sub", header: "Sub brand", className: WIDE_ONLY, cell: (p) => <span className="text-sm text-muted-foreground">{p.sub_brand_name ?? "None"}</span> },
       { id: "price", header: "Price", cell: (p) => <PriceText product={p} /> },
       {
@@ -97,13 +100,16 @@ export function ProductsView() {
   const data = list.data;
   const pastEnd = data !== undefined && data.total > 0 && data.items.length === 0 && filters.page > 1;
   const newButton = canManage ? (
-    <Button className={cn(BUTTON, "w-full sm:w-auto")} onClick={() => setCreating(true)}>
+    <Button className={cn(BUTTON, "col-span-2 w-full sm:w-auto")} onClick={() => setCreating(true)}>
       <Plus aria-hidden strokeWidth={1.5} />
       New product
     </Button>
   ) : undefined;
 
-  // Stock in by scanning (S17), for the roles that change stock.
+  // Put many products in one category at once (E3a), for the roles that change categories.
+  const categoryButton = canManage && !trash ? <AddToCategory homeless={filters.collection === "none"} onDone={showNotice} className="col-span-2 w-full sm:w-auto" /> : undefined;
+
+  // Stock in by scanning (S17), for the roles that change stock. On a phone the two stock buttons share a row.
   const stockInButton = can("stock.adjust") ? (
     <Button variant="outline" className={cn(BUTTON, "w-full sm:w-auto")} onClick={() => setStockIn(true)}>
       <PackagePlus aria-hidden strokeWidth={1.5} />
@@ -120,14 +126,23 @@ export function ProductsView() {
 
   return (
     <>
-      <PageHeader title="Products" description="Everything the store sells. A product shows on the store once it is published." action={<span className="flex flex-wrap items-center gap-2"><MarkAllSeen tab="/products" />{stockInButton}{countButton}{newButton}</span>} />
-      {!stockInButton ? <p className="-mt-3 mb-4 text-sm text-muted-foreground">Stock in and stock counts are done by owners, admins and operations.</p> : null}
+      <PageHeader title="Products" description="Everything the store sells. A product shows on the store once it is published." action={<span className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center"><span className="col-span-2 empty:hidden sm:contents"><MarkAllSeen tab="/products" /></span>{stockInButton}{countButton}{categoryButton}{newButton}</span>} />
+      {!newButton || !stockInButton ? (
+        <p className="-mt-3 mb-4 text-sm text-muted-foreground">
+          {[!newButton && "New products and their categories are changed by owners, admins and editors.", !stockInButton && "Stock in and stock counts are done by owners, admins and operations."].filter(Boolean).join(" ")}
+        </p>
+      ) : null}
       {stockInButton ? <StockInDialog open={stockIn} onClose={() => setStockIn(false)} onDone={showNotice} /> : null}
       {countButton ? <StockInDialog mode="count" open={counting} onClose={() => setCounting(false)} onDone={showNotice} /> : null}
       <ProductsToolbar filters={filters} onChange={change} />
-      <p role="status" aria-live="polite" className={notice ? "mb-4 border border-border bg-surface px-4 py-3 text-sm text-foreground" : "sr-only"}>
+      <p role="status" aria-live="polite" className="sr-only">
         {notice}
       </p>
+      <Reveal show={!!notice}>
+        <p aria-hidden className="mb-4 border border-border bg-surface px-4 py-3 text-sm text-foreground">
+          {notice}
+        </p>
+      </Reveal>
 
       {data ? <NewsElsewhere tab="/products" shown={data.items.map((p) => p.id)} onOpen={(id) => router.push(`/products/${id}`)} /> : null}
       <div className={cn("border border-border", list.isFetching && !list.isPending && "opacity-70 transition-opacity")} aria-busy={list.isFetching}>

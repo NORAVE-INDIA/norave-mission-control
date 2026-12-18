@@ -67,7 +67,12 @@ func (h *handler) listBatches(w http.ResponseWriter, r *http.Request) {
 		httpapi.Fail(w, r, p)
 		return
 	}
-	items, total, err := h.s.ListBatches(ctx, r.URL.Query().Get("product"), page, size)
+	show := r.URL.Query().Get("show")
+	if !BatchShows[show] {
+		httpapi.Fail(w, r, fieldProblem("show", "Choose open, moving or due."))
+		return
+	}
+	items, total, err := h.s.ListBatches(ctx, r.URL.Query().Get("product"), show, page, size)
 	if err != nil {
 		httpapi.Fail(w, r, err)
 		return
@@ -77,7 +82,7 @@ func (h *handler) listBatches(w http.ResponseWriter, r *http.Request) {
 		httpapi.Fail(w, r, err)
 		return
 	}
-	httpapi.JSON(w, http.StatusOK, map[string]any{"items": items, "total": total, "page": page, "size": size, "totals": totals})
+	httpapi.JSON(w, http.StatusOK, map[string]any{"items": items, "total": total, "page": page, "size": size, "show": show, "totals": totals})
 }
 
 func (h *handler) getBatch(w http.ResponseWriter, r *http.Request) {

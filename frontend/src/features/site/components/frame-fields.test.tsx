@@ -1,0 +1,22 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { sessionFor } from "@/features/catalog/test/fixtures";
+
+import { frameSchema } from "../api/schemas";
+import { FRAME_KEYS } from "../lib/brand-form";
+import { FrameFields } from "./frame-fields";
+
+vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor("content.edit") }));
+
+describe("New store words", () => {
+  it("shows every word once, under the heading of where the new store shows it", () => {
+    const blank = frameSchema.parse({});
+    const { container } = render(<FrameFields values={blank} errors={{}} disabled={false} onChange={() => {}} defaults={{ ...blank, dock_offers: "Deals", delivery_read: "Read in full" }} />);
+    const shown = [...container.querySelectorAll("[data-site-field]")].map((el) => el.getAttribute("data-site-field"));
+    expect(shown.sort()).toEqual(FRAME_KEYS.map((k) => `frame.${k}`).sort());
+    for (const g of ["Dock and search", "Home page", "Notes on a piece", "Product page, Delivery and returns"]) expect(screen.getByRole("group", { name: g })).toBeInTheDocument();
+    expect(screen.getByLabelText("Deals button")).toHaveAttribute("placeholder", "Deals");
+    expect(screen.getByLabelText("Words before the links")).toHaveAttribute("placeholder", "Read in full");
+  });
+});

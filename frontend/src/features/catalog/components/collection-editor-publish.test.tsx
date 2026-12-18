@@ -30,6 +30,19 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+describe("the cover note", () => {
+  it("says what the new store does with the cover, and without one", () => {
+    granted = ["catalog.view", "catalog.manage"];
+    show();
+    expect(screen.getByText(/new store shows a plain mark on the collection's round button and leaves it out of Shop by category/)).toBeInTheDocument();
+  });
+  it("with a cover, says it fills the round button and the category card", () => {
+    granted = ["catalog.view", "catalog.manage"];
+    show(collection({ cover: { asset_id: "a1", thumb_url: "https://media.test/a1.webp", alt_text: "Felt hat" }, readiness: [] }));
+    expect(screen.getByText(/this photo fills the collection's round button and its card in Shop by category/)).toBeInTheDocument();
+  });
+});
+
 describe("collection publish controls", () => {
   it("an editor sees the Draft badge and Publish, which lists the missing cover", async () => {
     granted = ["catalog.view", "catalog.manage", "publish.run"];

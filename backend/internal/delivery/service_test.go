@@ -22,6 +22,9 @@ func TestClean(t *testing.T) {
 		{"road days too few", Input{ReadyMinDays: 2, ReadyMaxDays: 4, RoadDays: ptr(2), Couriers: ok}, []string{"road_days"}},
 		{"road days zero", Input{ReadyMinDays: 2, ReadyMaxDays: 4, RoadDays: ptr(0), Couriers: ok}, []string{"road_days"}},
 		{"road days too many", Input{ReadyMinDays: 2, ReadyMaxDays: 4, RoadDays: ptr(31), Couriers: ok}, []string{"road_days"}},
+		{"courier days out of order", Input{ReadyMinDays: 2, ReadyMaxDays: 4, CourierMinDays: ptr(7), CourierMaxDays: ptr(3), Couriers: ok}, []string{"courier_max_days"}},
+		{"courier days fine", Input{ReadyMinDays: 2, ReadyMaxDays: 4, CourierMinDays: ptr(3), CourierMaxDays: ptr(7), Couriers: ok}, nil},
+		{"courier days zero and too many", Input{ReadyMinDays: 2, ReadyMaxDays: 4, CourierMinDays: ptr(0), CourierMaxDays: ptr(31), Couriers: ok}, []string{"courier_min_days", "courier_max_days"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

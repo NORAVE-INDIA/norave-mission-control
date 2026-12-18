@@ -50,18 +50,18 @@ describe("searchPages", () => {
   });
 
   it("finds a card inside a page, nested under its page", () => {
-    const site = searchPages("announcement", NAV, all).find((r) => r.title === "Site content");
-    expect(site?.children.map((c) => c.href)).toEqual(["/site#announcement"]);
+    const site = searchPages("announcement", NAV, all).find((r) => r.title === "Site");
+    expect(site?.children.map((c) => c.href)).toEqual(["/site?part=words#announcement"]);
   });
 
   it("finds a card by its other words", () => {
-    const site = searchPages("maintenance", NAV, all).find((r) => r.title === "Site content");
+    const site = searchPages("maintenance", NAV, all).find((r) => r.title === "Site");
     expect(site?.children[0]?.title).toBe("Store mode");
   });
 
-  it("shows a card reached by two menu items once", () => {
+  it("shows a card reached by its page's words and its own once", () => {
     const rows = keyboardOrder([{ rows: searchPages("navigation", NAV, all) }]).flat;
-    expect(rows.filter((r) => r.href === "/site#menu")).toHaveLength(1);
+    expect(rows.filter((r) => r.href === "/site?part=menu#menu")).toHaveLength(1);
   });
 
   it("never shows a page the role may not open", () => {

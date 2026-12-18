@@ -4,6 +4,9 @@
 SELECT c.id, c.name, c.slug, c.status, c.position, c.updated_at, c.deleted_at,
        (SELECT count(*) FROM catalog.collection_products cp JOIN catalog.products p ON p.id = cp.product_id
          WHERE cp.collection_id = c.id AND p.deleted_at IS NULL)::int AS product_count,
+       -- The pieces of it a shopper can open: published products (E3b).
+       (SELECT count(*) FROM catalog.collection_products cp JOIN catalog.products p ON p.id = cp.product_id
+         WHERE cp.collection_id = c.id AND p.deleted_at IS NULL AND p.status = 'active')::int AS live_count,
        COALESCE(a.variants, '[]'::jsonb) AS cover_variants,
        count(*) OVER ()::bigint AS total_rows
 FROM catalog.collections c

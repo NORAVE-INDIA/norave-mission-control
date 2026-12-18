@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState } from "react";
 
 import { FormField, fieldProps } from "@/components/shared/form-field";
+import { StoreLinkField } from "@/components/shared/store-link-field";
 import { LetterCount } from "@/components/shared/letter-count";
 import { MarkdownEditor } from "@/components/shared/markdown-editor";
 import { Button } from "@/components/ui/button";
@@ -189,8 +190,8 @@ export function EmailEditor({ id, heading, initial, defaults, details, opens = "
           <Input {...fieldProps(ids.label, fields.button_label, true)} value={draft.button_label} maxLength={EMAIL_LIMITS.buttonLabel} disabled={locked} onChange={(e) => set("button_label", e.target.value)} className="h-11 sm:h-9" />
         </FormField>
         {opens ? null : (
-          <FormField id={ids.path} label="Opens" error={fields.button_path} restore={restore("button_path")} hint="A store page, like /shop.">
-            <Input {...fieldProps(ids.path, fields.button_path, true)} value={draft.button_path} maxLength={EMAIL_LIMITS.buttonPath} disabled={locked} placeholder="/shop" onChange={(e) => set("button_path", e.target.value)} className="h-11 font-mono sm:h-9" />
+          <FormField id={ids.path} label="Opens" error={fields.button_path} restore={restore("button_path")} hint="The store page the button opens.">
+            <StoreLinkField field={fieldProps(ids.path, fields.button_path, true)} value={draft.button_path} disabled={locked} optional onChange={(path) => set("button_path", path)} />
           </FormField>
         )}
       </div>

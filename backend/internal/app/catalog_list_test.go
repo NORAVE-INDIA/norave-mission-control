@@ -112,4 +112,15 @@ func (c *catEnv) testList(t *testing.T) {
 	if got := names(c.viewer.b.get("/v1/products?collection=" + col.str("id"))); len(got) != 1 || got[0] != tag+"cherry" {
 		t.Errorf("collection filter: %v", got)
 	}
+	// In no category, and the Category column (E3a).
+	if got := names(c.viewer.b.get(q + "&sort=name&collection=none")); len(got) != 3 || got[0] != tag+"apple" || got[2] != tag+"none" {
+		t.Errorf("collection=none: %v", got)
+	}
+	for _, it := range c.viewer.b.get(q + "&sort=name").arr("items") {
+		m := it.(map[string]any)
+		cats, _ := m["categories"].([]any)
+		if want := m["name"] == tag+"cherry"; want != (len(cats) == 1 && cats[0] == c.name("list collection")) || (!want && len(cats) != 0) {
+			t.Errorf("%s categories: %v", m["name"], m["categories"])
+		}
+	}
 }

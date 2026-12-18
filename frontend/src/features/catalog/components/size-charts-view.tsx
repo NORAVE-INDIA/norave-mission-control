@@ -11,13 +11,8 @@ import { useSession } from "@/features/auth/components/session-provider";
 import { cn } from "@/lib/utils";
 
 import { useSizeCharts } from "../api/size-charts";
-import { BLANK_CHART, type ChartDraft, STARTING_CHARTS } from "../lib/size-chart";
+import { CHART_STARTS, type ChartDraft } from "../lib/size-chart";
 import { SizeChartCard } from "./size-chart-card";
-
-const STARTS: readonly { label: string; draft: ChartDraft }[] = [
-  ...Object.values(STARTING_CHARTS).map((draft) => ({ label: draft.name, draft })),
-  { label: "A blank chart", draft: BLANK_CHART },
-];
 
 /**
  * Products, Size charts (Phase 4, step 4a): tables built once and linked to many products, which show them beside the
@@ -68,7 +63,7 @@ function NewChartMenu({ onPick }: { onPick: (d: ChartDraft) => void }) {
         New chart
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
-        {STARTS.map((s) => (
+        {CHART_STARTS.map((s) => (
           <DropdownMenuItem key={s.label} className="min-h-11 px-2 md:min-h-9" onClick={() => onPick(s.draft)}>
             {s.label}
           </DropdownMenuItem>

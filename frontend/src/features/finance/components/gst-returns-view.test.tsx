@@ -72,5 +72,7 @@ describe("GST returns", () => {
     expect(within(notes).getAllByText("CN/26-27/00001").length).toBeGreaterThan(0);
     expect(within(notes).getAllByText("NRV/26-27/00007").length).toBeGreaterThan(0);
     expect(within(screen.getByRole("region", { name: "Credit notes on large sales to other states" })).getByText("None this month.")).toBeInTheDocument();
+    // E8b: the sales tiles open the month's invoices, first to last day.
+    expect(screen.getByText("GST on sales").closest("a")).toHaveAttribute("href", "/invoices?from=2026-12-01&to=2026-12-31");
   });
 });

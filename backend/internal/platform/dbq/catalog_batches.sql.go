@@ -361,14 +361,24 @@ SELECT b.id, b.product_id, p.name AS product_name, p.slug AS product_slug, b.num
 FROM catalog.batches b
 JOIN catalog.products p ON p.id = b.product_id
 WHERE ($1::uuid IS NULL OR b.product_id = $1::uuid)
+  AND CASE $2::text
+        WHEN 'open' THEN b.state = 'open'
+        WHEN 'moving' THEN b.state NOT IN ('dispatched', 'called_off')
+        WHEN 'due' THEN b.state NOT IN ('planned', 'dispatched', 'called_off')
+                        AND b.dispatch_by - $3::int <= $4::date
+        ELSE true
+      END
 ORDER BY (b.state IN ('dispatched', 'called_off')), b.created_at DESC, b.id
-LIMIT $3::int OFFSET $2::int
+LIMIT $6::int OFFSET $5::int
 `
 
 type ListBatchesParams struct {
-	ProductID  *string `json:"product_id"`
-	PageOffset int32   `json:"page_offset"`
-	PageSize   int32   `json:"page_size"`
+	ProductID  *string     `json:"product_id"`
+	Show       string      `json:"show"`
+	RedDays    int32       `json:"red_days"`
+	Today      pgtype.Date `json:"today"`
+	PageOffset int32       `json:"page_offset"`
+	PageSize   int32       `json:"page_size"`
 }
 
 type ListBatchesRow struct {
@@ -390,9 +400,18 @@ type ListBatchesRow struct {
 	TotalRows       int64       `json:"total_rows"`
 }
 
-// One page of batches, the ones still moving first, then the newest. Held numbers are counted live.
+// One page of batches, the ones still moving first, then the newest. Held numbers are counted live. show narrows it
+// to what a tile above the list counts (catalog.BatchTotals): open, moving (not dispatched or called off) or due
+// (moving, not planned, its dispatch day red_days or fewer IST days from today, as catalog.DispatchClock says).
 func (q *Queries) ListBatches(ctx context.Context, arg ListBatchesParams) ([]ListBatchesRow, error) {
-	rows, err := q.db.Query(ctx, listBatches, arg.ProductID, arg.PageOffset, arg.PageSize)
+	rows, err := q.db.Query(ctx, listBatches,
+		arg.ProductID,
+		arg.Show,
+		arg.RedDays,
+		arg.Today,
+		arg.PageOffset,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}

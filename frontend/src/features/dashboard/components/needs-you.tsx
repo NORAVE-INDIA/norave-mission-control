@@ -1,12 +1,16 @@
 "use client";
 
-import { AlarmClock, Bell, CheckCheck, Handshake, LifeBuoy, type LucideIcon, Package, SquareKanban, TriangleAlert, Truck } from "lucide-react";
+import { AlarmClock, Bell, CheckCheck, Handshake, Layers, LifeBuoy, type LucideIcon, Package, SquareKanban, TriangleAlert, Truck } from "lucide-react";
+import { AnimatePresence, domAnimation, LazyMotion, m, useReducedMotion } from "motion/react";
 import Link from "next/link";
 
 import { BlinkingDot } from "@/components/shared/blinking-dot/blinking-dot";
+import { IconBox } from "@/components/shared/icon-box";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useSession } from "@/features/auth/components/session-provider";
 import { useBoard } from "@/features/board/api/board";
+import { useProducts } from "@/features/catalog/api/hooks";
+import { DEFAULT_FILTERS, toSearch } from "@/features/catalog/lib/product-filters";
 import { useTicketCounts } from "@/features/complaints/api/hooks";
 import { complaintsHint } from "@/features/complaints/api/schemas";
 import { useBalances } from "@/features/finance/api/expenses";
@@ -15,46 +19,67 @@ import { dotLabel, type Mark } from "@/features/news/lib/news";
 import { useOrdersToday } from "@/features/orders/api/hooks";
 import { waited } from "@/features/orders/lib/orders";
 import { countText } from "@/features/visits/lib/demand";
+import { duration, ease, easeInOut } from "@/lib/motion";
 
-import { cardsText, navItemFor, newsLines, partnerLines } from "../lib/needs-you";
+import { myCards, navItemFor, newsLines, partnerFigures } from "../lib/needs-you";
 
-type Line = { key: string; icon: LucideIcon; title: string; text: string; href?: string; mark?: Mark };
+/** Live products in no category (E3c): the list it opens is the one it counts. */
+const HOMELESS = { ...DEFAULT_FILTERS, collection: "none", status: "active" as const, size: 10 as const };
 
-/** Every line of the card has one height and spacing, loading lines included, so nothing jumps when it loads. */
-const ROW = "flex min-h-11 items-center gap-3 px-4 py-2 sm:px-5";
+/** One thing that waits: its figure, what it is, a line about it, and why it does not open when the person may not open that page. */
+type Line = { key: string; icon: LucideIcon; value: string; title: string; text: string; href?: string; refused?: string; mark?: Mark };
 
-/** One line of Needs you: it opens its page, or stays plain text when the person may not open that page. */
-function Row({ line }: { line: Line }) {
-  const { icon: Icon, title, text, href, mark } = line;
+/** A one line note in a frame, for All clear and a failed load. */
+const NOTE = "flex min-h-11 items-center gap-3 border border-border px-4 py-2 text-sm sm:px-5";
+
+/** The grid of cards (E7a, after 21st.dev's Data Card: icon, figure, label, caption). Two across on a phone. */
+const GRID = "grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4";
+/** Every card has one shape, loading cards included, so nothing jumps when it loads. */
+const CARD = "flex h-full min-h-36 flex-col gap-3 border border-border bg-background p-4";
+
+/** One card of Needs you: it opens its page, or says why not when the person may not open that page. */
+function Tile({ line }: { line: Line }) {
+  const { icon, value, title, text, href, refused, mark } = line;
   const body = (
     <>
-      <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} />
-      <span className="min-w-0 flex-1">
-        <span className="text-sm text-foreground">{title}</span>
-        <span className="text-sm text-muted-foreground">{` · ${text}`}</span>
+      <span className="flex items-start justify-between gap-2">
+        <IconBox icon={icon} />
+        {mark ? <BlinkingDot loud={mark.loud} blinking={mark.blinking} label={dotLabel(mark)} at="tab" /> : null}
       </span>
-      {mark ? <BlinkingDot loud={mark.loud} blinking={mark.blinking} label={dotLabel(mark)} at="tab" /> : null}
+      <span className="mt-auto grid min-w-0 gap-1">
+        <span className="font-display text-2xl leading-none text-foreground tabular-nums">{value}</span>
+        <span className="text-sm text-foreground">{title}</span>
+        <span className="text-xs text-muted-foreground">{text}</span>
+        {refused ? <span className="text-xs text-muted-foreground italic">{refused}</span> : null}
+      </span>
     </>
   );
   return (
-    <li className="border-b border-border last:border-b-0">
+    <li className="min-w-0">
       {href ? (
-        <Link href={href} className={`${ROW} transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring`}>
+        <Link
+          href={href}
+          className={`${CARD} transition-[background-color,transform] duration-150 ease-out hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring active:scale-[0.98] motion-reduce:active:scale-100`}
+        >
           {body}
         </Link>
       ) : (
-        <div className={ROW}>{body}</div>
+        <div className={CARD}>{body}</div>
       )}
     </li>
   );
 }
 
-/** A loading line shaped like a real one: an icon and words of varied width. */
-function SkeletonRow({ i, label }: { i: number; label?: string }) {
+/** A loading card shaped like a real one: the icon box, a figure and words of varied width. */
+function SkeletonTile({ i, label }: { i: number; label?: string }) {
   return (
-    <li aria-label={label} className={`${ROW} border-b border-border last:border-b-0`}>
-      <Skeleton className="size-4" />
-      <Skeleton className={`h-3 ${skeletonWidth(i)}`} />
+    <li aria-label={label} className={CARD}>
+      <Skeleton className="size-9" />
+      <span className="mt-auto grid gap-2">
+        <Skeleton className="h-6 w-12" />
+        <Skeleton className={`h-3 ${skeletonWidth(i)}`} />
+        <Skeleton className={`h-3 ${skeletonWidth(i + 1)}`} />
+      </span>
     </li>
   );
 }
@@ -73,10 +98,19 @@ export function NeedsYou() {
   const tickets = useTicketCounts(orders);
   const board = useBoard(can("board.view"));
   const balances = useBalances(partners);
+  const manage = can("catalog.manage");
+  const homeless = useProducts(HOMELESS, manage);
   // The counts, cards and balances come quickly; the news can take a few seconds, so its lines fill in where they belong.
-  const loading = (orders && (today.isPending || tickets.isPending)) || (can("board.view") && board.isPending) || (partners && balances.isPending);
+  const still = useReducedMotion() ?? false;
+  // The grid swaps as a whole (loading, the cards, All clear), fading in and quicker out; never card by card.
+  const fade = {
+    initial: { opacity: 0 },
+    animate: { opacity: 1, transition: { duration: still ? 0 : duration.base, ease } },
+    exit: { opacity: 0, transition: { duration: still ? 0 : duration.base * 0.6, ease: easeInOut } },
+  };
+  const loading = (orders && (today.isPending || tickets.isPending)) || (can("board.view") && board.isPending) || (partners && balances.isPending) || (manage && homeless.isPending);
 
-  const cards = board.data ? cardsText(board.data.cards, board.data.me) : null;
+  const cards = board.data ? myCards(board.data.cards, board.data.me) : null;
   const lines: Line[] = [];
   let boardNews: Mark | undefined;
   for (const n of newsLines(news.data)) {
@@ -86,19 +120,23 @@ export function NeedsYou() {
       continue;
     }
     const item = navItemFor(n.tab);
-    lines.push({ key: `news${n.tab}`, icon: item?.icon ?? Bell, title: item?.title ?? "New", text: n.text, href: n.tab, mark: n.mark });
+    lines.push({ key: `news${n.tab}`, icon: item?.icon ?? Bell, value: countText(n.mark.count), title: item?.title ?? "New", text: n.words, href: n.tab, mark: n.mark });
   }
   const t = today.data;
-  if (t && t.to_pack > 0) lines.push({ key: "pack", icon: Package, title: "To pack", text: `${countText(t.to_pack)}, the oldest paid ${waited(t.oldest_wait_days)}`, href: "/orders?status=paid" });
-  if (t && t.late > 0) lines.push({ key: "late", icon: AlarmClock, title: "Late", text: `${countText(t.late)} past their leave-by day`, href: "/orders?status=paid" });
-  if (t && t.on_road_long > 0) lines.push({ key: "road", icon: Truck, title: "Long on the road", text: `${countText(t.on_road_long)} over ${t.road_days} days`, href: "/orders?status=shipped" });
+  if (t && t.to_pack > 0) lines.push({ key: "pack", icon: Package, value: countText(t.to_pack), title: "To pack", text: `The oldest paid ${waited(t.oldest_wait_days)}`, href: "/orders?status=paid" });
+  if (t && t.late > 0) lines.push({ key: "late", icon: AlarmClock, value: countText(t.late), title: "Late", text: "Past their leave-by day", href: "/orders?status=paid" });
+  if (t && t.on_road_long > 0) lines.push({ key: "road", icon: Truck, value: countText(t.on_road_long), title: "Long on the road", text: `Over ${t.road_days} days`, href: "/orders?status=shipped" });
   const c = tickets.data;
   if (c && c.open > 0) {
-    lines.push({ key: "complaints", icon: LifeBuoy, title: "Open complaints", text: `${countText(c.open)}, ${complaintsHint(c).toLowerCase()}`, href: can("support.view") ? "/complaints" : undefined });
+    const open = can("support.view");
+    lines.push({ key: "complaints", icon: LifeBuoy, value: countText(c.open), title: "Open complaints", text: complaintsHint(c), href: open ? "/complaints" : undefined,
+      refused: open ? undefined : "Owners, admins, operations and finance open complaints." });
   }
-  if (cards) lines.push({ key: "cards", icon: SquareKanban, title: "Your cards", text: cards, href: "/board", mark: boardNews });
-  for (const [i, text] of partnerLines(balances.data).entries()) {
-    lines.push({ key: `partner${i}`, icon: Handshake, title: "Between partners", text, href: "/expenses?view=balances" });
+  const h = homeless.data?.total ?? 0;
+  if (h > 0) lines.push({ key: "homeless", icon: Layers, value: countText(h), title: "Live, in no category", text: "To put in a category", href: `/products?${toSearch({ ...HOMELESS, size: DEFAULT_FILTERS.size })}` });
+  if (cards) lines.push({ key: "cards", icon: SquareKanban, value: countText(cards.open), title: "Your cards", text: cards.late > 0 ? `Open, ${countText(cards.late)} late` : "Open", href: "/board", mark: boardNews });
+  for (const [i, f] of partnerFigures(balances.data).entries()) {
+    lines.push({ key: `partner${i}`, icon: Handshake, value: f.value, title: "Between partners", text: f.text, href: "/expenses?view=balances" });
   }
 
   return (
@@ -106,33 +144,35 @@ export function NeedsYou() {
       <h2 id="needs-you" className="scroll-mt-20 font-display text-lg text-foreground">
         Needs you
       </h2>
-      <div className="border border-border">
-        {loading ? (
-          <ul role="status" aria-busy aria-label="Loading what needs you">
-            {[0, 1, 2].map((i) => (
-              <SkeletonRow key={i} i={i} />
-            ))}
-          </ul>
-        ) : lines.length > 0 || news.isPending ? (
-          <ul aria-busy={news.isPending || undefined}>
-            {news.isPending ? [0, 1].map((i) => <SkeletonRow key={i} i={i + 3} label={i === 0 ? "Loading your news" : undefined} />) : null}
-            {lines.map((l) => (
-              <Row key={l.key} line={l} />
-            ))}
-          </ul>
-        ) : news.isError ? null : (
-          <p className={`${ROW} text-sm text-muted-foreground`}>
-            <CheckCheck aria-hidden className="size-4" strokeWidth={1.5} />
-            All clear. Nothing waits on you right now.
-          </p>
-        )}
-        {news.isError && !loading ? (
-          <p role="alert" className={`${ROW} border-t border-border text-sm text-danger first:border-t-0`}>
-            <TriangleAlert aria-hidden className="size-4" strokeWidth={1.5} />
-            Your news could not load. The dots in the menu try again on their own.
-          </p>
-        ) : null}
-      </div>
+      <LazyMotion features={domAnimation}>
+        <AnimatePresence mode="wait" initial={false}>
+          {loading ? (
+            <m.ul key="loading" {...fade} role="status" aria-busy aria-label="Loading what needs you" className={GRID}>
+              {[0, 1, 2, 3].map((i) => (
+                <SkeletonTile key={i} i={i} />
+              ))}
+            </m.ul>
+          ) : lines.length > 0 || news.isPending ? (
+            <m.ul key="lines" {...fade} aria-busy={news.isPending || undefined} className={GRID}>
+              {news.isPending ? [0, 1].map((i) => <SkeletonTile key={i} i={i + 3} label={i === 0 ? "Loading your news" : undefined} />) : null}
+              {lines.map((l) => (
+                <Tile key={l.key} line={l} />
+              ))}
+            </m.ul>
+          ) : news.isError ? null : (
+            <m.p key="clear" {...fade} className={`${NOTE} text-muted-foreground`}>
+              <CheckCheck aria-hidden className="size-4" strokeWidth={1.5} />
+              All clear. Nothing waits on you right now.
+            </m.p>
+          )}
+        </AnimatePresence>
+      </LazyMotion>
+      {news.isError && !loading ? (
+        <p role="alert" className={`${NOTE} text-danger`}>
+          <TriangleAlert aria-hidden className="size-4" strokeWidth={1.5} />
+          Your news could not load. The dots in the menu try again on their own.
+        </p>
+      ) : null}
     </section>
   );
 }

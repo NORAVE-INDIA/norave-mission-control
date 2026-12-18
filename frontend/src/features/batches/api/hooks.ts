@@ -4,22 +4,26 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 
 import { apiGet, apiSend } from "@/lib/api/client";
 
-import { type BatchAction, type BatchInput, batchDetailSchema, batchListSchema, batchRefundsSchema } from "./schemas";
+import { type BatchAction, type BatchInput, type BatchShow, batchDetailSchema, batchListSchema, batchRefundsSchema } from "./schemas";
 
 export const batchKeys = {
   all: ["batches"] as const,
   lists: () => [...batchKeys.all, "list"] as const,
-  list: (productId: string, page = 1, size = 20) => [...batchKeys.lists(), productId, page, size] as const,
+  list: (productId: string, page = 1, size = 20, show: BatchShow = "") => [...batchKeys.lists(), productId, page, size, show] as const,
   details: () => [...batchKeys.all, "detail"] as const,
   detail: (id: string) => [...batchKeys.details(), id] as const,
 };
 
-/** One page of batches, or of one product's ("" for all), the moving ones first, with totals over every moving batch. */
-export function useBatches(productId = "", page = 1, size = 20) {
+/**
+ * One page of batches, or of one product's ("" for all), the moving ones first, with totals over every moving batch.
+ * show narrows the page to the batches one of those totals counts.
+ */
+export function useBatches(productId = "", page = 1, size = 20, show: BatchShow = "") {
   const q = new URLSearchParams({ page: String(page), size: String(size) });
   if (productId) q.set("product", productId);
+  if (show) q.set("show", show);
   return useQuery({
-    queryKey: batchKeys.list(productId, page, size),
+    queryKey: batchKeys.list(productId, page, size, show),
     queryFn: ({ signal }) => apiGet(`/v1/batches?${q}`, batchListSchema, signal),
     placeholderData: keepPreviousData,
   });

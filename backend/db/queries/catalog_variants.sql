@@ -7,9 +7,20 @@ SELECT p.id, p.name, p.slug, p.status, COALESCE(sb.name, '')::text AS sub_brand_
        p.updated_at, p.created_at, p.deleted_at, p.sell_state,
        COALESCE(img.variants, '[]'::jsonb) AS image_variants,
        s.variant_count, s.price_min, s.price_max, s.on_sale, s.available_total, s.stock_state,
+       COALESCE(cats.names, '{}')::text[] AS category_names,
        count(*) OVER ()::bigint AS total_rows
 FROM catalog.products p
 LEFT JOIN catalog.sub_brands sb ON sb.id = p.sub_brand_id
+-- The categories not in the trash whose list the team sees now holds the product: the unpublished list when the
+-- category has one, as on the product page (E3a). names leaves out archived ones and is NULL when there are none.
+LEFT JOIN LATERAL (
+  SELECT array_agg(c.name ORDER BY c.position, c.id) FILTER (WHERE c.status <> 'archived') AS names, array_agg(c.id) AS ids
+  FROM catalog.collections c
+  LEFT JOIN catalog.entity_drafts d ON d.entity = 'collection' AND d.entity_id = c.id
+  WHERE c.deleted_at IS NULL
+    AND COALESCE(CASE WHEN jsonb_exists(d.payload, 'product_ids') THEN d.payload->'product_ids' @> to_jsonb(p.id::text) END,
+                 EXISTS (SELECT 1 FROM catalog.collection_products cp WHERE cp.collection_id = c.id AND cp.product_id = p.id))
+) cats ON true
 LEFT JOIN LATERAL (
   SELECT a.variants FROM catalog.product_images pi JOIN catalog.media_assets a ON a.id = pi.asset_id
   WHERE pi.product_id = p.id AND pi.position = 0
@@ -45,8 +56,9 @@ WHERE ((sqlc.arg(trashed)::boolean AND p.deleted_at IS NOT NULL) OR (NOT sqlc.ar
        OR p.slug ILIKE '%' || sqlc.narg(q)::text || '%'
        OR EXISTS (SELECT 1 FROM catalog.variants v2 WHERE v2.product_id = p.id AND v2.sku ILIKE '%' || sqlc.narg(q)::text || '%'))
   AND (sqlc.narg(sub_brand)::uuid IS NULL OR p.sub_brand_id = sqlc.narg(sub_brand)::uuid)
-  AND (sqlc.narg(collection)::uuid IS NULL
-       OR EXISTS (SELECT 1 FROM catalog.collection_products cp WHERE cp.collection_id = sqlc.narg(collection)::uuid AND cp.product_id = p.id))
+  -- In the category's list the team sees now, the same rule as the Category column.
+  AND (sqlc.narg(collection)::uuid IS NULL OR sqlc.narg(collection)::uuid = ANY(cats.ids))
+  AND (NOT sqlc.arg(no_category)::boolean OR cats.names IS NULL)
   AND (sqlc.narg(stock)::text IS NULL OR s.stock_state = sqlc.narg(stock)::text)
 ORDER BY
   (CASE WHEN sqlc.arg(sort)::text = 'updated' THEN p.updated_at END) DESC,

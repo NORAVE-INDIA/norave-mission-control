@@ -48,7 +48,7 @@ export const VariantsList = memo(function VariantsList({ product, disabled }: Pr
   if (product.variants.length === 0) return <p className="py-4 text-sm text-muted-foreground">No variants yet. Choose sizes and colours above, then create them.</p>;
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       {problems.order ? (
         <p role="alert" className="text-sm text-danger">
           {problems.order}

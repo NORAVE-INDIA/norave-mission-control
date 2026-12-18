@@ -230,10 +230,10 @@ export function PageEditor({ site, id }: { site: Site; id: string }) {
             ) : null}
             <PartnersSwitch sections={sections} disabled={disabled} onChange={setSections} />
             {sections.length > 0 ? (
-              <SectionList sections={sections} errors={shown} disabled={!canEdit} pending={isPending} justAdded={justAdded} onChange={setSections} />
+              <SectionList sections={sections} errors={shown} disabled={!canEdit} pending={isPending} justAdded={justAdded} home={isHome} onChange={setSections} />
             ) : (
               <div className="grid justify-items-start gap-3 text-sm text-muted-foreground">
-                <p>{isHome ? "The home page has no sections yet, so the store shows the home text from Site content." : "This page has no sections yet."}</p>
+                <p>{isHome ? "The home page has no sections yet, so the store shows the home text set in Site." : "This page has no sections yet."}</p>
                 {isHome && canEdit ? (
                   <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={products.isPending} onClick={() => setSections(legacyStarter(site.home, products.data?.items[0]?.slug ?? null))}>
                     Use the home text as sections

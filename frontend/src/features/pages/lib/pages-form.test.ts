@@ -10,6 +10,8 @@ import {
   byIds,
   cannotAdd,
   legacyStarter,
+  mainCardOf,
+  mainCardPlan,
   mapPagesError,
   newId,
   partnersState,
@@ -19,6 +21,7 @@ import {
   sectionsOf,
   slugError,
   slugify,
+  storyReelIds,
   toPagesBody,
   toPagesForm,
   validatePage,
@@ -340,5 +343,72 @@ describe("the partners switch", () => {
     const on = setPartnersShown(off, true);
     expect(on.filter((s) => s.type === "person").every((s) => !s.hidden)).toBe(true);
     expect(on[2].hidden).toBe(true);
+  });
+});
+
+describe("mainCardPlan", () => {
+  const sec = (id: string, type: string, extra: Record<string, unknown> = {}) => ({ id, type, hidden: false, ...extra });
+  const home = (...sections: unknown[]) => site({ home: { sections }, list: [] });
+
+  it("swaps the product of the first featured section that shows, and names the one it replaces", () => {
+    const plan = mainCardPlan(home(sec("s_hero0001", "hero"), sec("s_feat0001", "featured", { hidden: true, product_slug: "old-hat" }), sec("s_feat0002", "featured", { product_slug: "black-croc-belt" })), "prairie-hat");
+    expect(plan).toMatchObject({ how: "swap", replaced: "black-croc-belt", refused: null });
+    expect(plan.values.home.map((s) => s.productSlug)).toEqual(["", "old-hat", "prairie-hat"]);
+    expect(mainCardOf(plan.values.home)).toBe("prairie-hat");
+  });
+
+  it("says it is the same piece when it already is the main card", () => {
+    expect(mainCardPlan(home(sec("s_feat0001", "featured", { product_slug: "belt" })), "belt").how).toBe("same");
+  });
+
+  it("switches a switched off main card back on rather than adding a second", () => {
+    const plan = mainCardPlan(home(sec("s_feat0001", "featured", { hidden: true, product_slug: "old-hat" })), "belt");
+    expect(plan).toMatchObject({ how: "show", replaced: "" });
+    expect(plan.values.home).toHaveLength(1);
+    expect(plan.values.home[0]).toMatchObject({ hidden: false, productSlug: "belt" });
+  });
+
+  it("adds a main card under the hero when the home page has none", () => {
+    const plan = mainCardPlan(home(sec("s_band0001", "band"), sec("s_hero0001", "hero"), sec("s_prod0001", "products")), "belt");
+    expect(plan.how).toBe("add");
+    expect(plan.values.home.map((s) => s.type)).toEqual(["band", "hero", "featured", "products"]);
+  });
+
+  it("starts from today's home when the home page is not built yet, so nothing else changes", () => {
+    const plan = mainCardPlan(site({ home: { sections: [] }, list: [] }, { headline: "The House" }), "belt");
+    expect(plan.values.home[0]).toMatchObject({ type: "hero", headline: "The House" });
+    expect(mainCardOf(plan.values.home)).toBe("belt");
+  });
+
+  it("refuses to add one to a full home page, and keeps every other page as it is", () => {
+    const full = Array.from({ length: LIMITS.sections }, (_, i) => sec(`s_band${String(i).padStart(4, "0")}`, "band"));
+    const plan = mainCardPlan(site({ home: { sections: full }, list: [{ id: "p_about001", slug: "about", title: "About", hidden: false, seo: { title: "", description: "" }, sections: [] }] }), "belt");
+    expect(plan.refused).toMatch(/most sections/);
+    expect(plan.values.list).toHaveLength(1);
+  });
+});
+
+describe("storyReelIds", () => {
+  const sec = (type: string, patch: Record<string, unknown> = {}) => ({ ...blankSection(type), ...patch });
+
+  it("takes a hero without the hat and the Featured sections after it", () => {
+    const hero = sec("hero", { hat: false });
+    const a = sec("featured");
+    const b = sec("featured");
+    const rest = sec("products");
+    expect([...storyReelIds([hero, a, b, rest, sec("featured")])]).toEqual([hero.id, a.id, b.id]);
+  });
+
+  it("takes a run of Featured sections at the top, skipping hidden ones", () => {
+    const a = sec("featured");
+    const b = sec("featured");
+    expect([...storyReelIds([sec("photo", { hidden: true }), a, sec("featured", { hidden: true }), b])]).toEqual([a.id, b.id]);
+  });
+
+  it("is empty for a hat hero, a lone hero or anything else first", () => {
+    expect(storyReelIds([sec("hero"), sec("featured")]).size).toBe(0);
+    expect(storyReelIds([sec("hero", { hat: false }), sec("products")]).size).toBe(0);
+    expect(storyReelIds([sec("photo"), sec("featured")]).size).toBe(0);
+    expect(storyReelIds([]).size).toBe(0);
   });
 });

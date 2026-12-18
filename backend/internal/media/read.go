@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"net/http"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media/process"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
@@ -221,4 +224,71 @@ func (s *Service) asset(ctx context.Context, id string) (*Asset, error) {
 		a.Usages = append(a.Usages, UsageView(u))
 	}
 	return a, nil
+}
+
+// Picture is an image as a person sees it, for describing it with AI (E8c): the person's own waiting upload, else a
+// saved picture. A photo that is gone, failed or someone else's waiting upload answers not found.
+func (s *Service) Picture(ctx context.Context, staffID, id string) (image.Image, error) {
+	if s == nil {
+		return nil, problem(http.StatusServiceUnavailable, "MEDIA_NOT_CONFIGURED", "Media storage is not set up yet.")
+	}
+	if !auth.IsUUID(id) {
+		return nil, notFound()
+	}
+	row, err := s.q.GetMediaAsset(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && row.DeletedAt != nil) {
+		return nil, notFound()
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read media: %w", err)
+	}
+	switch row.Status {
+	case "ready":
+		v, ok := lookSize(decodeVariants(row.Variants))
+		if !ok {
+			return s.recutSource(ctx, row)
+		}
+		data, err := s.store.Get(ctx, s.set.PublicBucket, v.Key, maxStored)
+		if err != nil {
+			return nil, s.storageError(ctx, err)
+		}
+		return process.DecodeStored(data)
+	case "pending":
+		if row.UploadedBy == nil || *row.UploadedBy != staffID {
+			return nil, notFound()
+		}
+		data, err := s.store.Get(ctx, s.set.PrivateBucket, QuarantineKey(id), process.MaxBytes)
+		if errors.Is(err, errNotFound) || errors.Is(err, errTooLarge) {
+			return nil, notFound()
+		}
+		if err != nil {
+			return nil, s.storageError(ctx, err)
+		}
+		img, err := process.Decode(data)
+		if err != nil {
+			return nil, problem(http.StatusUnprocessableEntity, "UNREADABLE", "This photo could not be read. Describe it yourself.")
+		}
+		return img, nil
+	}
+	return nil, notFound()
+}
+
+// lookSide is the longest side a picture needs for describing it; the AI is sent it at most this size.
+const lookSide = 768
+
+// lookSize is the smallest stored copy of the whole picture that is still at least lookSide on its longest side, else the
+// largest, so describing a photo never reads its full size master.
+func lookSize(vs []VariantInfo) (VariantInfo, bool) {
+	var best VariantInfo
+	found := false
+	for _, v := range vs {
+		if v.Ratio != process.RatioOrig {
+			continue
+		}
+		big, bestBig := max(v.Width, v.Height) >= lookSide, max(best.Width, best.Height) >= lookSide
+		if !found || (big && (!bestBig || v.Width < best.Width)) || (!big && !bestBig && v.Width > best.Width) {
+			best, found = v, true
+		}
+	}
+	return best, found
 }

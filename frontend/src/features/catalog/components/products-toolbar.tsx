@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
 import { BarcodeScanner } from "@/components/shared/barcode-scanner";
+import { SwipeRow } from "@/components/shared/swipe-row";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { PxSelect } from "@/components/shared/px-select";
 import { Button } from "@/components/ui/button";
@@ -22,12 +23,12 @@ const SORT_ITEMS = SORTS.map((s) => ({ value: s, label: SORT_LABEL[s] }));
 
 type Props = { filters: ProductFilters; onChange: (patch: Partial<ProductFilters>) => void };
 
-/** Live or Trash, search (a barcode typed or scanned opens its product), the stock, sub brand and collection filters, and the sort order. */
+/** Live or Trash, search (a barcode typed or scanned opens its product), the stock, sub brand and category filters (or In no category), and the sort order. */
 export function ProductsToolbar({ filters, onChange }: Props) {
   const subBrands = useSubBrands();
   const collections = useCollections("live", "");
   const subBrandItems = [{ value: "", label: "All sub brands" }, ...(subBrands.data?.items ?? []).map((s) => ({ value: s.id, label: s.name }))];
-  const collectionItems = [{ value: "", label: "All collections" }, ...(collections.data?.items ?? []).map((c) => ({ value: c.id, label: c.name }))];
+  const collectionItems = [{ value: "", label: "All categories" }, { value: "none", label: "In no category" }, ...(collections.data?.items ?? []).map((c) => ({ value: c.id, label: c.name }))];
   const router = useRouter();
   const [scanning, setScanning] = useState(false);
   const [found, setFound] = useState("");
@@ -62,8 +63,7 @@ export function ProductsToolbar({ filters, onChange }: Props) {
   return (
     <div className="mb-5 flex flex-col gap-3 sm:mb-6">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-        {/* Five tabs are wider than a small phone, so they slide sideways inside this strip instead of pushing the page. */}
-        <div className="min-w-0 overflow-x-auto [scrollbar-width:none]">
+        <SwipeRow watch={tabOf(filters)}>
         <Tabs value={tabOf(filters)} onValueChange={(v) => onChange(v === "trash" ? { view: "trash" as ProductView, status: "all" } : { view: "live" as ProductView, status: v as StatusFilter })}>
           <TabsList aria-label="Products by status">
             {TABS.map((t) => (
@@ -73,7 +73,7 @@ export function ProductsToolbar({ filters, onChange }: Props) {
             ))}
           </TabsList>
         </Tabs>
-        </div>
+        </SwipeRow>
         <div className="flex items-center gap-2 lg:w-[26rem]">
           <DebouncedSearch
             value={filters.q}
@@ -108,7 +108,7 @@ export function ProductsToolbar({ filters, onChange }: Props) {
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <PxSelect label="Filter by stock" value={filters.stock} items={STOCK_ITEMS} onChange={(v) => onChange({ stock: v as StockFilter })} />
         <PxSelect label="Filter by sub brand" value={filters.sub_brand} items={subBrandItems} onChange={(v) => onChange({ sub_brand: v })} />
-        <PxSelect label="Filter by collection" value={filters.collection} items={collectionItems} onChange={(v) => onChange({ collection: v })} />
+        <PxSelect label="Filter by category" value={filters.collection} items={collectionItems} onChange={(v) => onChange({ collection: v })} />
         <PxSelect label="Sort products" value={filters.sort} items={SORT_ITEMS} onChange={(v) => onChange({ sort: v as ProductSort })} />
       </div>
       <BarcodeScanner

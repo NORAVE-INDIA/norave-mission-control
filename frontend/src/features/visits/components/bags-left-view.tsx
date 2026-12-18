@@ -1,19 +1,19 @@
 "use client";
 
-import { ShoppingBasket } from "lucide-react";
+import { IndianRupee, Package, ShoppingBasket, UserCheck, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useEffect } from "react";
 
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import {
   type Column,
   EntityTable,
   EntityTableSkeleton,
 } from "@/components/shared/entity-table";
+import { IconWords } from "@/components/shared/icon-words";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
-import { Badge } from "@/components/ui/badge";
 import { useSession } from "@/features/auth/components/session-provider";
 import { formatStamp } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
@@ -21,6 +21,7 @@ import { formatPaise } from "@/lib/money";
 import { useBagsLeft } from "../api/hooks";
 import type { LeftBag } from "../api/schemas";
 import { StatStrip } from "./stat-strip";
+import { DeviceMark, PlaceMark, SourceMark } from "./visit-parts";
 
 /** A bag's pieces in words: "2 × Ranch Hat (M), Classic Belt (32)". */
 export function piecesText(b: LeftBag): string {
@@ -32,18 +33,28 @@ export function piecesText(b: LeftBag): string {
     .join(", ");
 }
 
-/** Where the bag's last visit came from, in a few words. */
-export function fromText(b: LeftBag): string {
-  const text = [b.source, b.city, b.device].filter(Boolean).join(", ");
-  return text ? text.charAt(0).toUpperCase() + text.slice(1) : "Not known";
+/** Where a bag came from (E10c): the source with its icon, then the place and device with theirs. */
+function CameFrom({ bag }: { bag: LeftBag }) {
+  const source = bag.source ? bag.source.charAt(0).toUpperCase() + bag.source.slice(1) : "";
+  return (
+    <span className="grid gap-0.5 text-sm">
+      <SourceMark source={source} />
+      {bag.city || bag.device ? (
+        <span className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+          {bag.city ? <PlaceMark place={bag.city} /> : null}
+          {bag.device ? <DeviceMark device={bag.device} /> : null}
+        </span>
+      ) : null}
+    </span>
+  );
 }
 
 /** Whose bag: a guest's, or an account's (with the person for roles that may see People). */
 export function Owner({ bag }: { bag: LeftBag }) {
-  if (!bag.signed_in) return <span className="text-sm text-muted-foreground">Guest</span>;
+  if (!bag.signed_in) return <IconWords icon={UserRound} className="text-sm text-muted-foreground">Guest</IconWords>;
   return (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <Badge variant="outline">Signed in</Badge>
+      <IconWords icon={UserCheck} className="text-sm text-foreground">Signed in</IconWords>
       {bag.person_id ? (
         <Link href={`/people?open=${encodeURIComponent(bag.person_id)}`} className="text-sm text-foreground underline underline-offset-4">
           See the person
@@ -87,9 +98,7 @@ const COLUMNS: Column<LeftBag>[] = [
   {
     id: "from",
     header: "Came from",
-    cell: (b) => (
-      <span className="text-sm text-muted-foreground">{fromText(b)}</span>
-    ),
+    cell: (b) => <CameFrom bag={b} />,
   },
 ];
 
@@ -100,7 +109,7 @@ const COLUMNS: Column<LeftBag>[] = [
  */
 export function BagsLeftView() {
   const { page, size, go } = useListParams();
-  const { data, isPending, error } = useBagsLeft(page, size);
+  const { data, isPending, error, refetch } = useBagsLeft(page, size);
   // Past the last page (bags expired since, or an old link): go to the last page instead of showing nothing.
   const lastPage = Math.max(1, Math.ceil((data?.count ?? 0) / size));
   useEffect(() => {
@@ -116,21 +125,23 @@ export function BagsLeftView() {
         description="Bags with something in them that nobody has changed for a day. Kept for 30 days."
       />
       <div className="flex flex-col gap-8">
-        <StatStrip
-          items={[
-            { label: "Bags", value: data?.count },
-            { label: "Pieces", value: data?.pieces },
-            {
-              label: "Value today",
-              value: data?.value_paise,
-              format: formatPaise,
-            },
-          ]}
-        />
-        {error ? (
-          <p role="alert" className="text-sm text-danger">
-            The bags could not load. Please try again.
-          </p>
+        {/* A list that did not load says so once, never number cards left loading. */}
+        {error && !data ? null : (
+          <StatStrip
+            items={[
+              { label: "Bags", icon: ShoppingBasket, value: data?.count },
+              { label: "Pieces", icon: Package, value: data?.pieces },
+              {
+                label: "Value today",
+                icon: IndianRupee,
+                value: data?.value_paise,
+                format: formatPaise,
+              },
+            ]}
+          />
+        )}
+        {error && !data ? (
+          <LoadFailed icon={ShoppingBasket} title="The bags did not load" error={error} onRetry={() => void refetch()} />
         ) : isPending ? (
           <EntityTableSkeleton columns={COLUMNS.length} />
         ) : data.count === 0 ? (
@@ -156,8 +167,8 @@ export function BagsLeftView() {
                       {formatPaise(b.value_paise)}
                     </span>
                     <span>{formatStamp(b.updated_at)}</span>
-                    <span>{fromText(b)}</span>
                   </span>
+                  <CameFrom bag={b} />
                   <Owner bag={b} />
                 </div>
               )}

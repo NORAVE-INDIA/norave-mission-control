@@ -99,8 +99,9 @@ func (c *catEnv) testCollections(t *testing.T) {
 	if at(hats) < 0 || at(hats) > at(hats2) || at(hats2) > at(belts.str("id")) {
 		t.Fatalf("collections are listed in the order they were made: %s", live.body)
 	}
-	if live.arr("items")[at(hats)].(map[string]any)["product_count"] != float64(3) {
-		t.Errorf("product_count: %s", live.body)
+	if m := live.arr("items")[at(hats)].(map[string]any); m["product_count"] != float64(3) || m["live_count"] != float64(0) {
+		// Three members, none of them published, so none a shopper can open (E3b).
+		t.Errorf("product_count and live_count: %s", live.body)
 	}
 	all := c.editor.b.get("/v1/collections")
 	var ids []string

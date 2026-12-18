@@ -83,34 +83,41 @@ func prompt(categories []string) string {
 
 // Read sends a JPEG of the bill and returns Groq's answer, unchecked.
 func (r Reader) Read(ctx context.Context, jpeg []byte, categories []string) (Raw, error) {
+	content, err := r.Ask(ctx, jpeg, prompt(categories))
+	if err != nil {
+		return Raw{}, err
+	}
+	return parseRaw(content)
+}
+
+// Ask sends a JPEG and the words to the chosen model (the default when the chosen one is gone or refuses) and returns
+// its answer as text: a bill's fields, or a photo's description (E8c).
+func (r Reader) Ask(ctx context.Context, jpeg []byte, words string) (string, error) {
 	key := ""
 	if r.Key != nil {
 		k, err := r.Key(ctx)
 		if err != nil {
-			return Raw{}, fmt.Errorf("read the Groq key: %w", err)
+			return "", fmt.Errorf("read the Groq key: %w", err)
 		}
 		key = k
 	}
 	if key == "" {
-		return Raw{}, ErrNoKey
+		return "", ErrNoKey
 	}
 	model := Model
 	if r.Model != nil {
 		model = r.Model(ctx)
 	}
-	content, err := r.ask(ctx, key, model, jpeg, prompt(categories), true)
+	content, err := r.ask(ctx, key, model, jpeg, words, true)
 	var refused *groq.Refused
 	if model != Model && (errors.Is(err, errModelGone) || errors.As(err, &refused)) {
 		slog.WarnContext(ctx, "The chosen AI model is gone or refused, the default was used", "chosen", model, "default", Model, "error", err)
-		content, err = r.ask(ctx, key, Model, jpeg, prompt(categories), true)
+		content, err = r.ask(ctx, key, Model, jpeg, words, true)
 	}
 	if errors.Is(err, errModelGone) {
-		return Raw{}, ErrUnreadable
+		return "", ErrUnreadable
 	}
-	if err != nil {
-		return Raw{}, err
-	}
-	return parseRaw(content)
+	return content, err
 }
 
 // Try checks that a model can read a picture, before it is chosen: a small blank picture and a one line ask. Any

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 
+import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { DateField, todayIst } from "@/components/shared/date-field";
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { FormModal } from "@/components/shared/form-modal";
@@ -93,8 +94,8 @@ export function SettleDialog({ open, onOpenChange, partners, start, recordAny, m
           <FormField id="settle-amount" label="Amount" error={fields.amount_paise}>
             <PriceInput id="settle-amount" value={amount} onChange={setAmount} aria-invalid={fields.amount_paise ? true : undefined} className="h-11 sm:h-9" />
           </FormField>
-          <FormField id="settle-mode" label="Paid with" error={fields.payment_mode}>
-            <PxSelect id="settle-mode" value={mode} onChange={setMode} items={PAY_MODES} className="h-11 sm:h-9" />
+          <FormField id="settle-mode" label="Paid with" error={fields.payment_mode} className="sm:col-span-2">
+            <ChoiceToggle label="Paid with" options={PAY_MODES} value={mode} onChange={setMode} describedBy={fields.payment_mode ? "settle-mode-error" : undefined} className="grid-cols-2 sm:grid-cols-3" />
           </FormField>
         </div>
         <FormField id="settle-day" label="Day it was paid" error={fields.paid_on}>

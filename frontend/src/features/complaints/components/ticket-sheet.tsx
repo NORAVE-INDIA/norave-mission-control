@@ -18,6 +18,7 @@ import { formatDateIst, formatStamp } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { useTicket, useTicketAction } from "../api/hooks";
+import { replyFacts } from "../lib/reply-facts";
 import { TOPIC_WORDS, type TicketDetail, clockText, ticketStateText } from "../api/schemas";
 import { ClockMark } from "./clock-mark";
 
@@ -67,7 +68,7 @@ function Answer({ ticket, onDone }: { ticket: TicketDetail; onDone: (m: string) 
     which.mutate({ id: ticket.id, text }, { onSuccess: () => { setText(""); onDone(done); } });
   return (
     <div className="grid gap-2 border-t border-border p-4 sm:p-5">
-      <LabelRow htmlFor={id} label="Your words" ai={canReply ? { field: "support.reply", value: text, onChange: setText, disabled: busy } : undefined} />
+      <LabelRow htmlFor={id} label="Your words" ai={canReply ? { field: "support.reply", value: text, onChange: setText, disabled: busy, facts: replyFacts(ticket) } : undefined} />
       <Textarea id={id} value={text} maxLength={MAX} rows={4} disabled={busy} onChange={(e) => setText(e.target.value)} aria-describedby={`${id}-n`} />
       <p id={`${id}-n`} className="text-xs text-muted-foreground">
         A reply is emailed to the shopper and shows on their order. A note stays with the team, for a phone call or an email reply. {text.length} of {MAX}.
