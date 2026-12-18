@@ -1,8 +1,8 @@
 "use client";
 
-import { Map as MapIcon, MapPinned, Search, Upload } from "lucide-react";
+import { AlarmClock, CalendarClock, CalendarOff, Map as MapIcon, MapPinned, Phone, Search, Upload } from "lucide-react";
 import Link from "next/link";
-import { memo, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { SwipeRow } from "@/components/shared/swipe-row";
@@ -10,7 +10,6 @@ import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
-import { Badge } from "@/components/ui/badge";
 import { DownloadMenu } from "@/components/shared/download-menu";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
@@ -20,29 +19,57 @@ import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
 import { useDownloadLeads, useLeads, useLeadsSummary } from "../api/hooks";
-import { LEAD_STATUSES, type Lead } from "../api/schemas";
-import { followUpText, kindLabel, statusLabel } from "../lib/contact";
+import { LEAD_STATUSES, type Lead, type LeadStatus } from "../api/schemas";
+import { followUpText, kindLabel } from "../lib/contact";
 import { FindPlacesSheet } from "./find-places-sheet";
 import { ImportCsvDialog } from "./import-csv-dialog";
 import { LeadAddress } from "./lead-address";
+import { KindIcon, LeadStatusMark, STATUS_ICONS } from "./lead-marks";
 import { LeadSheet } from "./lead-sheet";
 import { MapsSearchSheet } from "./maps-search-sheet";
 
 const BUTTON = "h-11 px-4 sm:h-9";
 
-const StatusBadge = memo(function StatusBadge({ status }: { status: string }) {
-  return (
-    <Badge variant={status === "partner" ? "default" : "outline"} className={cn(status === "not_interested" && "text-muted-foreground")}>
-      {statusLabel(status)}
-    </Badge>
-  );
-});
-
 function Name({ lead }: { lead: Lead }) {
   return (
-    <span className="grid min-w-0">
-      <span className="font-medium text-foreground">{lead.name}</span>
-      <span className="truncate text-xs text-muted-foreground">{[kindLabel(lead.kind), lead.category].filter(Boolean).join(", ")}</span>
+    <span className="flex min-w-0 items-center gap-3">
+      <KindIcon kind={lead.kind} />
+      <span className="grid min-w-0">
+        <span className="font-medium text-foreground">{lead.name}</span>
+        <span className="truncate text-xs text-muted-foreground">{[kindLabel(lead.kind), lead.category].filter(Boolean).join(", ")}</span>
+      </span>
+    </span>
+  );
+}
+
+/** Today in IST as YYYY-MM-DD, the form a follow up day is kept in. */
+function todayIst(): string {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
+/** When to follow up (E10c): a calendar mark, red with an alarm once the day has passed, quiet when not set. */
+function FollowUp({ day }: { day: string }) {
+  const set = /^\d{4}-\d{2}-\d{2}$/.test(day);
+  const late = set && day < todayIst();
+  const Icon = !set ? CalendarOff : late ? AlarmClock : CalendarClock;
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 text-sm whitespace-nowrap tabular-nums", !set && "text-muted-foreground", late && "text-danger")}>
+      <Icon aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
+      {followUpText(day)}
+    </span>
+  );
+}
+
+function TabIcon({ status }: { status: LeadStatus }) {
+  const Icon = STATUS_ICONS[status];
+  return <Icon aria-hidden className="size-3.5" strokeWidth={1.5} />;
+}
+
+function PhoneCell({ phone }: { phone: string }) {
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 text-sm", !phone && "text-muted-foreground")}>
+      <Phone aria-hidden className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} />
+      {phone || "None"}
     </span>
   );
 }
@@ -76,9 +103,9 @@ export function LeadsView() {
         ),
       },
       { id: "address", header: "Address", className: "min-w-[14rem] max-w-[28rem]", cell: (r) => <LeadAddress address={r.address} city={r.city} className="text-sm" /> },
-      { id: "phone", header: "Phone", className: "whitespace-nowrap tabular-nums", cell: (r) => <span className="text-sm">{r.phone || "None"}</span> },
-      { id: "status", header: "Where it stands", cell: (r) => <StatusBadge status={r.status} /> },
-      { id: "follow", header: "Follow up", cell: (r) => <span className="text-sm tabular-nums">{followUpText(r.next_follow_up)}</span> },
+      { id: "phone", header: "Phone", className: "whitespace-nowrap tabular-nums", cell: (r) => <PhoneCell phone={r.phone} /> },
+      { id: "status", header: "Where it stands", cell: (r) => <LeadStatusMark status={r.status} /> },
+      { id: "follow", header: "Follow up", cell: (r) => <FollowUp day={r.next_follow_up} /> },
     ],
     [],
   );
@@ -132,7 +159,8 @@ export function LeadsView() {
           <TabsList aria-label="Leads by where they stand" className="w-max">
             <TabsTab value="">All {summary.data ? summary.data.total : ""}</TabsTab>
             {LEAD_STATUSES.map((s) => (
-              <TabsTab key={s.value} value={s.value}>
+              <TabsTab key={s.value} value={s.value} className="gap-1.5">
+                <TabIcon status={s.value} />
                 {s.label} {counts[s.value] ?? ""}
               </TabsTab>
             ))}
@@ -175,10 +203,10 @@ export function LeadsView() {
               <button type="button" onClick={() => setOpen(r)} className="grid w-full gap-2 text-left">
                 <Name lead={r} />
                 <LeadAddress address={r.address} city={r.city} className="text-sm text-muted-foreground" />
-                <span className="text-sm tabular-nums text-muted-foreground">{r.phone || "No phone listed"}</span>
-                <span className="flex flex-wrap items-center gap-2">
-                  <StatusBadge status={r.status} />
-                  {r.next_follow_up ? <span className="text-xs text-muted-foreground">Follow up {followUpText(r.next_follow_up)}</span> : null}
+                <PhoneCell phone={r.phone} />
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <LeadStatusMark status={r.status} />
+                  {r.next_follow_up ? <FollowUp day={r.next_follow_up} /> : null}
                 </span>
               </button>
             )}

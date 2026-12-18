@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarCheck, CircleDot, CircleOff, ExternalLink, Factory, Globe, Handshake, MessageCircle, MessageSquareReply, Phone, Send, Shapes, Store } from "lucide-react";
+import { ExternalLink, Globe, MessageCircle, Phone } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
@@ -20,10 +20,9 @@ import { formatStamp } from "@/lib/format";
 import { useDeleteLead, useUpdateLead } from "../api/hooks";
 import { LEAD_KINDS, LEAD_STATUSES, type Lead } from "../api/schemas";
 import { leadFacts, ratingText, telHref, webHref, whatsappHref } from "../lib/contact";
+import { KIND_ICONS, STATUS_ICONS } from "./lead-marks";
 
 /** Where a lead stands and what it is, one tap each (E8e). */
-const STATUS_ICONS = { new: CircleDot, contacted: Send, replied: MessageSquareReply, visiting: CalendarCheck, partner: Handshake, not_interested: CircleOff } as const;
-const KIND_ICONS = { supplier: Factory, shop: Store, other: Shapes } as const;
 const STATUS_CHOICES = LEAD_STATUSES.map((o) => ({ ...o, icon: STATUS_ICONS[o.value] }));
 const KIND_CHOICES = LEAD_KINDS.map((o) => ({ ...o, icon: KIND_ICONS[o.value] }));
 
