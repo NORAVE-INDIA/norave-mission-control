@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { LoadFailed } from "@/components/shared/empty-state";
 import { KpiTile, KpiTileSkeleton } from "@/components/shared/kpi-tile";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
@@ -94,27 +95,32 @@ export function AmazonView() {
         ) : null}
       </div>
 
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {summary.isPending ? (
-          [0, 1, 2, 3].map((i) => <KpiTileSkeleton key={i} />)
-        ) : (
-          <>
-            <KpiTile label="Products checked" icon={ListChecks} value={last ? String(s?.products ?? 0) : null} emptyText="No check yet" />
-            <KpiTile label="Differ from Amazon" icon={TriangleAlert} value={last ? String(s?.differs ?? 0) : null} emptyText="No check yet" />
-            <KpiTile label="Match Amazon" icon={CircleCheck} value={last ? String(s?.match ?? 0) : null} emptyText="No check yet" />
-            <KpiTile label="Not on Amazon" icon={CircleOff} value={last ? String(s?.not_on_amazon ?? 0) : null} emptyText="No check yet" />
-          </>
-        )}
-      </div>
-      {summary.error ? <p className="mb-4 text-sm text-danger">{errorMessage(summary.error)}</p> : null}
-
-      <Tabs value={tab} onValueChange={(v) => router.replace(v === "checks" ? `${pathname}?tab=checks` : pathname, { scroll: false })}>
-        <TabsList aria-label="Amazon views" className="mb-4">
-          <TabsTab value="products">Products</TabsTab>
-          <TabsTab value="checks">Check log</TabsTab>
-        </TabsList>
-      </Tabs>
-      {tab === "checks" ? <CheckLog /> : <AmazonProducts hasCheck={Boolean(last)} canCheck={canCheck} onUpload={() => setUploading(true)} />}
+      {/* A summary that did not load says so, never tiles or a list reading "No check yet". */}
+      {summary.error && !s ? (
+        <LoadFailed icon={TriangleAlert} title="The Amazon check did not load" error={summary.error} onRetry={() => void summary.refetch()} />
+      ) : (
+        <>
+          <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {summary.isPending ? (
+              [0, 1, 2, 3].map((i) => <KpiTileSkeleton key={i} />)
+            ) : (
+              <>
+                <KpiTile label="Products checked" icon={ListChecks} value={last ? String(s?.products ?? 0) : null} emptyText="No check yet" href={last ? "/amazon" : undefined} />
+                <KpiTile label="Differ from Amazon" icon={TriangleAlert} value={last ? String(s?.differs ?? 0) : null} emptyText="No check yet" href={last ? "/amazon?state=differs" : undefined} />
+                <KpiTile label="Match Amazon" icon={CircleCheck} value={last ? String(s?.match ?? 0) : null} emptyText="No check yet" href={last ? "/amazon?state=match" : undefined} />
+                <KpiTile label="Not on Amazon" icon={CircleOff} value={last ? String(s?.not_on_amazon ?? 0) : null} emptyText="No check yet" href={last ? "/amazon?state=not_on_amazon" : undefined} />
+              </>
+            )}
+          </div>
+          <Tabs value={tab} onValueChange={(v) => router.replace(v === "checks" ? `${pathname}?tab=checks` : pathname, { scroll: false })}>
+            <TabsList aria-label="Amazon views" className="mb-4">
+              <TabsTab value="products">Products</TabsTab>
+              <TabsTab value="checks">Check log</TabsTab>
+            </TabsList>
+          </Tabs>
+          {tab === "checks" ? <CheckLog /> : <AmazonProducts hasCheck={Boolean(last)} canCheck={canCheck} onUpload={() => setUploading(true)} />}
+        </>
+      )}
 
       <UploadReportDialog open={uploading} onOpenChange={setUploading} onDone={(n) => setNotice(n === 0 ? "Report compared. Every product matches." : `Report compared. ${n} ${n === 1 ? "product needs" : "products need"} a look.`)} />
     </>

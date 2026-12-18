@@ -23,6 +23,8 @@ export type AiWords = {
   fill?: () => Promise<AiAnswer>;
   /** Where a Write it for me answer came from, said under the box. */
   fillFrom?: string;
+  /** What the person does with the words next: save them (the default), or send them, like a first message (E8e). */
+  verb?: "save" | "send";
 };
 
 export type AiAction = "rephrase" | "shorter" | "brief" | "luxury" | "fill";
@@ -68,7 +70,16 @@ export function AiWordsMenu({ label, ai }: { label: string; ai: AiWords }) {
         }
         setBefore(was);
         ai.onChange(d.text);
-        setNote(d.problems.length ? `Check before saving: ${d.problems.join(" ")}` : action === "fill" ? `Written from ${ai.fillFrom ?? "what is on the screen"}. Read it, then save.` : "A suggestion. Save keeps it.");
+        const send = ai.verb === "send";
+        setNote(
+          d.problems.length
+            ? `Check before ${send ? "sending" : "saving"}: ${d.problems.join(" ")}`
+            : action === "fill"
+              ? `Written from ${ai.fillFrom ?? "what is on the screen"}. Read it, then ${send ? "send" : "save"}.`
+              : send
+                ? "A suggestion. Send it when it reads right."
+                : "A suggestion. Save keeps it.",
+        );
       },
       onError: (e) => setNote(errorMessage(e)),
     });

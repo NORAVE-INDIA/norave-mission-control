@@ -4,12 +4,11 @@ import { MarkAllSeen, NewsElsewhere, RowDot } from "@/features/news/components/n
 import { ListChecks } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination, pageCount } from "@/components/shared/pagination";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
-import { errorMessage } from "@/lib/api/client";
 
 import { useLists } from "../api/hooks";
 import type { ListRow } from "../api/schemas";
@@ -75,7 +74,7 @@ export function ListsView() {
           <EntityTableSkeleton columns={6} />
         </div>
       ) : lists.error ? (
-        <p role="alert" className="text-sm text-danger">{errorMessage(lists.error)}</p>
+        <LoadFailed icon={ListChecks} title="The lists did not load" error={lists.error} onRetry={() => void lists.refetch()} />
       ) : rows.length === 0 ? (
         <div className="border border-border">
           <EmptyState icon={ListChecks} title="No list has people yet" text="A list appears here when the first person joins it from a product that is not open yet." />

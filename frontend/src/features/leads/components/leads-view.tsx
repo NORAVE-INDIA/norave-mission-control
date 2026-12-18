@@ -6,7 +6,7 @@ import { memo, useMemo, useState } from "react";
 
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { SwipeRow } from "@/components/shared/swipe-row";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
@@ -65,7 +65,16 @@ export function LeadsView() {
 
   const columns = useMemo<Column<Lead>[]>(
     () => [
-      { id: "name", header: "Name", cell: (r) => <Name lead={r} /> },
+      {
+        id: "name",
+        header: "Name",
+        // A button, so a keyboard can open the lead too; the row opens it with the mouse.
+        cell: (r) => (
+          <button type="button" onClick={() => setOpen(r)} className="text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            <Name lead={r} />
+          </button>
+        ),
+      },
       { id: "address", header: "Address", className: "min-w-[14rem] max-w-[28rem]", cell: (r) => <LeadAddress address={r.address} city={r.city} className="text-sm" /> },
       { id: "phone", header: "Phone", className: "whitespace-nowrap tabular-nums", cell: (r) => <span className="text-sm">{r.phone || "None"}</span> },
       { id: "status", header: "Where it stands", cell: (r) => <StatusBadge status={r.status} /> },
@@ -137,13 +146,21 @@ export function LeadsView() {
           <EntityTableSkeleton columns={5} />
         </div>
       ) : list.error ? (
-        <p role="alert" className="text-sm text-danger">{errorMessage(list.error)}</p>
+        <LoadFailed icon={MapPinned} title="The leads did not load" error={list.error} onRetry={() => void list.refetch()} />
       ) : list.data.items.length === 0 ? (
         <EmptyState
           icon={MapPinned}
           title={q || status ? "No lead matches" : "No leads yet"}
           text={q || status ? "Try other words or another tab." : "Find places on Google or import a CSV of shops and makers."}
-          action={canManage && !q && !status ? <Button className={BUTTON} onClick={() => (scraper ? setMapping(true) : connected ? setFinding(true) : setImporting(true))}>{scraper ? "Search Google Maps" : connected ? "Find places" : "Import CSV"}</Button> : undefined}
+          action={
+            q || status ? (
+              <Button variant="outline" className={BUTTON} onClick={() => go({ q: "", status: "", page: "" })}>
+                Show every lead
+              </Button>
+            ) : canManage ? (
+              <Button className={BUTTON} onClick={() => (scraper ? setMapping(true) : connected ? setFinding(true) : setImporting(true))}>{scraper ? "Search Google Maps" : connected ? "Find places" : "Import CSV"}</Button>
+            ) : undefined
+          }
         />
       ) : (
         <>
@@ -154,7 +171,8 @@ export function LeadsView() {
             rowKey={(r) => r.id}
             onRowClick={setOpen}
             renderCard={(r) => (
-              <div className="grid gap-2">
+              // The whole card opens the lead: on a phone it is the only way in.
+              <button type="button" onClick={() => setOpen(r)} className="grid w-full gap-2 text-left">
                 <Name lead={r} />
                 <LeadAddress address={r.address} city={r.city} className="text-sm text-muted-foreground" />
                 <span className="text-sm tabular-nums text-muted-foreground">{r.phone || "No phone listed"}</span>
@@ -162,7 +180,7 @@ export function LeadsView() {
                   <StatusBadge status={r.status} />
                   {r.next_follow_up ? <span className="text-xs text-muted-foreground">Follow up {followUpText(r.next_follow_up)}</span> : null}
                 </span>
-              </div>
+              </button>
             )}
           />
           <Pagination page={page} size={size} total={list.data.total} onPageChange={(p) => go({ page: String(p) })} onSizeChange={(n) => go({ size: String(n), page: "" })} />

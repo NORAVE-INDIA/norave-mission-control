@@ -6,12 +6,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { memo, useCallback, useMemo } from "react";
 
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { Pagination } from "@/components/shared/pagination";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
-import { errorMessage } from "@/lib/api/client";
 
 import { useAmazonProducts } from "../api/hooks";
 import type { AmazonProductRow } from "../api/schemas";
@@ -94,9 +93,20 @@ export function AmazonProducts({ hasCheck, canCheck, onUpload }: { hasCheck: boo
       {list.isPending ? (
         <EntityTableSkeleton columns={4} />
       ) : list.error ? (
-        <p className="text-sm text-danger">{errorMessage(list.error)}</p>
+        <LoadFailed icon={PackageSearch} title="The products did not load" error={list.error} onRetry={() => void list.refetch()} />
       ) : list.data.items.length === 0 ? (
-        <EmptyState icon={PackageSearch} title="Nothing here" text="No product of the last check is in this group." />
+        <EmptyState
+          icon={PackageSearch}
+          title="Nothing here"
+          text="No product of the last check is in this group."
+          action={
+            state ? (
+              <Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => go({ state: "", page: "" })}>
+                Show every product
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <>
           <EntityTable

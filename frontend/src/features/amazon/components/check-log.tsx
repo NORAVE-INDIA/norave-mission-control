@@ -1,10 +1,9 @@
 "use client";
 
 import { History } from "lucide-react";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { Pagination } from "@/components/shared/pagination";
-import { errorMessage } from "@/lib/api/client";
 import { formatStamp } from "@/lib/format";
 
 import { useAmazonChecks } from "../api/hooks";
@@ -33,7 +32,7 @@ export function CheckLog() {
   const { page, size, go } = useListParams();
   const checks = useAmazonChecks(page, size);
   if (checks.isPending) return <EntityTableSkeleton columns={4} />;
-  if (checks.error) return <p className="text-sm text-danger">{errorMessage(checks.error)}</p>;
+  if (checks.error) return <LoadFailed icon={History} title="The check log did not load" error={checks.error} onRetry={() => void checks.refetch()} />;
   if (checks.data.items.length === 0) return <EmptyState icon={History} title="No checks yet" text="Each upload and each read from Amazon shows here for 90 days." />;
   return (
     <div className="grid gap-4">

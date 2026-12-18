@@ -1,14 +1,15 @@
 "use client";
 
-import { ExternalLink, Globe, MessageCircle, Phone } from "lucide-react";
+import { CalendarCheck, CircleDot, CircleOff, ExternalLink, Factory, Globe, Handshake, MessageCircle, MessageSquareReply, Phone, Send, Shapes, Store } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 
+import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { DateField } from "@/components/shared/date-field";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DetailSheet } from "@/components/shared/detail-sheet";
 import { FormField } from "@/components/shared/form-field";
-import { PxSelect } from "@/components/shared/px-select";
+import { LabelRow } from "@/components/shared/restore-default";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useSession } from "@/features/auth/components/session-provider";
@@ -18,7 +19,13 @@ import { formatStamp } from "@/lib/format";
 
 import { useDeleteLead, useUpdateLead } from "../api/hooks";
 import { LEAD_KINDS, LEAD_STATUSES, type Lead } from "../api/schemas";
-import { ratingText, telHref, webHref, whatsappHref } from "../lib/contact";
+import { leadFacts, ratingText, telHref, webHref, whatsappHref } from "../lib/contact";
+
+/** Where a lead stands and what it is, one tap each (E8e). */
+const STATUS_ICONS = { new: CircleDot, contacted: Send, replied: MessageSquareReply, visiting: CalendarCheck, partner: Handshake, not_interested: CircleOff } as const;
+const KIND_ICONS = { supplier: Factory, shop: Store, other: Shapes } as const;
+const STATUS_CHOICES = LEAD_STATUSES.map((o) => ({ ...o, icon: STATUS_ICONS[o.value] }));
+const KIND_CHOICES = LEAD_KINDS.map((o) => ({ ...o, icon: KIND_ICONS[o.value] }));
 
 const LINK = "inline-flex min-h-11 items-center gap-2 border border-border px-3 text-sm text-foreground transition-colors hover:bg-surface sm:min-h-9";
 
@@ -80,6 +87,26 @@ function Facts({ lead }: { lead: Lead }) {
   );
 }
 
+/** A first WhatsApp message (E8e): written by AI from the lead as it is on screen, never saved, sent from the person's own WhatsApp. */
+function FirstMessage({ lead }: { lead: Lead }) {
+  const id = useId();
+  const [text, setText] = useState("");
+  const send = whatsappHref(lead.phone, text);
+  return (
+    <div className="grid gap-1.5 border-t border-border pt-4">
+      <LabelRow htmlFor={id} label="First message" className="text-sm" ai={{ field: "lead.message", value: text, onChange: setText, facts: leadFacts(lead), fillFrom: "the lead and its notes", verb: "send" }} />
+      <Textarea id={id} value={text} maxLength={600} rows={4} onChange={(e) => setText(e.target.value)} aria-describedby={`${id}-hint`} />
+      <p id={`${id}-hint`} className="text-xs text-muted-foreground">Not saved. {send ? "WhatsApp opens with it typed in, ready to send." : "No mobile number is saved, so copy it from here."}</p>
+      {send && text.trim() ? (
+        <a href={send} target="_blank" rel="noopener noreferrer" className={`${LINK} w-fit`}>
+          <MessageCircle aria-hidden className="size-4" strokeWidth={1.5} />
+          Send on WhatsApp
+        </a>
+      ) : null}
+    </div>
+  );
+}
+
 type FormState = { kind: string; status: string; notes: string; next_follow_up: string };
 
 /** One lead: ways to reach them, the facts, and the follow up (state, notes, next date). */
@@ -101,12 +128,13 @@ function LeadForm({ lead, canManage, onClose }: { lead: Lead; canManage: boolean
       <div className="grid gap-5 p-4 sm:p-5">
         <ContactLinks lead={lead} />
         <Facts lead={lead} />
+        {!canManage ? <p className="text-sm text-muted-foreground">Owners, admins and operations change leads and write to them. You can read this one.</p> : null}
         <div className="grid gap-4 sm:grid-cols-2">
-          <FormField id={ids.status} label="Where it stands">
-            <PxSelect id={ids.status} value={form.status} items={LEAD_STATUSES} onChange={(v) => set({ status: v })} disabled={!canManage} />
+          <FormField id={ids.status} label="Where it stands" className="sm:col-span-2">
+            <ChoiceToggle label="Where it stands" options={STATUS_CHOICES} value={form.status} onChange={(v) => set({ status: v })} disabled={!canManage} className="grid-cols-2 sm:grid-cols-3" />
           </FormField>
-          <FormField id={ids.kind} label="Kind">
-            <PxSelect id={ids.kind} value={form.kind} items={LEAD_KINDS} onChange={(v) => set({ kind: v })} disabled={!canManage} />
+          <FormField id={ids.kind} label="Kind" className="sm:col-span-2">
+            <ChoiceToggle label="Kind" options={KIND_CHOICES} value={form.kind} onChange={(v) => set({ kind: v })} disabled={!canManage} className="grid-cols-1 sm:grid-cols-3" />
           </FormField>
           <FormField id={ids.date} label="Next follow up">
             <DateField id={ids.date} label="Next follow up" placeholder="Not set" clearable value={form.next_follow_up} onChange={(v) => set({ next_follow_up: v })} disabled={!canManage} />
@@ -116,6 +144,7 @@ function LeadForm({ lead, canManage, onClose }: { lead: Lead; canManage: boolean
           <Textarea id={ids.notes} value={form.notes} maxLength={2000} rows={5} onChange={(e) => set({ notes: e.target.value })} disabled={!canManage} />
         </FormField>
         {update.error ? <p role="alert" className="text-sm text-danger">{errorMessage(update.error)}</p> : null}
+        {canManage ? <FirstMessage lead={{ ...lead, kind: form.kind, notes: form.notes }} /> : null}
         {/* Phase 11a: a lead NORAVÉ buys from becomes a vendor; a second tap opens the one already made. */}
         <div className="grid gap-2 border-t border-border pt-4">
           {can("vendors.manage") ? (

@@ -12,11 +12,18 @@ export function telHref(phone: string): string | null {
  * A WhatsApp chat link. WhatsApp wants the number with its country code and no plus sign: a 10 digit
  * mobile number or one written with a leading 0 gets the home country code in front.
  */
-export function whatsappHref(phone: string): string | null {
+export function whatsappHref(phone: string, text = ""): string | null {
   let d = phone.replace(/\D/g, "");
   if (d.length === 11 && d.startsWith("0")) d = d.slice(1);
   if (d.length === 10) d = `91${d}`;
-  return d.length >= 11 && d.length <= 15 ? `https://wa.me/${d}` : null;
+  if (d.length < 11 || d.length > 15) return null;
+  // WhatsApp opens the chat with these words typed in, ready to send.
+  return `https://wa.me/${d}${text.trim() ? `?text=${encodeURIComponent(text.trim())}` : ""}`;
+}
+
+/** What Write it for me knows of a lead for a first message (E8e): who they are and the team's notes, nothing else. */
+export function leadFacts(lead: { name: string; kind: string; category: string; notes: string }): string {
+  return [`Business: ${lead.name}`, `Kind: ${kindLabel(lead.kind)}`, lead.category ? `Category: ${lead.category}` : "", lead.notes.trim() ? `Notes: ${lead.notes.trim().slice(0, 1000)}` : ""].filter(Boolean).join("\n");
 }
 
 /** A web address with its scheme, or null when it is not a usable link. */

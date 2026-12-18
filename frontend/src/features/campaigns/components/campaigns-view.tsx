@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { memo, useEffect } from "react";
 
 import { DebouncedSearch } from "@/components/shared/debounced-search";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
@@ -14,7 +14,6 @@ import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useSession } from "@/features/auth/components/session-provider";
 import { MarkAllSeen, NewsElsewhere, RowDot } from "@/features/news/components/news-bits";
-import { errorMessage } from "@/lib/api/client";
 import { thisMonth } from "@/lib/month";
 import { cn } from "@/lib/utils";
 
@@ -147,11 +146,20 @@ export function CampaignsView() {
           {list.isPending ? (
             <CampaignsSkeleton />
           ) : list.error ? (
-            <p role="alert" className="text-sm text-danger">{errorMessage(list.error)}</p>
+            <LoadFailed icon={Flag} title="The campaigns did not load" error={list.error} onRetry={() => void list.refetch()} />
           ) : items.length === 0 ? (
             <div className="border border-border">
               {q ? (
-                <EmptyState icon={Flag} title="Nothing matches" text={`No campaign has "${q}" in its title or code.`} />
+                <EmptyState
+                  icon={Flag}
+                  title="Nothing matches"
+                  text={`No campaign has "${q}" in its title or code.`}
+                  action={
+                    <Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => go({ q: "" })}>
+                      Show every campaign
+                    </Button>
+                  }
+                />
               ) : (
                 <EmptyState icon={Flag} title="No campaigns yet" text={editable ? "Make the first with New campaign." : "Campaigns appear here once an owner, admin or editor makes one."} />
               )}

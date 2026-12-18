@@ -158,4 +158,10 @@ func TestFillRoute(t *testing.T) {
 	if strings.Contains(sent, "thank them") || !strings.Contains(sent, "where most people stop") {
 		t.Errorf("the funnel is read its own way, not as a reply: %s", sent)
 	}
+	if rec := post("operations", `{"field":"lead.message","action":"fill","text":"Business: Agra Leather Works\nKind: Maker or supplier"}`); rec.Code != http.StatusOK || !strings.Contains(sent, "minimum order") {
+		t.Errorf("operations may have a first message to a lead written: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := post("finance", `{"field":"lead.message","action":"fill","text":"Business: Agra Leather Works"}`); rec.Code != http.StatusForbidden {
+		t.Errorf("finance only reads leads, so cannot ask: %d", rec.Code)
+	}
 }

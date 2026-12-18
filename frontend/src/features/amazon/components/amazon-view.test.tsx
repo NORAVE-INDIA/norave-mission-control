@@ -29,6 +29,22 @@ function show() {
 }
 
 describe("AmazonView", () => {
+  it("opens each count's own list from its tile once there is a check", async () => {
+    stubApi([summary({ connected: true, last_check: CHECK, products: 2, differs: 1, match: 1 }), products]);
+    show();
+    expect(await screen.findByRole("link", { name: /Differ from Amazon/ })).toHaveAttribute("href", "/amazon?state=differs");
+    expect(screen.getByRole("link", { name: /Match Amazon/ })).toHaveAttribute("href", "/amazon?state=match");
+    expect(screen.getByRole("link", { name: /Not on Amazon/ })).toHaveAttribute("href", "/amazon?state=not_on_amazon");
+  });
+
+  it("offers Try again when the check did not load, never tiles saying no check yet", async () => {
+    stubApi([(u) => (u.endsWith("/v1/amazon/summary") ? [503, { error: { code: "DOWN", message: "Mission Control could not be reached." } }] : undefined), products]);
+    show();
+    expect(await screen.findByText("The Amazon check did not load")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(screen.queryByText("No check yet")).not.toBeInTheDocument();
+  });
+
   it("before any check, says so and offers the upload to people who may check", async () => {
     stubApi([summary({}), (u) => (u.includes("/v1/amazon/products?") ? [200, { items: [], total: 0, page: 1, size: 20 }] : undefined)]);
     show();

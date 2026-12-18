@@ -4,7 +4,7 @@ import { ShoppingBasket } from "lucide-react";
 import Link from "next/link";
 import { useEffect } from "react";
 
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import {
   type Column,
   EntityTable,
@@ -100,7 +100,7 @@ const COLUMNS: Column<LeftBag>[] = [
  */
 export function BagsLeftView() {
   const { page, size, go } = useListParams();
-  const { data, isPending, error } = useBagsLeft(page, size);
+  const { data, isPending, error, refetch } = useBagsLeft(page, size);
   // Past the last page (bags expired since, or an old link): go to the last page instead of showing nothing.
   const lastPage = Math.max(1, Math.ceil((data?.count ?? 0) / size));
   useEffect(() => {
@@ -116,21 +116,22 @@ export function BagsLeftView() {
         description="Bags with something in them that nobody has changed for a day. Kept for 30 days."
       />
       <div className="flex flex-col gap-8">
-        <StatStrip
-          items={[
-            { label: "Bags", value: data?.count },
-            { label: "Pieces", value: data?.pieces },
-            {
-              label: "Value today",
-              value: data?.value_paise,
-              format: formatPaise,
-            },
-          ]}
-        />
-        {error ? (
-          <p role="alert" className="text-sm text-danger">
-            The bags could not load. Please try again.
-          </p>
+        {/* A list that did not load says so once, never number cards left loading. */}
+        {error && !data ? null : (
+          <StatStrip
+            items={[
+              { label: "Bags", value: data?.count },
+              { label: "Pieces", value: data?.pieces },
+              {
+                label: "Value today",
+                value: data?.value_paise,
+                format: formatPaise,
+              },
+            ]}
+          />
+        )}
+        {error && !data ? (
+          <LoadFailed icon={ShoppingBasket} title="The bags did not load" error={error} onRetry={() => void refetch()} />
         ) : isPending ? (
           <EntityTableSkeleton columns={COLUMNS.length} />
         ) : data.count === 0 ? (

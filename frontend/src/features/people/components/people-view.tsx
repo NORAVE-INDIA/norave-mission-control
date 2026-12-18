@@ -4,15 +4,15 @@ import { UserRound } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { DebouncedSearch } from "@/components/shared/debounced-search";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { PxSelect } from "@/components/shared/px-select";
+import { Button } from "@/components/ui/button";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useMarkSeen } from "@/features/news/api/hooks";
 import { MarkAllSeen, NewsElsewhere } from "@/features/news/components/news-bits";
-import { errorMessage } from "@/lib/api/client";
 import { formatClock, formatDateIst } from "@/lib/format";
 
 import { useLists, usePeople } from "../api/hooks";
@@ -133,10 +133,18 @@ export function PeopleView() {
           <EntityTableSkeleton columns={COLUMNS} wide />
         </div>
       ) : people.error ? (
-        <p role="alert" className="text-sm text-danger">{errorMessage(people.error)}</p>
+        <LoadFailed icon={UserRound} title="People did not load" error={people.error} onRetry={() => void people.refetch()} />
       ) : people.data.people.length === 0 ? (
         <div className="border border-border">
-          <EmptyState icon={UserRound} title={filtered ? "Nobody matches" : "Nobody is here yet"} text={filtered ? "Try another name, number, list or days." : "People appear here as soon as someone leaves their details on a product that is not open yet, or makes an account."} />
+          <EmptyState icon={UserRound} title={filtered ? "Nobody matches" : "Nobody is here yet"} text={filtered ? "Try another name, number, list or days." : "People appear here as soon as someone leaves their details on a product that is not open yet, or makes an account."}
+            action={
+              filtered ? (
+                <Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => go({ q: "", list: "", days: "", account: "", page: "" })}>
+                  Show everyone
+                </Button>
+              ) : undefined
+            }
+          />
         </div>
       ) : (
         <div className="border border-border">
