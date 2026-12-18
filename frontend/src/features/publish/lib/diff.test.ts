@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { DiffChange } from "../api/schemas";
-import { imageChanges, listText, shortText, textOf } from "./diff";
+import { imageChanges, listChanges, shortText, textOf } from "./diff";
 import { allowedAsks, canPublishNow } from "./facts";
 import { toggleVersion } from "./select";
 import { basePath } from "./target";
@@ -13,8 +13,6 @@ describe("diff text", () => {
     expect(textOf(null)).toBe("");
     expect(textOf(5)).toBe("5");
     expect(textOf("x")).toBe("x");
-    expect(listText(["a", "b"])).toBe("a, b");
-    expect(listText([])).toBe("");
   });
   it("cuts at a space and adds three dots", () => {
     expect(shortText("short", 10)).toBe("short");
@@ -74,5 +72,14 @@ describe("addresses", () => {
     expect(basePath({ kind: "product", id: "a b" })).toBe("/v1/products/a%20b");
     expect(basePath({ kind: "collection", id: "c" })).toBe("/v1/collections/c");
     expect(basePath({ kind: "site" })).toBe("/v1/site");
+  });
+
+  it("listChanges finds what a list gained and lost, counting repeats", () => {
+    expect(listChanges(["a", "b", "c"], ["a", "b", "c", "d"])).toEqual({ added: ["d"], removed: [] });
+    expect(listChanges(["a", "b"], ["b"])).toEqual({ added: [], removed: ["a"] });
+    expect(listChanges(["a", "a"], ["a"])).toEqual({ added: [], removed: ["a"] });
+    expect(listChanges(["a", "b"], ["b", "a"])).toEqual({ added: [], removed: [] });
+    expect(listChanges(null, ["x"])).toEqual({ added: ["x"], removed: [] });
+    expect(listChanges("a\nb", "a\nb\nc")).toEqual({ added: ["c"], removed: [] });
   });
 });

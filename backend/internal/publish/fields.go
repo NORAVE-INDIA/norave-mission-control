@@ -1,6 +1,7 @@
 package publish
 
-// Kinds of value a field holds, which decide how the screen shows a change.
+// Kinds of value a field holds, which decide how the screen shows a change. A list may be kept as text with one
+// item a line (the menu, the pages); the screen then shows only the lines that came and went.
 const (
 	KindText   = "text"
 	KindNumber = "number"
@@ -80,12 +81,12 @@ var SiteFields = []Field{
 	{Key: "hero_asset_id", Label: "Photograph", Kind: KindImage, AltKey: "hero_alt"},
 	{Key: "hero_focus", Label: "Photograph focus point", Kind: KindText},
 	{Key: "footer_note", Label: "Footer note", Kind: KindText},
-	{Key: "footer_social", Label: "Footer social links", Kind: KindText},
-	{Key: "footer_columns", Label: "Footer links", Kind: KindText},
+	{Key: "footer_social", Label: "Footer social links", Kind: KindList},
+	{Key: "footer_columns", Label: "Footer links", Kind: KindList},
 	{Key: "announcement_text", Label: "Announcement", Kind: KindText},
 	{Key: "announcement_href", Label: "Announcement link", Kind: KindText},
 	{Key: "announcement_shown", Label: "Announcement bar", Kind: KindText},
-	{Key: "nav", Label: "Menu", Kind: KindText},
+	{Key: "nav", Label: "Menu", Kind: KindList},
 	{Key: "brand_name", Label: "Store name", Kind: KindText},
 	{Key: "brand_tagline", Label: "Line under the name", Kind: KindText},
 	{Key: "contact_email", Label: "Customer care email", Kind: KindText},
@@ -129,10 +130,10 @@ var SiteFields = []Field{
 	{Key: "mode_state", Label: "Store mode", Kind: KindText},
 	{Key: "mode_title", Label: "Closed page headline", Kind: KindText},
 	{Key: "mode_body", Label: "Closed page message", Kind: KindText},
-	{Key: "redirects", Label: "Redirects", Kind: KindText},
-	{Key: "pages_home", Label: "Home page sections", Kind: KindText},
-	{Key: "pages_media", Label: "Page photographs", Kind: KindText},
-	{Key: "pages_list", Label: "Pages", Kind: KindText},
+	{Key: "redirects", Label: "Redirects", Kind: KindList},
+	{Key: "pages_home", Label: "Home page sections", Kind: KindList},
+	{Key: "pages_media", Label: "Page photographs", Kind: KindList},
+	{Key: "pages_list", Label: "Pages", Kind: KindList},
 }
 
 // FieldKeys lists the keys of a table, for building and checking snapshots.

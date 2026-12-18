@@ -24,11 +24,32 @@ describe("DiffView", () => {
     expect(container.querySelector(".md\\:grid-cols-2")).not.toBeNull();
   });
 
-  it("shows numbers and lists as text, and an empty value as Empty", () => {
-    render(<DiffView changes={[{ field: "gst", label: "GST rate", kind: "number", before: 5, after: 18 }, { field: "sizes", label: "Sizes", kind: "list", before: ["M"], after: ["M", "L"] }, { field: "care", label: "Care phone", kind: "text", before: "", after: "98765" }]} unchangedCount={0} />);
+  it("shows numbers as text, and an empty value as Empty", () => {
+    render(<DiffView changes={[{ field: "gst", label: "GST rate", kind: "number", before: 5, after: 18 }, { field: "care", label: "Care phone", kind: "text", before: "", after: "98765" }]} unchangedCount={0} />);
     expect(screen.getByText("18")).toBeInTheDocument();
-    expect(screen.getByText("M, L")).toBeInTheDocument();
     expect(screen.getByText("Empty")).toBeInTheDocument();
+  });
+
+  it("a list shows only what it gained and lost, never the untouched items struck out", () => {
+    const pages = ["Privacy /pages/privacy", "Terms of use /pages/terms", "About /pages/about"];
+    render(<DiffView changes={[{ field: "pages", label: "Pages", kind: "list", before: pages, after: [...pages, "Gift guide /pages/gift-guide"] }]} unchangedCount={0} />);
+    expect(screen.getByText("Gift guide /pages/gift-guide")).toBeInTheDocument();
+    expect(screen.queryByText("Removed")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Privacy/)).not.toBeInTheDocument();
+  });
+
+  it("a list kept as lines (the pages) shows only the page that went, one a line", () => {
+    const before = "Privacy /pages/privacy\nTerms of use /pages/terms\nGift guide /pages/gift-guide";
+    render(<DiffView changes={[{ field: "pages_list", label: "Pages", kind: "list", before, after: "Privacy /pages/privacy\nTerms of use /pages/terms" }]} unchangedCount={0} />);
+    expect(screen.getByText("Gift guide /pages/gift-guide")).toHaveClass("line-through");
+    expect(screen.queryByText(/Privacy/)).not.toBeInTheDocument();
+  });
+
+  it("a list only put in a new order shows the old and new order", () => {
+    render(<DiffView changes={[{ field: "sizes", label: "Sizes", kind: "list", before: ["S", "M"], after: ["M", "S"] }]} unchangedCount={0} />);
+    expect(screen.getByText("Old order")).toBeInTheDocument();
+    expect(screen.getByText("S, M")).not.toHaveClass("line-through");
+    expect(screen.getByText("M, S")).toBeInTheDocument();
   });
 
   it("labels added, removed and moved pictures in words", () => {
