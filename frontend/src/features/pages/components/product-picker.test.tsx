@@ -1,36 +1,51 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { stubApi } from "@/test/api-mock";
 
 import { ProductPicker } from "./product-picker";
 
-vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => ({ can: () => true, user: null }) }));
+const LINKS = {
+  items: [
+    { kind: "page", label: "Shop", href: "/shop" },
+    { kind: "category", label: "Belts", href: "/collections/belts" },
+    { kind: "product", label: "Classic belt", href: "/products/classic-belt", thumb_url: "https://media.example/belt.jpg" },
+    { kind: "product", label: "Prairie hat", href: "/products/prairie-hat" },
+  ],
+};
 
-const PRODUCTS = { items: [{ id: "x1", name: "Classic belt", slug: "classic-belt", status: "active", variant_count: 1, available_total: 3, stock_state: "ok", updated_at: "2026-11-01T10:00:00Z" }], total: 1, page: 1, size: 100 };
-const reply = (url: string) => (url.includes("/v1/products") ? ([200, PRODUCTS] as [number, unknown]) : undefined);
-
-function show(value: string) {
+function show(value: string, onChange = vi.fn()) {
+  stubApi([(url) => (url.includes("/v1/site/links") ? [200, LINKS] : undefined)]);
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <ProductPicker value={value} disabled={false} onChange={() => {}} />
+      <ProductPicker value={value} disabled={false} onChange={onChange} />
     </QueryClientProvider>,
   );
+  return onChange;
 }
 afterEach(() => vi.unstubAllGlobals());
 
 describe("the product picker", () => {
-  it("says the products are loading, not that one must be chosen", () => {
-    stubApi([() => new Promise(() => {})]);
-    show("");
-    expect(screen.getByRole("combobox")).toHaveTextContent("Loading products");
+  it("shows the chosen product by its name, not its address", async () => {
+    show("classic-belt");
+    expect(await screen.findByText("Classic belt")).toBeInTheDocument();
   });
 
-  it("names a saved product that is not listed instead of showing a bare address", async () => {
-    stubApi([reply]);
+  it("warns when the saved product is no longer on the store", async () => {
     show("cowboy-hat-brown");
-    await waitFor(() => expect(screen.getByRole("combobox")).toBeEnabled());
-    expect(screen.getByRole("combobox")).toHaveTextContent("Not in the list: cowboy-hat-brown");
+    expect(await screen.findByText(/This piece is not on the store now/)).toBeInTheDocument();
+    expect(screen.getByText("A piece not on the store now")).toBeInTheDocument();
+  });
+
+  it("lists only products and hands back the chosen one's address name", async () => {
+    const onChange = show("");
+    await userEvent.click(screen.getByRole("button", { name: /Product/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Choose the product" });
+    expect(within(dialog).queryByText("Belts")).toBeNull();
+    expect(within(dialog).queryByText("Shop")).toBeNull();
+    await userEvent.click(await within(dialog).findByRole("button", { name: /Prairie hat/ }));
+    expect(onChange).toHaveBeenCalledWith("prairie-hat");
   });
 });

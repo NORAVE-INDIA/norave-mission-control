@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { goodPhone, sameBrand, toBrandBody, validateBrand, type BrandValues } from "./brand-form";
 
-const blank: BrandValues = { name: "NORAVE", tagline: "", email: "", phone: "", hours: "", officer: { name: "", designation: "", email: "", phone: "" }, fonts: { heading: "house", body: "inter" }, theme: { greys: "neutral", accent: "red" }, design: "current", frame: { dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "", promise_1: "", promise_2: "", promise_3: "", code_arrived: "", stock_low: "", stock_left: "", offer_ends: "" }, seo: { title: "NORAVE", template: "%s | NORAVE", description: "", aiTrainingOff: false, feedOff: false }, mode: { state: "open", title: "", body: "" } };
+const blank: BrandValues = { name: "NORAVE", tagline: "", email: "", phone: "", hours: "", officer: { name: "", designation: "", email: "", phone: "" }, fonts: { heading: "house", body: "inter" }, theme: { greys: "neutral", accent: "red" }, design: "current", frame: { dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "", promise_1: "", promise_2: "", promise_3: "", code_arrived: "", stock_low: "", stock_left: "", offer_ends: "", delivery_1: "", delivery_2: "", delivery_3: "", delivery_4: "", delivery_read: "" }, seo: { title: "NORAVE", template: "%s | NORAVE", description: "", aiTrainingOff: false, feedOff: false }, mode: { state: "open", title: "", body: "" } };
 
 describe("brand and contact form", () => {
   it("accepts a name alone, and a full set of details", () => {

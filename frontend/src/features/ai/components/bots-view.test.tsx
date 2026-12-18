@@ -28,12 +28,23 @@ function show(ui: React.ReactElement, items: unknown[], extra: Parameters<typeof
 }
 
 describe("AI bots", () => {
+  it("offers Try again when the bots did not load", async () => {
+    stubApi([
+      (url) => (url.endsWith("/v1/ai/models") ? [200, { items: [], choices: [], problem: "", problem_code: "", can_edit: false }] : undefined),
+      (url) => (url.endsWith("/v1/ai/bots") ? [503, { error: { code: "DOWN", message: "Mission Control could not be reached." } }] : undefined),
+    ]);
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><BotsView /></QueryClientProvider>);
+    expect(await screen.findByText("The bots did not load")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
   it("lists every bot with its state, each opening its own page", async () => {
     show(<BotsView />, [bot(), bot({ key: "shorter", name: "Shorter", enabled: false, edited: false, updated_by: "" })]);
     const brief = await screen.findByRole("link", { name: /Brief/ });
     expect(brief).toHaveAttribute("href", "/ai-bots/words_brief");
-    expect(within(brief).getByText("Own words")).toBeInTheDocument();
-    expect(within(screen.getByRole("link", { name: /Shorter/ })).getByText("Off")).toBeInTheDocument();
+    // One mark for phones, one beside the arrow on wider screens.
+    expect(within(brief).getAllByText("Own words")).toHaveLength(2);
+    expect(within(screen.getByRole("link", { name: /Shorter/ })).getAllByText("Off")).toHaveLength(2);
   });
 
   it("colours the bot's variables, warns about one it does not know, and saves the words", async () => {

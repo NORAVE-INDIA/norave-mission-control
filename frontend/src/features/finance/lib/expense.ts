@@ -1,17 +1,41 @@
+import { Banknote, Box, Briefcase, Building2, CircleEllipsis, Coffee, CreditCard, Landmark, Laptop, Megaphone, Package, Plane, Receipt, Smartphone, Store, Truck, type LucideIcon } from "lucide-react";
+
+import type { ChoiceOption } from "@/components/shared/choice-toggle";
 import { formatPaise } from "@/lib/money";
 
 import type { SplitMode } from "../api/expenses";
 
+// The categories Mission Control starts with, by name (E10d). One the team adds later gets the plain receipt.
+const CATEGORY_ICONS: Record<string, LucideIcon> = {
+  "stock purchase": Package,
+  packaging: Box,
+  shipping: Truck,
+  "marketplace fees": Store,
+  "software and tools": Laptop,
+  marketing: Megaphone,
+  "professional fees": Briefcase,
+  "government and filings": Landmark,
+  travel: Plane,
+  office: Building2,
+  "food and refreshments": Coffee,
+};
+
+/** The icon for an expense category, from its name. */
+export function categoryIcon(name: string): LucideIcon {
+  return CATEGORY_ICONS[name.trim().toLowerCase()] ?? Receipt;
+}
+
 /** 100 percent in basis points. */
 export const WHOLE = 10000;
 
-export const PAY_MODES = [
-  { value: "upi", label: "UPI" },
-  { value: "bank", label: "Bank transfer" },
-  { value: "card", label: "Card" },
-  { value: "cash", label: "Cash" },
-  { value: "other", label: "Other" },
-] as const;
+/** How money was paid, picked from cards (2 to 5 choices are cards, not a dropdown). */
+export const PAY_MODES: readonly ChoiceOption<string>[] = [
+  { value: "upi", label: "UPI", icon: Smartphone },
+  { value: "bank", label: "Bank transfer", icon: Landmark },
+  { value: "card", label: "Card", icon: CreditCard },
+  { value: "cash", label: "Cash", icon: Banknote },
+  { value: "other", label: "Other", icon: CircleEllipsis },
+];
 
 export function payModeLabel(v: string): string {
   return PAY_MODES.find((m) => m.value === v)?.label ?? v;

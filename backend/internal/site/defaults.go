@@ -76,10 +76,13 @@ var SiteDefaults = Defaults{
 		Closing:    "Made in small batches. Each piece is numbered.",
 	},
 	// The new store's frame words (Phase 19c): the store's src/lib/frame-words.ts.
-	Frame: Frame{DockHome: "Home", DockOffers: "Offers", DockBag: "Bag", SearchLabel: "Search", SearchPlaceholder: "Search the store",
+	Frame: Frame{DockHome: "Home", DockOffers: "Deals", DockBag: "Bag", SearchLabel: "Search", SearchPlaceholder: "Search the store",
 		Promise1: "Free delivery on every order", Promise2: "One free size exchange", Promise3: "Full refund until it leaves us",
 		CodeArrived: "is with you, and comes off at checkout",
-		StockLow:    "Only a few left", StockLeft: "Only {count} left", OfferEnds: "Offer ends {date}"},
+		StockLow:    "Only a few left", StockLeft: "Only {count} left", OfferEnds: "Offer ends {date}",
+		// The product page's Delivery and returns tab (19f2), from the shipping and refunds pages.
+		Delivery1: "Packed by hand, sent with care", Delivery2: "Pre-orders leave on the date shown",
+		Delivery3: "Tracked to your door, step by step", Delivery4: "Refunds return the way you paid", DeliveryRead: "Read in full"},
 	Home: HomeWords{
 		Eyebrow:  "ESTD 2026",
 		Headline: "Western wear, quietly made.",

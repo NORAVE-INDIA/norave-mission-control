@@ -43,7 +43,10 @@ describe("Stock and batches (D5)", () => {
     expect((await screen.findByText("Ranch Hat a")).closest("a")).toHaveAttribute("href", "/batches/a");
     expect(screen.getByText("Ranch Hat c")).toBeInTheDocument();
     expect(screen.queryByText("Ranch Hat b")).toBeNull();
-    expect(screen.getByText(/1 taking pre-orders, 8 pieces reserved/)).toBeInTheDocument();
+    // Each figure opens the batches it counts; none is due here, so the due figure stays away.
+    expect(screen.getByText("1 taking pre-orders").closest("a")).toHaveAttribute("href", "/batches?show=open");
+    expect(screen.getByText("8 pieces reserved").closest("a")).toHaveAttribute("href", "/batches?show=moving");
+    expect(screen.queryByText(/due soon or late/)).toBeNull();
     expect((await screen.findByText("Orders on the way")).closest("a")).toHaveAttribute("href", "/purchase-orders?state=ordered");
     expect(await screen.findByText("2")).toBeInTheDocument();
     expect(screen.getByText("Without a barcode").closest("a")).toHaveAttribute("href", "/barcodes?tab=none");

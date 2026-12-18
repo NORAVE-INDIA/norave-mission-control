@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 
+import { LabelRow } from "@/components/shared/restore-default";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { FormModal } from "@/components/shared/form-modal";
 import { LetterCount } from "@/components/shared/letter-count";
@@ -13,6 +14,7 @@ import { type Errors, errorsOf, FieldNote } from "@/features/orders/components/o
 import { ApiError } from "@/lib/api/client";
 
 import { type ReviewAnswer, useAnswerReview } from "../api/hooks";
+import { replyFacts } from "../lib/reply-facts";
 import { HIDE_REASONS, MAX_REPLY, type Review, type ReviewAction } from "../api/schemas";
 import type { Done } from "./review-card";
 
@@ -108,7 +110,7 @@ function ReplyForm({ review, onClose, onDone }: { review: Review; onClose: () =>
       onSubmit={submit}
     >
       <div className="grid gap-1.5">
-        <Label htmlFor={`${id}-t`}>Your reply</Label>
+        <LabelRow htmlFor={`${id}-t`} label="Your reply" ai={{ field: "review.reply", value: text, onChange: setText, disabled: answer.isPending, facts: replyFacts(review) }} />
         <Textarea id={`${id}-t`} value={text} rows={5} disabled={answer.isPending} aria-invalid={!!errors.reply} aria-describedby={`${id}-tn`} onChange={(e) => setText(e.target.value)} />
         <p id={`${id}-tn`} className={errors.reply ? "text-xs text-danger" : "text-xs text-muted-foreground"}>
           {errors.reply || (

@@ -19,6 +19,8 @@ type Props<T extends string> = {
   className?: string;
   /** Extra classes for each choice, such as a minimum width. */
   itemClassName?: string;
+  /** The id of the note or error under it, read out with the choice. */
+  describedBy?: string;
 };
 
 /**
@@ -26,7 +28,7 @@ type Props<T extends string> = {
  * between the choices that can be picked. Two columns by default; pass grid classes for more. Used for the home
  * page rail, a piece's pictures or 3D model, and the payments switch.
  */
-export function ChoiceToggle<T extends string>({ label, options, value, onChange, disabled = false, className, itemClassName }: Props<T>) {
+export function ChoiceToggle<T extends string>({ label, options, value, onChange, disabled = false, className, itemClassName, describedBy }: Props<T>) {
   const usable = options.filter((o) => !o.disabled);
   const id = useId();
   const reduce = useReducedMotion();
@@ -36,7 +38,7 @@ export function ChoiceToggle<T extends string>({ label, options, value, onChange
     if (next && next.value !== value) onChange(next.value);
   };
   return (
-    <div role="radiogroup" aria-label={label} className={cn("grid grid-cols-2 gap-1 border border-border bg-surface p-1", className)}>
+    <div role="radiogroup" aria-label={label} aria-describedby={describedBy} className={cn("grid grid-cols-2 gap-1 border border-border bg-surface p-1", className)}>
       {options.map((o) => {
         const on = value === o.value;
         const Icon = o.icon;

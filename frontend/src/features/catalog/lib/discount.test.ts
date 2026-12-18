@@ -16,7 +16,7 @@ describe("code words", () => {
     expect(codeState({ active: false, starts_at: null, ends_at: null }, now).label).toBe("Off");
     expect(codeState({ active: true, starts_at: "2026-12-10T00:00:00Z", ends_at: null }, now)).toMatchObject({ on: false });
     expect(codeState({ active: true, starts_at: null, ends_at: "2026-12-01T00:00:00Z" }, now).label).toMatch(/^Ended/);
-    expect(codeState({ active: true, starts_at: null, ends_at: null }, now)).toEqual({ label: "On", on: true });
+    expect(codeState({ active: true, starts_at: null, ends_at: null }, now)).toEqual({ label: "On", on: true, kind: "on" });
   });
 
   it("keeps every price in whole rupees and never below ₹1", () => {

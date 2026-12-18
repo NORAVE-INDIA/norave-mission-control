@@ -1,12 +1,21 @@
+import { Coffee, Package, Receipt } from "lucide-react";
 import { describe, expect, it } from "vitest";
 
-import { amountWeights, byShares, monthLabel, shiftMonth, splitPreview, thisMonth } from "./expense";
+import { amountWeights, byShares, categoryIcon, monthLabel, shiftMonth, splitPreview, thisMonth } from "./expense";
 
 const three = [
   { id: "a", name: "Simran", weight: 1 },
   { id: "b", name: "Harman", weight: 1 },
   { id: "c", name: "Akash", weight: 1 },
 ];
+
+describe("categoryIcon (E10d)", () => {
+  it("knows the starting categories by name, whatever the case, and gives a new one the receipt", () => {
+    expect(categoryIcon("Stock purchase")).toBe(Package);
+    expect(categoryIcon(" food and refreshments ")).toBe(Coffee);
+    expect(categoryIcon("Photo shoots")).toBe(Receipt);
+  });
+});
 
 describe("byShares, the same split as the server", () => {
   it("gives the odd paisa to the first in order", () => {

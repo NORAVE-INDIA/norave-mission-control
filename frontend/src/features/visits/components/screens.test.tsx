@@ -165,6 +165,38 @@ describe("Funnel", () => {
     expect(within(steps).getByText("12% of visits")).toBeInTheDocument();
     expect(within(steps).queryByText(/240%|100% carried on/)).not.toBeInTheDocument();
   });
+
+  it("reads the funnel in plain words from the numbers on the screen only", async () => {
+    const { calls } = stubApi([
+      (url) => (url.includes("/v1/ai/text") ? [200, { text: "Most people stop before choosing a size.", problems: [] }] : undefined),
+      (url) => (url.includes("/v1/analytics/funnel") ? [200, { steps: [{ key: "visit", label: "Visited the store", count: 200 }, { key: "product", label: "Opened a product", count: 100 }], collections: [] }] : undefined),
+    ]);
+    show(<FunnelView />);
+    await screen.findByRole("list", { name: "Funnel steps" });
+    await userEvent.click(screen.getByRole("button", { name: "Read it for me" }));
+    expect(await screen.findByText("Most people stop before choosing a size.")).toBeInTheDocument();
+    expect(screen.getByText(/Written by AI from the numbers above/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Read it again" })).toBeInTheDocument();
+    const sent = JSON.parse(String(calls.find((c) => c.url.includes("/v1/ai/text"))!.init.body));
+    expect(sent).toMatchObject({ field: "funnel.read", action: "fill" });
+    expect(sent.text).toContain("Opened a product: 100 (50% of the step before carried on)");
+  });
+
+  it("explains days the server will not show and goes back to the usual days", async () => {
+    window.history.replaceState(null, "", "/visitors?from=2025-01-01&to=2026-12-01");
+    stubApi([(url) => (url.includes("/v1/analytics/funnel") ? error(422, "VALIDATION", "Check the days.", { from: "Choose at most 6 months." }) : undefined)]);
+    show(<FunnelView />);
+    expect(await screen.findByText("These days cannot be shown")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show the last 7 days" }));
+    expect(window.location.search).toBe("");
+  });
+
+  it("offers Try again when the funnel did not load for another reason", async () => {
+    stubApi([(url) => (url.includes("/v1/analytics/funnel") ? error(500, "INTERNAL", "Something went wrong.") : undefined)]);
+    show(<FunnelView />);
+    expect(await screen.findByRole("button", { name: /Try again/ })).toBeInTheDocument();
+    expect(screen.queryByText("These days cannot be shown")).not.toBeInTheDocument();
+  });
 });
 
 describe("Visit sheet link to a person", () => {

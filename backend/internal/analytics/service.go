@@ -35,6 +35,9 @@ const (
 // tooLong is the refusal of a range longer than the steps are kept.
 const tooLong = "Choose 6 months or less. The steps are kept for 6 months."
 
+// overYear is the refusal of a range longer than maxDays, on the lists that keep a year.
+const overYear = "Choose a range of a year or less."
+
 // ist is the store's day: every range the screens ask for is whole days in this zone.
 var ist = time.FixedZone("IST", 5*3600+30*60)
 
@@ -188,7 +191,7 @@ func (s *Service) dayRange(from, to string) (time.Time, time.Time, error) {
 		bad["to"] = "The last day cannot be before the first day."
 	}
 	if len(bad) == 0 && t.Sub(f) > maxDays*24*time.Hour {
-		bad["to"] = "Choose a range of a year or less."
+		bad["to"] = overYear
 	}
 	if len(bad) > 0 {
 		return time.Time{}, time.Time{}, invalid(bad)
@@ -392,12 +395,9 @@ func (s *Service) Get(ctx context.Context, id string) (VisitDetail, error) {
 
 // Funnel counts the visits that reached each step in a range of days, overall and per collection.
 func (s *Service) Funnel(ctx context.Context, from, to string) (Funnel, error) {
-	f, t, err := s.dayRange(from, to)
+	f, t, err := s.demandRange(from, to)
 	if err != nil {
 		return Funnel{}, err
-	}
-	if t.Sub(f) > funnelDays*24*time.Hour {
-		return Funnel{}, invalid(map[string]string{"to": tooLong})
 	}
 	row, err := s.q.AnalyticsFunnel(ctx, dbq.AnalyticsFunnelParams{FromAt: f, ToAt: t})
 	if err != nil {

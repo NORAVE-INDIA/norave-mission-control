@@ -154,6 +154,7 @@ type Product struct {
 	Options            Options           `json:"options"`
 	Variants           []Variant         `json:"variants"`
 	Collections        []NameRef         `json:"collections"`
+	InStoreCategory    bool              `json:"-"` // a published category holds it, for Readiness (E3c)
 	SlugHistory        []SlugHistoryItem `json:"slug_history"`
 	Readiness          []ReadinessItem   `json:"readiness"`
 	SkippedImages      int               `json:"skipped_images,omitempty"`
@@ -174,6 +175,7 @@ type ProductSummary struct {
 	AvailableTotal int        `json:"available_total"`
 	StockState     string     `json:"stock_state"`
 	SellState      string     `json:"sell_state"`
+	Categories     []string   `json:"categories"` // names of the categories it is in, as the team sees them
 	UpdatedAt      time.Time  `json:"updated_at"`
 	DeletedAt      *time.Time `json:"deleted_at"`
 	HasUnpublished bool       `json:"has_unpublished_changes"`
@@ -272,6 +274,7 @@ type CollectionSummary struct {
 	Status         string     `json:"status"`
 	Position       int        `json:"position"`
 	ProductCount   int        `json:"product_count"`
+	LiveCount      int        `json:"live_count"` // published products in it
 	CoverThumbURL  *string    `json:"cover_thumb_url"`
 	UpdatedAt      time.Time  `json:"updated_at"`
 	DeletedAt      *time.Time `json:"deleted_at"`

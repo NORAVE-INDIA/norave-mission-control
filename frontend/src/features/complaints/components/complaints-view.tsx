@@ -1,19 +1,19 @@
 "use client";
 
-import { LifeBuoy } from "lucide-react";
+import { CircleCheck, Hourglass, LifeBuoy, MessageCircleQuestion, MessageCircleReply, PackageSearch, PackageX, Ruler, Undo2, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
+import { Button } from "@/components/ui/button";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { MarkAllSeen, NewsElsewhere, RowDot } from "@/features/news/components/news-bits";
 import { Pagination } from "@/components/shared/pagination";
 import { PillGroup } from "@/components/shared/pill-group";
+import { StateMark } from "@/components/shared/state-mark";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { TestMark } from "@/features/orders/components/order-parts";
-import { errorMessage } from "@/lib/api/client";
 import { formatDateIst } from "@/lib/format";
-import { cn } from "@/lib/utils";
 
 import { useTicketCounts, useTickets } from "../api/hooks";
 import { TOPIC_WORDS, type TicketRow, ticketStateText } from "../api/schemas";
@@ -39,8 +39,28 @@ function NumberCell({ ticket: t }: { ticket: TicketRow }) {
   );
 }
 
+/** How a ticket stands as a mark (E10b): waiting for us needs a look, answered waits on the shopper, closed is done. */
 function StateCell({ ticket: t }: { ticket: TicketRow }) {
-  return <span className={cn("text-sm whitespace-nowrap", t.waiting && t.state !== "closed" ? "text-foreground" : "text-muted-foreground")}>{ticketStateText(t)}</span>;
+  const closed = t.state === "closed";
+  const icon = closed ? CircleCheck : t.waiting ? Hourglass : MessageCircleReply;
+  return (
+    <StateMark icon={icon} tone={closed ? "good" : t.waiting ? "look" : "wait"}>
+      {ticketStateText(t)}
+    </StateMark>
+  );
+}
+
+const TOPIC_ICON: Record<string, LucideIcon> = { not_arrived: PackageSearch, damaged: PackageX, size: Ruler, cancel_change: Undo2, other: MessageCircleQuestion };
+
+/** What happened, with its icon so the kind of trouble is seen before it is read (E10b). */
+function TopicCell({ topic }: { topic: string }) {
+  const Icon = TOPIC_ICON[topic] ?? MessageCircleQuestion;
+  return (
+    <span className="inline-flex items-center gap-2 text-sm">
+      <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.5} />
+      {TOPIC_WORDS[topic] ?? topic}
+    </span>
+  );
 }
 
 /**
@@ -64,7 +84,7 @@ export function ComplaintsView() {
   const columns = useMemo<Column<TicketRow>[]>(
     () => [
       { id: "number", header: "Ticket", cell: (t) => <NumberCell ticket={t} /> },
-      { id: "topic", header: "What happened", cell: (t) => <span className="text-sm">{TOPIC_WORDS[t.topic] ?? t.topic}</span> },
+      { id: "topic", header: "What happened", cell: (t) => <TopicCell topic={t.topic} /> },
       { id: "order", header: "Order", cell: (t) => <span className="grid"><span className="text-sm tabular-nums">{t.order_number}</span>{t.shopper ? <span className="truncate text-xs text-muted-foreground">{t.shopper}</span> : null}</span> },
       { id: "opened", header: "Opened", cell: (t) => <span className="text-sm whitespace-nowrap">{formatDateIst(new Date(t.opened_at))}</span> },
       { id: "clock", header: "Clock", cell: (t) => <ClockMark ticket={t} /> },
@@ -95,10 +115,12 @@ export function ComplaintsView() {
           <EntityTableSkeleton columns={columns.length} />
         </div>
       ) : tickets.error ? (
-        <p role="alert" className="text-sm text-danger">{errorMessage(tickets.error)}</p>
+        <div className="border border-border">
+          <LoadFailed icon={LifeBuoy} title="The complaints did not load" error={tickets.error} onRetry={() => void tickets.refetch()} />
+        </div>
       ) : tickets.data.items.length === 0 ? (
         <div className="border border-border">
-          <EmptyState icon={LifeBuoy} title={state === "open" ? "Nothing waiting" : "No complaints here"} text={state === "open" ? "When a shopper asks for help with an order, it appears here with its clock." : "Closed tickets stay here as the record."} />
+          <EmptyState icon={LifeBuoy} title={state === "open" ? "Nothing waiting" : "No complaints here"} text={state === "open" ? "When a shopper asks for help with an order, it appears here with its clock." : "Closed tickets stay here as the record."} action={state === "open" ? undefined : <Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => go({ state: "", page: "" })}>Show open complaints</Button>} />
         </div>
       ) : (
         <div className="border border-border">
@@ -114,7 +136,7 @@ export function ComplaintsView() {
                   <NumberCell ticket={t} />
                   <ClockMark ticket={t} />
                 </span>
-                <span className="text-sm">{TOPIC_WORDS[t.topic] ?? t.topic}</span>
+                <TopicCell topic={t.topic} />
                 <span className="text-xs text-muted-foreground">{[t.order_number, t.shopper, formatDateIst(new Date(t.opened_at))].filter(Boolean).join(", ")}</span>
                 <StateCell ticket={t} />
               </button>

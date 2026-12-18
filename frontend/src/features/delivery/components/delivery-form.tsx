@@ -1,14 +1,15 @@
 "use client";
 
-import { PackageCheck, Plus, Truck, X } from "lucide-react";
+import { Hourglass, PackageCheck, Plus, Route, Truck, X } from "lucide-react";
 import { useId, useState } from "react";
 
+import { RollText } from "@/components/shared/dropdown/roll-text";
 import { BUTTON, Field, Section } from "@/components/shared/form-bits";
 import { Button } from "@/components/ui/button";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
-import { promiseOf, useSaveDelivery, type Courier, type Delivery } from "../api/delivery";
+import { arrivalOf, promiseOf, useSaveDelivery, type Courier, type Delivery } from "../api/delivery";
 
 const MAX_COURIERS = 20;
 
@@ -68,6 +69,10 @@ export function DeliveryForm({ delivery, canManage, onSaved }: Props) {
   const [min, setMin] = useState(String(delivery.ready_min_days));
   const [max, setMax] = useState(String(delivery.ready_max_days));
   const [road, setRoad] = useState(String(delivery.road_days));
+  const [cMin, setCMin] = useState(String(delivery.courier_min_days));
+  const [cMax, setCMax] = useState(String(delivery.courier_max_days));
+  // The day the page opened, so the arrival preview reads like the store today without moving while typing.
+  const [today] = useState(() => new Date());
   const [couriers, setCouriers] = useState<Courier[]>(delivery.couriers);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const save = useSaveDelivery();
@@ -78,12 +83,15 @@ export function DeliveryForm({ delivery, canManage, onSaved }: Props) {
   const clearRows = () => setErrors((old) => Object.fromEntries(Object.entries(old).filter(([k]) => !k.startsWith("couriers."))));
   const lo = days(min);
   const hi = days(max);
+  const cLo = days(cMin);
+  const cHi = days(cMax);
+  const arrival = lo > 0 && hi >= lo && cLo > 0 && cHi >= cLo ? arrivalOf(today, [lo, hi], [cLo, cHi]) : null;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrors({});
     save
-      .mutateAsync({ ready_min_days: lo, ready_max_days: hi, road_days: days(road), couriers })
+      .mutateAsync({ ready_min_days: lo, ready_max_days: hi, road_days: days(road), courier_min_days: cLo, courier_max_days: cHi, couriers })
       .then((d) => onSaved(d.version !== delivery.version ? `Saved as version ${d.version}. Orders already paid keep the date they were given.` : "Nothing changed."))
       .catch((err: unknown) => setErrors(err instanceof ApiError && err.fields ? err.fields : { form: `That did not save. ${errorMessage(err)}` }));
   };
@@ -100,7 +108,23 @@ export function DeliveryForm({ delivery, canManage, onSaved }: Props) {
           <p className="border border-border bg-surface px-4 py-3 text-sm text-foreground">Shoppers read: {lo > 0 && hi >= lo ? promiseOf(lo, hi) : "fix the days above"}</p>
         </Section>
 
-        <Section title="Long on the road" icon={Truck} text="A parcel on its way this many days without a delivery is marked in On its way and on the dashboard, and the team gets a dot.">
+        <Section title="With the courier" icon={Route} text="How many working days the courier takes once a piece leaves us. The store adds them to the days above to tell shoppers when a piece arrives.">
+          <div className="grid gap-x-4 sm:grid-cols-2">
+            <Field id={`${id}-cmin`} label="Quickest" value={cMin} onChange={(v) => (setCMin(v), clear("courier_min_days"))} error={errors.courier_min_days} max={2} inputMode="numeric" hint="Working days, 1 to 30." />
+            <Field id={`${id}-cmax`} label="Slowest" value={cMax} onChange={(v) => (setCMax(v), clear("courier_max_days"))} error={errors.courier_max_days} max={2} inputMode="numeric" hint="Working days, 1 to 30. Sets the far end of the dates." />
+          </div>
+          <p className="flex flex-wrap items-baseline gap-x-1 border border-border bg-surface px-4 py-3 text-sm text-foreground">
+            {arrival ? (
+              <>
+                Bought today, shoppers read: Arrives between <RollText text={arrival[0]} direction={1} animate /> and <RollText text={arrival[1]} direction={1} animate />
+              </>
+            ) : (
+              "Shoppers read: fix the days above"
+            )}
+          </p>
+        </Section>
+
+        <Section title="Long on the road" icon={Hourglass} text="A parcel on its way this many days without a delivery is marked in On its way and on the dashboard, and the team gets a dot.">
           <div className="grid gap-x-4 sm:grid-cols-2">
             <Field id={`${id}-road`} label="After" value={road} onChange={(v) => (setRoad(v), clear("road_days"))} error={errors.road_days} max={2} inputMode="numeric" hint="Days, 3 to 30." />
           </div>
@@ -108,6 +132,7 @@ export function DeliveryForm({ delivery, canManage, onSaved }: Props) {
 
         <Section
           title="Couriers"
+          icon={Truck}
           text="Picked when an order is dispatched. A tracking address lets the shopper follow the parcel."
           action={
             <Button type="button" variant="outline" className={cn(BUTTON, "gap-2")} disabled={locked || couriers.length >= MAX_COURIERS} onClick={() => setCouriers((old) => [...old, { name: "", track_url: "" }])}>

@@ -634,3 +634,17 @@ WHERE cardinality(c.problems) > 0 AND c.fine_at IS NULL AND o.status IN ('paid',
                     AND s.item_key = o.id::text || '-' || left(c.address_key, 8))
 ORDER BY c.checked_at DESC
 LIMIT 100;
+
+-- name: NewsLiveNoCategory :many
+-- E3c: a live product in no category on the store (no published category holds it), so a shopper browsing never
+-- meets it. Worked out on read; keyed by the product and when it was last published, so publishing it again while it
+-- is still in no category is news again.
+SELECT p.id::text AS row_id, p.name::text AS product,
+       (p.id::text || '-' || extract(epoch FROM COALESCE(p.published_at, p.created_at))::bigint::text)::text AS item_key,
+       COALESCE(p.published_at, p.created_at)::timestamptz AS at
+FROM catalog.products p
+WHERE p.deleted_at IS NULL AND p.status = 'active'
+  AND NOT EXISTS (SELECT 1 FROM catalog.collection_products cp JOIN catalog.collections c ON c.id = cp.collection_id
+                  WHERE cp.product_id = p.id AND c.deleted_at IS NULL AND c.status = 'active')
+ORDER BY p.name
+LIMIT 100;

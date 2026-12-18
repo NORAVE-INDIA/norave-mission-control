@@ -143,8 +143,12 @@ type BatchTotals struct {
 	Due      int `json:"due"`
 }
 
-// ListBatches lists one page of batches, or of one product's, the moving ones first, with the total.
-func (s *Service) ListBatches(ctx context.Context, productID string, page, size int) ([]Batch, int, error) {
+// BatchShows are the narrowings of the list, one per tile above it ("" lists every batch).
+var BatchShows = map[string]bool{"": true, "open": true, "moving": true, "due": true}
+
+// ListBatches lists one page of batches, or of one product's, the moving ones first, with the total. show (one of
+// BatchShows) narrows it to the batches a tile counts, so each tile opens exactly its own number.
+func (s *Service) ListBatches(ctx context.Context, productID, show string, page, size int) ([]Batch, int, error) {
 	var pid *string
 	if productID != "" {
 		if !auth.IsUUID(productID) {
@@ -152,7 +156,7 @@ func (s *Service) ListBatches(ctx context.Context, productID string, page, size 
 		}
 		pid = &productID
 	}
-	rows, err := s.q.ListBatches(ctx, dbq.ListBatchesParams{ProductID: pid, PageSize: int32(size), PageOffset: int32((page - 1) * size)}) //nolint:gosec // page and size are bounded by pageParams
+	rows, err := s.q.ListBatches(ctx, dbq.ListBatchesParams{ProductID: pid, Show: show, RedDays: batchClockRedAt, Today: dateOf(s.now()), PageSize: int32(size), PageOffset: int32((page - 1) * size)}) //nolint:gosec // page and size are bounded by pageParams
 	if err != nil {
 		return nil, 0, fmt.Errorf("list batches: %w", err)
 	}

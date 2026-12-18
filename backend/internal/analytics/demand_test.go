@@ -86,6 +86,9 @@ func TestDemandRefusals(t *testing.T) {
 	if !errors.As(err, &p) || p.Status != http.StatusBadRequest || p.Fields["to"] != tooLong {
 		t.Fatalf("a range over six months should be refused: %v", err)
 	}
+	if _, err = s.Demand(context.Background(), "2024-01-01", "2026-11-15"); !errors.As(err, &p) || p.Fields["to"] != tooLong {
+		t.Fatalf("a range over a year should be refused as over six months: %v", err)
+	}
 	if _, err = s.Audience(context.Background(), "2024-01-01", "2026-11-15", "hour"); !errors.As(err, &p) || p.Fields["to"] == "" {
 		t.Fatalf("the audience refuses a range over a year: %v", err)
 	}

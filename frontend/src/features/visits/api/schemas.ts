@@ -60,12 +60,17 @@ export type DemandProduct = z.infer<typeof demandProductSchema>;
 export const demandOptionSchema = z.object({ slug: z.string(), name: z.string(), kind: text, value: z.string(), visits: count, thumb_url: z.string().nullish() });
 export type DemandOption = z.infer<typeof demandOptionSchema>;
 
+/** One choice shoppers filtered a list by (19e), with the store's own query string for that choice. */
+export const demandFilterSchema = z.object({ kind: text, label: z.string(), query: z.string(), visits: count });
+export type DemandFilter = z.infer<typeof demandFilterSchema>;
+
 export const demandSchema = z.object({
   threshold: z.number().default(100),
   totals: z.object({ visits: count, product_visits: count, joins: count }),
   collections: z.array(demandCollectionSchema).nullish().transform((v) => v ?? []),
   products: z.array(demandProductSchema).nullish().transform((v) => v ?? []),
   options: z.array(demandOptionSchema).nullish().transform((v) => v ?? []),
+  filters: z.array(demandFilterSchema).nullish().transform((v) => v ?? []),
 });
 
 export const audienceRowSchema = z.object({ key: z.union([z.string(), z.number()]).transform(String), label: z.string(), visits: count, product_visits: count, joins: count, top_product: topProductSchema });

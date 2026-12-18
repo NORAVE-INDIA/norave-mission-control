@@ -135,6 +135,12 @@ export const STARTING_CHARTS: Record<Exclude<ChartKind, "other">, ChartDraft> = 
 
 export const BLANK_CHART: ChartDraft = { name: "", kind: "other", columns: ["Size", ""], rows: [["", ""]], note: "" };
 
+/** The tables a new chart starts from, the usual measurements first and a blank one last. */
+export const CHART_STARTS: readonly { label: string; draft: ChartDraft }[] = [
+  ...Object.values(STARTING_CHARTS).map((draft) => ({ label: draft.name, draft })),
+  { label: "A blank chart", draft: BLANK_CHART },
+];
+
 export function addColumn(d: ChartDraft): ChartDraft {
   if (d.columns.length >= CHART_LIMITS.columns) return d;
   return { ...d, columns: [...d.columns, ""], rows: d.rows.map((r) => [...r, ""]) };

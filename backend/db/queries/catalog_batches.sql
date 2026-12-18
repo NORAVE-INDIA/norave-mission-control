@@ -63,7 +63,9 @@ SELECT catalog.receive_batch_stock(sqlc.arg(batch_id)::uuid, sqlc.arg(variant_id
 UPDATE catalog.products SET sell_state = sqlc.arg(sell_state) WHERE id = sqlc.arg(id);
 
 -- name: ListBatches :many
--- One page of batches, the ones still moving first, then the newest. Held numbers are counted live.
+-- One page of batches, the ones still moving first, then the newest. Held numbers are counted live. show narrows it
+-- to what a tile above the list counts (catalog.BatchTotals): open, moving (not dispatched or called off) or due
+-- (moving, not planned, its dispatch day red_days or fewer IST days from today, as catalog.DispatchClock says).
 SELECT b.id, b.product_id, p.name AS product_name, p.slug AS product_slug, b.number, b.pieces, b.go_ahead,
        b.opens_at, b.closes_at, b.dispatch_by, b.first_dispatch_by, b.state, b.version, b.created_at,
        (SELECT count(*) FROM catalog.batch_pieces x WHERE x.batch_id = b.id AND x.state = 'held')::int AS held,
@@ -71,6 +73,13 @@ SELECT b.id, b.product_id, p.name AS product_name, p.slug AS product_slug, b.num
 FROM catalog.batches b
 JOIN catalog.products p ON p.id = b.product_id
 WHERE (sqlc.narg(product_id)::uuid IS NULL OR b.product_id = sqlc.narg(product_id)::uuid)
+  AND CASE sqlc.arg(show)::text
+        WHEN 'open' THEN b.state = 'open'
+        WHEN 'moving' THEN b.state NOT IN ('dispatched', 'called_off')
+        WHEN 'due' THEN b.state NOT IN ('planned', 'dispatched', 'called_off')
+                        AND b.dispatch_by - sqlc.arg(red_days)::int <= sqlc.arg(today)::date
+        ELSE true
+      END
 ORDER BY (b.state IN ('dispatched', 'called_off')), b.created_at DESC, b.id
 LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 

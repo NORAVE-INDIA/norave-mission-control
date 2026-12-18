@@ -23,7 +23,7 @@ type Props = {
   mark?: "night-light" | "sky-dark" | "none";
   /** Which part of the photo stays in frame, as a CSS object position, for example "50% 70%". */
   focus?: string;
-  /** Where the photo sits inside the plate, for example "lg:left-[42%]" to keep it to the right on wide screens. */
+  /** Where the photo sits inside the plate on wide screens, for example "lg:left-[42%]"; the rest shows it soft and dark behind the words. */
   photoFrame?: string;
   /** Several photos shown in turn, each with its own focus, in place of src and focus. */
   photos?: readonly { src: string; focus: string }[];
@@ -118,6 +118,17 @@ export function DepthPlate({ src, eyebrow, title, subtitle, heading = "p", class
         className={cn("relative isolate overflow-hidden bg-ink [perspective:1400px]", className)}
       >
         <m.div className="absolute inset-0 [transform-style:preserve-3d]" style={tilting ? { rotateX: tiltX, rotateY: tiltY } : undefined}>
+          {photoFrame ? (
+            // The framed photo leaves the rest of the plate bare on wide screens: the same photo, soft and dark, fills it.
+            <div aria-hidden className="absolute inset-0 max-lg:hidden">
+              {list.map((p, i) => (
+                <m.div key={p.src} className="absolute -inset-[8%]" initial={false} animate={{ opacity: i === shown ? 1 : 0 }} transition={{ duration: 1.2, ease: [0.23, 1, 0.32, 1] }}>
+                  <Image src={p.src} alt="" fill sizes="70vw" className="object-cover blur-2xl" style={{ objectPosition: p.focus }} />
+                </m.div>
+              ))}
+              <div className="photo-side absolute inset-0" />
+            </div>
+          ) : null}
           <m.div className={cn("brand-settle absolute -inset-[4%]", photoFrame)} style={still ? undefined : { y: photoY, scale: photoScale }}>
             <m.div className="absolute inset-0" style={zooming ? { scale: zoom, x: driftX, y: driftY } : undefined}>
               {list.map((p, i) => (

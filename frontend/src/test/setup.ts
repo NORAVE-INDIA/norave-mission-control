@@ -34,6 +34,9 @@ if (!("ResizeObserver" in window)) {
   Object.defineProperty(globalThis, "ResizeObserver", { writable: true, value: ResizeObserverStub });
 }
 
+// jsdom does not scroll; screens that bring a field into view call this. Tests that check the scroll put their own spy on it.
+if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
+
 // jsdom cannot draw. Dropdown pixels and the theme rocker skip drawing when there is no context.
 Object.defineProperty(HTMLCanvasElement.prototype, "getContext", { writable: true, value: () => null });
 

@@ -38,7 +38,7 @@ export function searchPages(q: string, nav: readonly NavGroup[], can: (p: Permis
       });
     }
   }
-  // The same card reached by two menu items (Navigation is the Menu card of Site content) shows once, under the
+  // The same card found twice (by its page's words and by its own) shows once, under the
   // better match.
   const seen = new Set<string>();
   const out: SearchRow[] = [];

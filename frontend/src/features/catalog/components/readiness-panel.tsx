@@ -8,18 +8,17 @@ import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 import type { ReadinessItem } from "../api/schemas";
-import { jumpToSection } from "../lib/use-active-section";
-import { sectionAnchor, sectionFor, splitReadiness } from "../lib/readiness";
+import { jumpToItem } from "../lib/use-active-section";
+import { itemAnchor, splitReadiness } from "../lib/readiness";
 
 function Item({ item, warning }: { item: ReadinessItem; warning?: boolean }) {
-  const section = sectionFor(item);
   return (
     <li>
       <a
-        href={`#${sectionAnchor(section)}`}
+        href={`#${itemAnchor(item)}`}
         onClick={(e) => {
           e.preventDefault();
-          jumpToSection(section);
+          jumpToItem(item);
         }}
         className={cn("flex min-h-11 items-start gap-2 py-2 text-sm underline-offset-4 hover:underline focus-visible:underline sm:min-h-8 sm:py-1", warning ? "text-muted-foreground" : "font-medium text-foreground")}
       >

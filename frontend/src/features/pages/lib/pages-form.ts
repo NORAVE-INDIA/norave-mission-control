@@ -371,3 +371,49 @@ export function legacyStarter(home: Site["home"], featuredSlug: string | null): 
   out.push(blankSection("band"));
   return out;
 }
+
+/** The product the home page's main card shows: the first featured section that is switched on, or "" for none. */
+export function mainCardOf(home: readonly SectionValue[]): string {
+  return home.find((s) => s.type === "featured" && !s.hidden)?.productSlug ?? "";
+}
+
+export type MainCardPlan = { values: PagesValues; replaced: string; how: "same" | "swap" | "show" | "add"; refused: string | null };
+
+/**
+ * The pages document with `slug` as the home page's main card: the first featured section that shows takes it,
+ * else the first switched off one is switched on with it, else a new one goes under the hero. A home page not
+ * built yet starts from today's home, so nothing else on it changes. `replaced` is the product shown before.
+ */
+export function mainCardPlan(site: Pick<Site, "pages" | "home">, slug: string): MainCardPlan {
+  const values = toPagesForm(site);
+  if (values.home.length === 0) return { values: { ...values, home: legacyStarter(site.home, slug) }, replaced: "", how: "add", refused: null };
+  const home = values.home;
+  const shown = home.findIndex((s) => s.type === "featured" && !s.hidden);
+  const off = home.findIndex((s) => s.type === "featured");
+  const at = shown >= 0 ? shown : off;
+  if (at >= 0) {
+    const replaced = shown >= 0 ? home[at].productSlug : "";
+    const how = shown < 0 ? "show" : replaced === slug ? "same" : "swap";
+    return { values: { ...values, home: home.map((s, i) => (i === at ? { ...s, productSlug: slug, hidden: false } : s)) }, replaced, how, refused: null };
+  }
+  if (home.length >= LIMITS.sections) return { values, replaced: "", how: "add", refused: `The home page has the most sections it can take (${LIMITS.sections}). Take one away in Pages first.` };
+  const hero = home.findIndex((s) => s.type === "hero");
+  const next = [...home];
+  next.splice(hero + 1, 0, { ...blankSection("featured"), productSlug: slug });
+  return { values: { ...values, home: next }, replaced: "", how: "add", refused: null };
+}
+
+/**
+ * The home page sections the new store plays as one story reel (19d3), by the store's own rule (store
+ * src/v2/home/opening.ts openingOf) over the sections shoppers see: a hero without the hat and the Featured sections
+ * straight after it, or a run of Featured sections at the top. Empty when the top is anything else.
+ */
+export function storyReelIds(sections: readonly SectionValue[]): Set<string> {
+  const shown = sections.filter((s) => !s.hidden);
+  const first = shown[0];
+  const hero = first?.type === "hero" && !first.hat ? first : null;
+  const ids: string[] = [];
+  for (let i = hero ? 1 : 0; shown[i]?.type === "featured"; i++) ids.push(shown[i].id);
+  if (ids.length === 0) return new Set();
+  return new Set(hero ? [hero.id, ...ids] : ids);
+}

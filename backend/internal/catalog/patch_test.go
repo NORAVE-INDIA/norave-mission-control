@@ -151,10 +151,13 @@ func TestParseProductList(t *testing.T) {
 	if p != nil || def.Page != 1 || def.Size != 20 || def.Sort != SortUpdated || def.Trash || def.Status != "" || def.Stock != "" {
 		t.Errorf("defaults = %+v, %v", def, p)
 	}
-	for _, bad := range []string{"page=0", "page=x", "size=15", "stock=few", "status=deleted", "view=all", "sort=price", "sub_brand=1", "collection=x", "q=" + strings.Repeat("a", 101)} {
+	for _, bad := range []string{"page=0", "page=x", "size=15", "stock=few", "status=deleted", "view=all", "sort=price", "sub_brand=1", "sub_brand=none", "collection=x", "q=" + strings.Repeat("a", 101)} {
 		if _, p := parseProductList(httptest.NewRequest("GET", "/v1/products?"+bad, nil)); p == nil || p.Code != "VALIDATION" || len(p.Fields) == 0 {
 			t.Errorf("%s should be refused with VALIDATION, got %v", bad, p)
 		}
+	}
+	if none, p := parseProductList(httptest.NewRequest("GET", "/v1/products?collection=none", nil)); p != nil || !none.NoCategory || none.Collection != "" {
+		t.Errorf("collection=none = %+v, %v", none, p)
 	}
 	for _, s := range []string{"status=all", "status=active", "status=archived", "stock=all", "view=live"} {
 		if _, p := parseProductList(httptest.NewRequest("GET", "/v1/products?"+s, nil)); p != nil {

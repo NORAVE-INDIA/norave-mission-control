@@ -22,7 +22,7 @@ import { marginHref } from "@/features/finance/lib/margin";
 
 import { useBatch } from "../api/hooks";
 import type { BatchAction, BatchDetail, BatchNumber, BatchSize } from "../api/schemas";
-import { ACTION_WORDS, dayLabel, sizeLabel } from "../lib/batch";
+import { ACTION_WORDS, areReserved, dayLabel, sizeLabel } from "../lib/batch";
 import { BatchActionDialog } from "./batch-action-dialog";
 import { BatchStateBadge, DispatchClock, ReservedBar } from "./batch-parts";
 import { BatchPlanDialog } from "./batch-plan-dialog";
@@ -139,7 +139,7 @@ export function BatchDetailView({ id }: { id: string }) {
               <ReservedBar batch={b} />
             </Fact>
             <Fact label="Made once">
-              <span className="text-sm text-foreground tabular-nums">{b.go_ahead} are reserved</span>
+              <span className="text-sm text-foreground tabular-nums">{areReserved(b.go_ahead)}</span>
             </Fact>
             <Fact label="Last day of reservations">
               <span className="text-sm text-foreground">{dayLabel(b.closes_on)}</span>

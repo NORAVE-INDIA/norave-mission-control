@@ -1,6 +1,6 @@
 "use client";
 
-import { ListPlus, X } from "lucide-react";
+import { Factory, ListPlus, X } from "lucide-react";
 import { memo } from "react";
 
 import { PriceInput } from "@/components/shared/price-input";
@@ -92,17 +92,20 @@ type Props = {
   onLines: (lines: DraftLine[]) => void;
   onChangeLine: (index: number, next: DraftLine) => void;
   onRemoveLine: (index: number) => void;
+  /** The maker chosen: the sizes it made before can go on in one tap (E8c). */
+  maker?: { id: string; name: string };
 };
 
 /**
  * The sizes on a purchase order (12a): add one from the list (or every size of the batch's product), type its pieces
  * and price a piece, take one off. A new line starts at the size's last PO price, else its purchase cost.
  */
-export function POLines({ lines, sizes, product, errors, prices, disabled, onLines, onChangeLine, onRemoveLine }: Props) {
+export function POLines({ lines, sizes, product, errors, prices, disabled, onLines, onChangeLine, onRemoveLine, maker }: Props) {
   const byId = new Map(sizes.map((z) => [z.variant_id, z]));
   const taken = new Set(lines.map((l) => l.variant_id));
   const offered = sizes.filter((z) => z.orderable && !taken.has(z.variant_id) && (!product || z.product_id === product));
   const lineOf = (z: POSize): DraftLine => ({ variant_id: z.variant_id, quantity: "", price: z.start_price_paise });
+  const made = maker ? offered.filter((z) => z.cost_vendor_id === maker.id) : [];
   const pieces = lines.reduce((n, l) => n + piecesOf(l.quantity), 0);
   const value = lines.reduce((n, l) => n + piecesOf(l.quantity) * (l.price ?? 0), 0);
 
@@ -140,6 +143,12 @@ export function POLines({ lines, sizes, product, errors, prices, disabled, onLin
           disabled={disabled || offered.length === 0}
           className="h-11 min-w-0 grow sm:h-9"
         />
+        {maker && made.length > 0 && !(product && made.length === offered.length) ? (
+          <Button type="button" variant="outline" className="h-11 gap-2 sm:h-9" disabled={disabled} onClick={() => onLines([...lines, ...made.map(lineOf)])}>
+            <Factory aria-hidden strokeWidth={1.5} />
+            {made.length === 1 ? `Add the size ${maker.name} made` : `Add the ${made.length} sizes ${maker.name} made`}
+          </Button>
+        ) : null}
         {product && offered.length > 0 ? (
           <Button type="button" variant="outline" className="h-11 gap-2 sm:h-9" disabled={disabled} onClick={() => onLines([...lines, ...offered.map(lineOf)])}>
             <ListPlus aria-hidden strokeWidth={1.5} />

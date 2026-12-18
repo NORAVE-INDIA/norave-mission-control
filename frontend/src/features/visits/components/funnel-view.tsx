@@ -4,6 +4,7 @@ import { Filter, LayoutGrid, Rows3 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { memo, useMemo } from "react";
 
+import { AiReading } from "@/components/shared/ai-reading";
 import { EmptyState } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
@@ -14,11 +15,13 @@ import { ease } from "@/lib/motion";
 
 import { useFunnel } from "../api/hooks";
 import type { CollectionRow } from "../api/schemas";
-import { funnelRows, parseRange, rangeError, type FunnelRow } from "../lib/visits";
+import { funnelFacts } from "../lib/funnel-facts";
+import { funnelRows, parseRange, type FunnelRow } from "../lib/visits";
 import { FunnelShape } from "./charts/funnel-shape";
 import { RankBars } from "./charts/rank-bars";
 import { CountUp } from "./count-up";
 import { DateRangeField } from "./date-range-field";
+import { RangeFailed } from "./range-failed";
 
 const Step = memo(function Step({ row, index }: { row: FunnelRow; index: number }) {
   const reduce = useReducedMotion();
@@ -84,56 +87,68 @@ export function FunnelView() {
       <div className="mb-6">
         <DateRangeField value={range} onChange={(r) => go({ from: r.from, to: r.to })} />
       </div>
-      {funnel.error ? <p role="alert" className="text-sm text-danger">{rangeError(funnel.error)}</p> : null}
-      <div className="grid gap-6">
-        <Panel title="From visit to paid" icon={Filter} description="The shape follows visits to a product, a size, a list or the bag, checkout and paying. Test orders are left out of Paid. Under it, each step against everyone who visited, and how many of the step before carried on.">
-          {!funnel.data ? (
-            funnel.error ? null : <FunnelSkeleton />
-          ) : empty ? (
-            <EmptyState icon={Filter} title="No visits in these days" text="Pick other days to see how far people got." />
-          ) : (
-            <div className="grid gap-8">
-              <FunnelShape steps={funnel.data.steps} />
-              <ol aria-label="Funnel steps" className="grid gap-6 border-t border-border pt-6">
-                {rows.map((r, i) => (
-                  <Step key={r.key} row={r} index={i} />
-                ))}
-              </ol>
-            </div>
-          )}
-        </Panel>
-        <Panel title="Collections that pulled people in" icon={LayoutGrid} description="Visits that opened each collection or the shop page, most first.">
-          <RankBars
-            rows={funnel.data ? collections.map((c) => ({ key: c.slug, label: c.name, value: c.visits })) : undefined}
-            label="Visits per collection"
-            empty="No collection was looked at in these days."
-          />
-        </Panel>
-        <Panel title="By collection" icon={Rows3} className="[&>div]:p-0">
-          {!funnel.data ? (
-            <EntityTableSkeleton columns={4} rows={4} />
-          ) : collections.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-muted-foreground sm:px-5">No collection was looked at in these days.</p>
-          ) : (
-            <EntityTable
-              label="Collections"
-              columns={columns}
-              rows={collections}
-              rowKey={(c) => c.slug}
-              renderCard={(c) => (
-                <div className="grid gap-1.5">
-                  <span className="font-medium text-foreground">{c.name}</span>
-                  <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground tabular-nums">
-                    <span>{c.visits.toLocaleString("en-IN")} visits</span>
-                    <span>{c.products.toLocaleString("en-IN")} products opened</span>
-                    <span>{c.sizes.toLocaleString("en-IN")} sizes chosen</span>
-                  </span>
+      {funnel.error && !funnel.data ? (
+        <RangeFailed icon={Filter} title="The funnel did not load" error={funnel.error} onRetry={() => void funnel.refetch()} onReset={() => go({ from: "", to: "" })} />
+      ) : (
+        <div className="grid gap-6">
+          <Panel title="From visit to paid" icon={Filter} description="The shape follows visits to a product, a size, a list or the bag, checkout and paying. Test orders are left out of Paid. Under it, each step against everyone who visited, and how many of the step before carried on.">
+            {!funnel.data ? (
+              <FunnelSkeleton />
+            ) : empty ? (
+              <EmptyState icon={Filter} title="No visits in these days" text="Pick other days to see how far people got." />
+            ) : (
+              <div className="grid gap-8">
+                <FunnelShape steps={funnel.data.steps} />
+                <ol aria-label="Funnel steps" className="grid gap-6 border-t border-border pt-6">
+                  {rows.map((r, i) => (
+                    <Step key={r.key} row={r} index={i} />
+                  ))}
+                </ol>
+                {/* While new days load the old numbers still show: nothing is read until they arrive. */}
+                <div className="border-t border-border pt-6">
+                  <AiReading
+                    field="funnel.read"
+                    facts={funnel.isPlaceholderData ? "" : funnelFacts(range, rows, collections)}
+                    from="the numbers above"
+                    intro="AI can say where people stop and which step is most worth a look, from these numbers only."
+                  />
                 </div>
-              )}
+              </div>
+            )}
+          </Panel>
+          <Panel title="Collections that pulled people in" icon={LayoutGrid} description="Visits that opened each collection or the shop page, most first.">
+            <RankBars
+              rows={funnel.data ? collections.map((c) => ({ key: c.slug, label: c.name, value: c.visits })) : undefined}
+              label="Visits per collection"
+              empty="No collection was looked at in these days."
             />
-          )}
-        </Panel>
-      </div>
+          </Panel>
+          <Panel title="By collection" icon={Rows3} className="[&>div]:p-0">
+            {!funnel.data ? (
+              <EntityTableSkeleton columns={4} rows={4} />
+            ) : collections.length === 0 ? (
+              <p className="px-4 py-6 text-sm text-muted-foreground sm:px-5">No collection was looked at in these days.</p>
+            ) : (
+              <EntityTable
+                label="Collections"
+                columns={columns}
+                rows={collections}
+                rowKey={(c) => c.slug}
+                renderCard={(c) => (
+                  <div className="grid gap-1.5">
+                    <span className="font-medium text-foreground">{c.name}</span>
+                    <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground tabular-nums">
+                      <span>{c.visits.toLocaleString("en-IN")} visits</span>
+                      <span>{c.products.toLocaleString("en-IN")} products opened</span>
+                      <span>{c.sizes.toLocaleString("en-IN")} sizes chosen</span>
+                    </span>
+                  </div>
+                )}
+              />
+            )}
+          </Panel>
+        </div>
+      )}
     </>
   );
 }

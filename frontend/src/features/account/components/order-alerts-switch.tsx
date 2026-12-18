@@ -3,6 +3,7 @@
 import { Bell, BellOff } from "lucide-react";
 import { useId } from "react";
 
+import { LoadFailed } from "@/components/shared/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { errorMessage } from "@/lib/api/client";
@@ -23,12 +24,7 @@ export function OrderAlertsSwitch() {
   const alerts = useOrderAlerts(true);
   const set = useSetOrderAlerts();
   if (!alerts.data) {
-    if (alerts.isError)
-      return (
-        <p role="alert" className="text-sm text-danger">
-          {errorMessage(alerts.error)}
-        </p>
-      );
+    if (alerts.isError) return <LoadFailed icon={BellOff} title="Your order alerts did not load" error={alerts.error} onRetry={() => void alerts.refetch()} />;
     return (
       <div aria-busy aria-label="Loading" className="flex items-start justify-between gap-4">
         <div className="flex flex-1 flex-col gap-2">

@@ -19,7 +19,7 @@ import { ApiError, errorMessage } from "@/lib/api/client";
 
 import { batchKeys, batchStep, readBatch, refundBatchOrders, useBatchAction } from "../api/hooks";
 import type { BatchAction, BatchDetail } from "../api/schemas";
-import { countOf, dayLabel, scanArrival, sizeLabel } from "../lib/batch";
+import { areReserved, countOf, dayLabel, scanArrival, sizeLabel } from "../lib/batch";
 import { ArrivalScan } from "./arrival-scan";
 import { showApiError } from "./batch-plan-dialog";
 
@@ -309,7 +309,7 @@ function Arrive({ batch, onClose, onDone }: Props) {
     const sizes = batch.sizes.map((s, i) => ({ variant_id: s.variant_id, good: Number(v.good[i] || 0) }));
     const short = batch.sizes.findIndex((s, i) => sizes[i].good < s.held);
     if (short >= 0) {
-      setError(`good.${short}`, { message: `${batch.sizes[short].held} are reserved, so at least that many are needed.` });
+      setError(`good.${short}`, { message: `${areReserved(batch.sizes[short].held)}, so at least that many are needed.` });
       return;
     }
     run.mutate(

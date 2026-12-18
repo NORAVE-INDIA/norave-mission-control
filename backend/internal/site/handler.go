@@ -32,10 +32,12 @@ func Routes(r chi.Router, s *Service) {
 	restore := r.With(auth.Require(auth.PermPublishRestore))
 
 	view.Get("/site", h.get)
+	view.Get("/site/links", h.links)
 	edit.Put("/site/draft", h.saveDraft)
 	edit.Delete("/site/draft", h.discardDraft)
 	edit.With(limitPreviewMints()).Post("/site/preview-link", h.previewLink)
-	edit.With(limitEmailPreview()).Post("/site/emails/preview", h.emailPreview)
+	// Drawing an email saves and sends nothing, so everyone who sees the site sees how its emails look (like campaigns).
+	view.With(limitEmailPreview()).Post("/site/emails/preview", h.emailPreview)
 	edit.Post("/site/emails/test", h.emailTest)
 	run.Post("/site/publish", h.publish)
 	view.Get("/site/versions", h.listVersions)
@@ -66,6 +68,18 @@ func (h *handler) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpapi.JSON(w, http.StatusOK, v)
+}
+
+// links lists the store pages a link can lead to, for the link picker.
+func (h *handler) links(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := deadline(r)
+	defer cancel()
+	items, err := h.s.LinkTargets(ctx)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func (h *handler) saveDraft(w http.ResponseWriter, r *http.Request) {

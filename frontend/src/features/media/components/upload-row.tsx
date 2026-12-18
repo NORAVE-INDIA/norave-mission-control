@@ -3,8 +3,10 @@
 import { Check, ImageOff, X } from "lucide-react";
 import { memo, useId, useState } from "react";
 
+import { AiWordsMenu } from "@/components/shared/ai-words";
 import { Input } from "@/components/ui/input";
 
+import { describePhoto } from "../api/hooks";
 import { formatBytes } from "../lib/files";
 import { ALT_MAX, type UploadItem } from "../lib/upload-state";
 
@@ -85,6 +87,7 @@ export const UploadRow = memo(function UploadRow({ item, onAlt, onRemove, locked
   const altId = useId();
   const editable = item.status === "uploading" || item.status === "ready";
   const tooLong = item.alt.length > ALT_MAX;
+  const assetId = item.assetId;
   return (
     <li className="flex gap-3 border-b border-border px-4 py-4 last:border-b-0 sm:px-5">
       <div className="size-16 shrink-0 overflow-hidden bg-surface-strong sm:size-20">
@@ -109,9 +112,26 @@ export const UploadRow = memo(function UploadRow({ item, onAlt, onRemove, locked
         <Status item={item} />
         {editable ? (
           <div className="flex flex-col gap-1">
-            <label htmlFor={altId} className="sr-only">
-              {`Description of ${item.name}`}
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-x-2">
+              <label htmlFor={altId} className="sr-only">
+                {`Description of ${item.name}`}
+              </label>
+              <span aria-hidden className="text-xs text-muted-foreground">
+                Description
+              </span>
+              {/* Written from the photo once it is up; the words can be reworked while it uploads. */}
+              <AiWordsMenu
+                label={`the description of ${item.name}`}
+                ai={{
+                  field: "media.alt",
+                  value: item.alt,
+                  onChange: (v) => onAlt(item.key, v),
+                  disabled: locked,
+                  fill: assetId ? () => describePhoto(assetId) : undefined,
+                  fillFrom: "the photo",
+                }}
+              />
+            </div>
             <Input
               id={altId}
               value={item.alt}

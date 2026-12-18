@@ -6,6 +6,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { CalendarDays, FilePlus, ListOrdered } from "lucide-react";
 
 import { DateField } from "@/components/shared/date-field";
+import { SwipeRow } from "@/components/shared/swipe-row";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -191,7 +192,8 @@ export function InvoiceEditor({ invoice, initialSource }: Props) {
         ) : null}
 
         <Section title="Start" icon={FilePlus} text="Where this sale came from.">
-          <Tabs className="min-w-0 overflow-x-auto overscroll-x-contain" value={v.source} onValueChange={(s) => !locked && setV((old) => ({ ...old, source: String(s), reference: s === "order" || s === "amazon_order" ? old.reference : "" }))}>
+          <SwipeRow watch={v.source}>
+          <Tabs className="shrink-0" value={v.source} onValueChange={(s) => !locked && setV((old) => ({ ...old, source: String(s), reference: s === "order" || s === "amazon_order" ? old.reference : "" }))}>
             <TabsList aria-label="Where this sale came from" className="w-max">
               {STARTS.map((s) => (
                 <TabsTab key={s.value} value={s.value} disabled={locked}>
@@ -200,6 +202,7 @@ export function InvoiceEditor({ invoice, initialSource }: Props) {
               ))}
             </TabsList>
           </Tabs>
+          </SwipeRow>
           {order ? (
             <div className="grid gap-2">
               <Field

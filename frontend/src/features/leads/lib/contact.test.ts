@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { followUpText, ratingText, statusLabel, telHref, webHref, whatsappHref } from "./contact";
+import { followUpText, leadFacts, ratingText, statusLabel, telHref, webHref, whatsappHref } from "./contact";
 
 describe("lead contact links", () => {
   it("dials the number as written", () => {
@@ -13,6 +13,13 @@ describe("lead contact links", () => {
     expect(whatsappHref("98765 43210")).toBe("https://wa.me/919876543210");
     expect(whatsappHref("+91 98765 43210")).toBe("https://wa.me/919876543210");
     expect(whatsappHref("0161 123")).toBeNull();
+    expect(whatsappHref("98765 43210", " Hello & welcome ")).toBe("https://wa.me/919876543210?text=Hello%20%26%20welcome");
+    expect(whatsappHref("98765 43210", "  ")).toBe("https://wa.me/919876543210");
+  });
+
+  it("gives Write it for me only who the lead is and the team's notes", () => {
+    expect(leadFacts({ name: "Agra Leather Works", kind: "supplier", category: "Leather goods", notes: " Ask for Ravi. " })).toBe("Business: Agra Leather Works\nKind: Maker or supplier\nCategory: Leather goods\nNotes: Ask for Ravi.");
+    expect(leadFacts({ name: "Boot Room", kind: "shop", category: "", notes: "" })).toBe("Business: Boot Room\nKind: Shop");
   });
   it("adds https to a bare web address", () => {
     expect(webHref("kapoor.example")).toBe("https://kapoor.example");

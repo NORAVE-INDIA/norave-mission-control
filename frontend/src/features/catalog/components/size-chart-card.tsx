@@ -27,7 +27,7 @@ import {
 } from "../lib/size-chart";
 
 const LABEL = "text-[0.6875rem] tracking-[0.18em] text-muted-foreground uppercase";
-const CELL = "h-11 min-w-28 text-base sm:h-9 sm:text-sm";
+const CELL = "h-11 min-w-20 text-base sm:h-9 sm:min-w-24 sm:text-sm";
 
 const draftOf = (c: SizeChart): ChartDraft => ({ name: c.name, kind: c.kind, columns: c.columns, rows: c.rows, note: c.note });
 
@@ -38,10 +38,12 @@ type Props = {
   editable: boolean;
   /** A new chart's card closes after it is added or discarded. */
   onClosed?: () => void;
+  /** A new chart once saved, so a product can link it at once. */
+  onSaved?: (chart: SizeChart) => void;
 };
 
 /** One size chart, edited in place: name, kind, the table and the note. Saving makes it live on every linked product. */
-export const SizeChartCard = memo(function SizeChartCard({ chart, start, editable, onClosed }: Props) {
+export const SizeChartCard = memo(function SizeChartCard({ chart, start, editable, onClosed, onSaved }: Props) {
   const id = useId();
   const save = useSaveSizeChart();
   const remove = useDeleteSizeChart();
@@ -71,6 +73,7 @@ export const SizeChartCard = memo(function SizeChartCard({ chart, start, editabl
       {
         onSuccess: (c) => {
           if (!chart) {
+            onSaved?.(c);
             onClosed?.();
             return;
           }
@@ -222,8 +225,9 @@ function ChartTable({ draft, errors, disabled, onChange, label }: TableProps) {
           <thead>
             <tr>
               {draft.columns.map((c, i) => (
-                <th key={i} scope="col" className="border-b border-border bg-muted/40 p-1.5 text-left font-normal">
-                  <div className="flex items-center gap-1">
+                <th key={i} scope="col" className="border-b border-border bg-muted/40 p-1 text-left font-normal sm:p-1.5">
+                  {/* On phones the remove button sits under the name, so three measurements fit without sliding. */}
+                  <div className="flex flex-col items-end gap-1 sm:flex-row sm:items-center">
                     <Input
                       value={c}
                       disabled={disabled}
@@ -249,7 +253,7 @@ function ChartTable({ draft, errors, disabled, onChange, label }: TableProps) {
             {draft.rows.map((r, ri) => (
               <tr key={ri} className="border-b border-border last:border-b-0">
                 {r.map((cell, ci) => (
-                  <td key={ci} className="p-1.5">
+                  <td key={ci} className="p-1 sm:p-1.5">
                     <Input
                       value={cell}
                       disabled={disabled}
@@ -261,7 +265,7 @@ function ChartTable({ draft, errors, disabled, onChange, label }: TableProps) {
                     />
                   </td>
                 ))}
-                <td className="p-1.5">
+                <td className="p-1 sm:p-1.5">
                   <IconButton label={`Remove row ${ri + 1}`} disabled={disabled} onClick={() => onChange(removeRow(draft, ri))} />
                 </td>
               </tr>

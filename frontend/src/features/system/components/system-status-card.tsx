@@ -1,9 +1,10 @@
 "use client";
 
-import { RotateCw, Server } from "lucide-react";
+import { CircleCheck, RotateCw, Server, TriangleAlert } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { Panel } from "@/components/shared/panel";
+import { StateMark } from "@/components/shared/state-mark";
 import { Button } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/client";
@@ -14,7 +15,7 @@ import { useSystemStatus } from "../api/hooks";
 import { useOutboxSummary } from "../api/outbox";
 import type { SystemStatus } from "../api/schemas";
 
-const dbLabel: Record<SystemStatus["database"], { text: string; tone: "ok" | "warn" }> = {
+export const dbLabel: Record<SystemStatus["database"], { text: string; tone: "ok" | "warn" }> = {
   ok: { text: "Connected", tone: "ok" },
   unreachable: { text: "Not reachable", tone: "warn" },
   not_configured: { text: "Not set up", tone: "warn" },
@@ -105,9 +106,12 @@ function Row({ label, value, tone, detail }: { label: string; value: string; ton
       <dt className="tracking-label text-[0.62rem] uppercase text-muted-foreground">{label}</dt>
       <dd className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-foreground">
         {tone ? (
-          <span aria-hidden className={cn("size-1.5 shrink-0 rotate-45", tone === "ok" ? "bg-success" : "bg-danger")} />
-        ) : null}
-        <span className="break-words">{value}</span>
+          <StateMark icon={tone === "ok" ? CircleCheck : TriangleAlert} tone={tone === "ok" ? "good" : "bad"} className="text-sm">
+            {value}
+          </StateMark>
+        ) : (
+          <span className="break-words">{value}</span>
+        )}
         {detail ? <span className="text-xs text-muted-foreground tabular-nums">{detail}</span> : null}
       </dd>
     </div>

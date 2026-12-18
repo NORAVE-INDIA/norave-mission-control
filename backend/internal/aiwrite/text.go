@@ -24,8 +24,25 @@ import (
 // ActionBrief cuts the words to one short line.
 const ActionBrief = "brief"
 
+// ActionFill writes an empty field's words from the facts on the screen (E8c, "Write it for me").
+const ActionFill = "fill"
+
 // textActions are the actions of the AI menu and the bot each one follows.
-var textActions = map[string]string{ActionRephrase: "words_rephrase", ActionShorter: "words_shorter", ActionBrief: "words_brief", ActionLuxury: "words_luxury"}
+var textActions = map[string]string{ActionRephrase: "words_rephrase", ActionShorter: "words_shorter", ActionBrief: "words_brief", ActionLuxury: "words_luxury", ActionFill: "words_fill"}
+
+// fillable are the fields Write it for me works on (their facts are already on the screen) and how each is written,
+// added to the field's words for that call only, so the shared bot stays general.
+var fillable = map[string]string{
+	"review.reply":  "thank them by what they said in one sentence; only when they raise a worry, one calm sentence on it",
+	"support.reply": "acknowledge what happened in one sentence; only when they ask something, one calm sentence that answers it from the facts or says the team is looking into it",
+	"lead.message":  "greet them by the business's name, or by the person the notes say to ask for; say in one line that NORAVÉ makes western wear (cowboy hats, leather belts, boots and wallets); then ask one plain question that fits what they are: a maker or supplier, whether they make this kind of piece and their minimum order; a shop, whether they would like to see the pieces; never repeat their prices or anything private from the notes",
+	"audit.read":    "two or three sentences: who did most and what kind of change it was, grouped plainly (prices, products, orders, sign ins); name the people as written; anything unusual, like a refund, a role change or a Vault reveal, gets its own mention; use only the entries given",
+	"system.read":   "two or three sentences: say plainly whether everything is working; name each part that is not working or needs a look as written and what the team can do about it in plain words (try again later, check the service's settings, look at the failed store updates); never guess a cause that is not given; use only the lines given",
+	"funnel.read":   "two or three sentences: where most people stop, which is the step with the lowest share carried on (none carried on counts most), and say it is the step most worth a look; use only the numbers given, as given",
+}
+
+// maxFacts is the most letters of facts sent with Write it for me.
+const maxFacts = 4000
 
 // Field is a text field the AI menu helps with.
 type Field struct {
@@ -65,6 +82,12 @@ var Fields = map[string]Field{
 	"page.line":                {"a short line on a store page (a heading, an eyebrow or a caption)", 200, true, false, auth.PermContentEdit},
 	"page.text":                {"a paragraph of a store page", 2000, true, true, auth.PermContentEdit},
 	"page.doc":                 {"the body of a store page such as shipping, refunds, privacy or terms; never change a promise, a time limit, a fee or a legal statement, only how it is said", 30000, true, true, auth.PermContentEdit},
+	"media.alt":                {"a photo's description for someone who cannot see it: one plain sentence of what is in it as seen; never add a detail, place or claim", 250, false, false, auth.PermMediaManage},
+	"lead.message":             {"a short first WhatsApp message from NORAVÉ to a maker, supplier or shop the team found; polite and plain, in English, never a price, quantity, date or promise", 600, false, true, auth.PermLeadsManage},
+	"audit.read":               {"a plain reading of the audit log entries on the screen for the team, never shown to shoppers", 500, false, false, auth.PermAuditView},
+	"system.read":              {"a plain reading of Mission Control's health checks for the team, never shown to shoppers", 500, false, false, auth.PermSystemView},
+	"funnel.read":              {"a plain reading of the store's funnel numbers for the team, never shown to shoppers", 500, false, false, auth.PermAnalyticsView},
+	"review.reply":             {"NORAVÉ's short public reply under a shopper's review on the store; thank them warmly by what they said, answer a worry calmly, never argue, never offer money, a refund, a code or a promise", 600, false, false, auth.PermReviewsManage},
 	"support.reply":            {"a reply to a shopper's complaint, emailed to them; keep every fact, date and promise, warm and plain", 2000, false, true, auth.PermSupportReply},
 	"catalog.description":      {"a product's or collection's description on its store page; never add a material, size or feature that is not in the words", 5000, false, true, auth.PermCatalogManage},
 	"campaign.offer":           {"what a campaign offers, one short line at the top of its emails; never add a price, discount or promise that is not in the words", 300, true, false, auth.PermCampaignsEdit},
@@ -75,7 +98,7 @@ var Fields = map[string]Field{
 
 	// The new store's dock and search words (Phase 19c).
 	"site.frame.dock_home":          {"the spoken name of the Home button in the new store's dock on phones", 40, false, false, auth.PermContentEdit},
-	"site.frame.dock_offers":        {"the spoken name of the Offers button in the new store's dock on phones", 40, false, false, auth.PermContentEdit},
+	"site.frame.dock_offers":        {"the spoken name of the Deals button in the new store's dock on phones, which opens the pieces on sale", 40, false, false, auth.PermContentEdit},
 	"site.frame.dock_bag":           {"the spoken name of the shopping bag button in the new store's dock on phones", 40, false, false, auth.PermContentEdit},
 	"site.frame.search_label":       {"the spoken name of the new store's search button", 40, false, false, auth.PermContentEdit},
 	"site.frame.search_placeholder": {"the faint words inside the new store's search bar before a shopper types", 40, false, false, auth.PermContentEdit},
@@ -85,6 +108,11 @@ var Fields = map[string]Field{
 	"site.frame.stock_low":          {"the quiet note on a piece when only a few are left, with no number", 40, false, false, auth.PermContentEdit},
 	"site.frame.stock_left":         {"the quiet note on a piece saying how many are left; it must keep {count} exactly, where the store puts the number", 40, false, false, auth.PermContentEdit},
 	"site.frame.offer_ends":         {"the calm note on a piece on sale saying when the offer ends; it must keep {date} exactly, where the store puts the day and time; never pushy", 40, false, false, auth.PermContentEdit},
+	"site.frame.delivery_1":         {"the first short line in a product page's Delivery and returns tab, about how a piece is packed; no day counts or promises not in the shipping page", 40, false, false, auth.PermContentEdit},
+	"site.frame.delivery_2":         {"the second short line in a product page's Delivery and returns tab, about when pre-orders leave; no day counts, the page shows the real dates", 40, false, false, auth.PermContentEdit},
+	"site.frame.delivery_3":         {"the third short line in a product page's Delivery and returns tab, about tracking; never name a courier", 40, false, false, auth.PermContentEdit},
+	"site.frame.delivery_4":         {"the fourth short line in a product page's Delivery and returns tab, about refunds; no day counts or promises not in the refunds page", 40, false, false, auth.PermContentEdit},
+	"site.frame.delivery_read":      {"the two or three words before the links to the shipping and refunds pages in full, in a product page's Delivery and returns tab", 40, false, false, auth.PermContentEdit},
 	"site.frame.code_arrived":       {"the words after a redeem code, like WALK10, when a shopper arrives through a link that carries it, saying it is kept and comes off at checkout", 40, false, false, auth.PermContentEdit},
 }
 
@@ -206,16 +234,21 @@ func (w Writer) text(ctx context.Context, f Field, action, text string, t Trial)
 		kind = "Plain words; keep one line per point."
 	}
 	data, _ := json.Marshal(map[string]string{"text": text})
+	given, before := "The words (data):", text
+	if action == ActionFill {
+		// The facts are what to write from, never words to keep: the answer is checked as new words.
+		given, before = "The facts to write from (data):", ""
+	}
 	msgs := []message{
 		{Role: "system", Content: wordsRules},
-		{Role: "user", Content: ask + "\n\nThese words are " + f.What + ". At most " + fmt.Sprint(f.Max) + " letters. " + kind + "\n\nThe words (data):\n" + string(data)},
+		{Role: "user", Content: ask + "\n\nThese words are " + f.What + ". At most " + fmt.Sprint(f.Max) + " letters. " + kind + "\n\n" + given + "\n" + string(data)},
 	}
 	model := ModelFor(ctx, w.DB, PurposeWriting)
 	d, err := w.textOnce(ctx, key, model, msgs)
 	if err != nil {
 		return TextDraft{}, err
 	}
-	if problems := CheckText(f, text, d.Text); len(problems) > 0 {
+	if problems := CheckText(f, before, d.Text); len(problems) > 0 {
 		answer, _ := json.Marshal(d)
 		msgs = append(msgs, message{Role: "assistant", Content: string(answer)},
 			message{Role: "user", Content: "That breaks these rules: " + strings.Join(problems, " ") + " Write it again, keeping every rule."})
@@ -227,7 +260,7 @@ func (w Writer) text(ctx context.Context, f Field, action, text string, t Trial)
 			d.Problems = problems
 		default:
 			d = again
-			d.Problems = CheckText(f, text, d.Text)
+			d.Problems = CheckText(f, before, d.Text)
 		}
 	}
 	d.Text = strings.TrimSpace(d.Text)
@@ -274,9 +307,19 @@ func TextRoutes(r chi.Router, w Writer) {
 			httpapi.Error(rw, r, http.StatusBadRequest, "VALIDATION", "Choose what to do with the words.", nil)
 			return
 		}
-		if strings.TrimSpace(in.Text) == "" || utf8.RuneCountInString(in.Text) > maxText {
+		switch {
+		case in.Action == ActionFill && fillable[in.Field] == "":
+			httpapi.Error(rw, r, http.StatusBadRequest, "VALIDATION", "This field cannot be written for you.", nil)
+			return
+		case in.Action == ActionFill && (strings.TrimSpace(in.Text) == "" || utf8.RuneCountInString(in.Text) > maxFacts):
+			httpapi.Error(rw, r, http.StatusBadRequest, "VALIDATION", "There is nothing on the screen yet to write from.", nil)
+			return
+		case strings.TrimSpace(in.Text) == "" || utf8.RuneCountInString(in.Text) > maxText:
 			httpapi.Error(rw, r, http.StatusBadRequest, "VALIDATION", "Write some words first, then ask for help with them.", nil)
 			return
+		}
+		if in.Action == ActionFill {
+			f.What += "; " + fillable[in.Field]
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 52*time.Second)
 		defer cancel()

@@ -289,7 +289,7 @@ export function OptionsPanel({ rows }: { rows: DemandOption[] | undefined }) {
       ) : (
         <>
           {view === "grid" ? (
-            <SizeGrid grid={grid} rows={gridRows} label="Options picked" className={PAD} />
+            <SizeGrid grid={grid} rows={gridRows} label="Options picked" className="py-5 pl-4 sm:pl-5" />
           ) : (
             <EntityTable
               label="Options picked"

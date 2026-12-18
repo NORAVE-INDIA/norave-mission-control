@@ -73,3 +73,26 @@ func TestFrameNoteBlanks(t *testing.T) {
 		t.Errorf("missing blanks = %v", bad)
 	}
 }
+
+// The product page's Delivery and returns lines (19f2) are kept and read back like the other frame words, and the
+// defaults are the store's own (store frontend src/lib/frame-words.ts), so a blank box shows what shoppers will read.
+func TestFrameDeliveryLines(t *testing.T) {
+	v, bad := checkFrame(Frame{Delivery1: "Wrapped by hand", Delivery4: "Refunds go back the way you paid", DeliveryRead: "Read more"})
+	if len(bad) != 0 {
+		t.Fatalf("bad = %v", bad)
+	}
+	f := frameOf(map[string]any{"frame": v})
+	if f.Delivery1 != "Wrapped by hand" || f.Delivery2 != "" || f.Delivery4 != "Refunds go back the way you paid" || f.DeliveryRead != "Read more" {
+		t.Errorf("read back = %+v", f)
+	}
+	if _, bad = checkFrame(Frame{Delivery3: strings.Repeat("a", maxFrameWord+1)}); bad["frame.delivery_3"] == "" {
+		t.Error("a line past the limit is not refused")
+	}
+	d := SiteDefaults.Frame
+	if d.DockOffers != "Deals" || d.Delivery1 != "Packed by hand, sent with care" || d.DeliveryRead != "Read in full" {
+		t.Errorf("defaults = %+v", d)
+	}
+	if len(frameNames) != len(frameKeys) || len(frameNames) != len(d.values()) {
+		t.Errorf("names %d, keys %d, values %d", len(frameNames), len(frameKeys), len(d.values()))
+	}
+}

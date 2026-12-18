@@ -97,6 +97,12 @@ export const frameSchema = z.object({
   stock_low: z.string().default(""),
   stock_left: z.string().default(""),
   offer_ends: z.string().default(""),
+  // The new store's product page, its Delivery and returns tab (19f2): four lines, then the words before the links.
+  delivery_1: z.string().default(""),
+  delivery_2: z.string().default(""),
+  delivery_3: z.string().default(""),
+  delivery_4: z.string().default(""),
+  delivery_read: z.string().default(""),
 });
 export type Frame = z.infer<typeof frameSchema>;
 
@@ -228,3 +234,13 @@ export const siteSchema = z.object({
   defaults: siteDefaultsSchema.optional(),
 });
 export type Site = z.infer<typeof siteSchema>;
+
+/** One store page a link can lead to (GET /v1/site/links): the link picker lists these instead of asking for an address. */
+export const linkTargetSchema = z.object({
+  kind: z.enum(["page", "content", "category", "product"]),
+  label: z.string(),
+  href: z.string(),
+  thumb_url: z.string().nullish(),
+});
+export type LinkTarget = z.infer<typeof linkTargetSchema>;
+export const linkTargetsSchema = z.object({ items: z.array(linkTargetSchema) });

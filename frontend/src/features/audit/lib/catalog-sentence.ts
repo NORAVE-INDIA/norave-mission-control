@@ -529,9 +529,10 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       return `Saved the seller details for invoices, version ${a?.version ?? ""}`.trim();
     }
     case "delivery.saved": {
-      const a = item.after as { version?: number; ready_min_days?: number; ready_max_days?: number; road_days?: number } | null;
+      const a = item.after as { version?: number; ready_min_days?: number; ready_max_days?: number; road_days?: number; courier_min_days?: number; courier_max_days?: number } | null;
+      const courier = a?.courier_min_days ? `, the courier ${a.courier_min_days} to ${a.courier_max_days} more` : "";
       const road = a?.road_days ? `, long on the road after ${a.road_days} days` : "";
-      return `Saved the delivery settings, version ${a?.version ?? ""}, ${a?.ready_min_days ?? ""} to ${a?.ready_max_days ?? ""} working days${road}`;
+      return `Saved the delivery settings, version ${a?.version ?? ""}, ${a?.ready_min_days ?? ""} to ${a?.ready_max_days ?? ""} working days${courier}${road}`;
     }
     case "seller.signature_added": {
       const a = item.after as { method?: string } | null;

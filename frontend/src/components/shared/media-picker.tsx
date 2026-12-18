@@ -12,11 +12,10 @@ import { DescribeDialog } from "@/features/media/components/describe-dialog";
 import { ACCEPT, imageCount } from "@/features/media/lib/files";
 import { useUploads } from "@/features/media/lib/use-uploads";
 import { useTransientMessage } from "@/hooks/use-transient-message";
-import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
 import { DebouncedSearch } from "./debounced-search";
-import { EmptyState } from "./empty-state";
+import { EmptyState, LoadFailed } from "./empty-state";
 import { MediaThumb } from "./media-thumb";
 import { Pagination } from "./pagination";
 
@@ -139,7 +138,7 @@ function PickerBody({ multiple, max, exclude, confirmLabel, onPick, onClose }: O
         {list.isPending ? (
           <PickerSkeleton />
         ) : list.isError && !data ? (
-          <EmptyState icon={Images} title="The library did not load" text={errorMessage(list.error)} action={<Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => void list.refetch()}>Try again</Button>} />
+          <LoadFailed icon={Images} title="The library did not load" error={list.error} onRetry={() => void list.refetch()} />
         ) : data && data.items.length === 0 ? (
           q ? (
             <EmptyState icon={Images} title="No images match" text={`Nothing found for "${q}".`} />

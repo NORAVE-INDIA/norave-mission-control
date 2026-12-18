@@ -1,39 +1,60 @@
 "use client";
 
 import { MarkAllSeen, NewsElsewhere, RowDot } from "@/features/news/components/news-bits";
-import { ListChecks } from "lucide-react";
+import { BellRing, CircleCheck, Download, Layers, ListChecks, Package, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
+import { IconBox } from "@/components/shared/icon-box";
+import { StateMark } from "@/components/shared/state-mark";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination, pageCount } from "@/components/shared/pagination";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
-import { errorMessage } from "@/lib/api/client";
 
 import { useLists } from "../api/hooks";
 import type { ListRow } from "../api/schemas";
 import { kindLabel, listValue, toldText, untoldText } from "../lib/people";
 import { ListSheet } from "./list-sheet";
 
+const KIND_ICONS: Record<ListRow["kind"], LucideIcon> = { product: Package, collection: Layers, batch: BellRing };
+
 function Name({ list }: { list: ListRow }) {
   return (
-    <span className="grid min-w-0">
-      <span className="flex min-w-0 items-center gap-2">
-        <span className="truncate font-medium text-foreground">{list.name}</span>
-        <RowDot tab="/lists" row={listValue(list)} />
+    <span className="flex min-w-0 items-center gap-3">
+      <IconBox icon={KIND_ICONS[list.kind]} />
+      <span className="grid min-w-0">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-medium text-foreground">{list.name}</span>
+          <RowDot tab="/lists" row={listValue(list)} />
+        </span>
+        <span className="text-xs text-muted-foreground">{kindLabel(list.kind)}</span>
       </span>
-      <span className="text-xs text-muted-foreground">{kindLabel(list.kind)}</span>
     </span>
   );
 }
 
+/** Whether everyone on a list has been told: a bell to act on, a tick when done (E10c). */
+function ToldMark({ list }: { list: ListRow }) {
+  if (list.kind === "batch")
+    return (
+      <span className="inline-flex items-start gap-1.5 text-sm text-muted-foreground">
+        <Download aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
+        Download it each time a batch opens
+      </span>
+    );
+  return list.untold > 0 ? (
+    <StateMark icon={BellRing} tone="look">{untoldText(list.untold)}</StateMark>
+  ) : (
+    <StateMark icon={CircleCheck} tone="good">{untoldText(list.untold)}</StateMark>
+  );
+}
+
 function Told({ list }: { list: ListRow }) {
-  if (list.kind === "batch") return <span className="text-sm text-muted-foreground">Download it each time a batch opens</span>;
   return (
-    <span className="grid">
-      <span className="text-sm">{untoldText(list.untold)}</span>
-      <span className="text-xs text-muted-foreground">{toldText(list.last_told_at)}</span>
+    <span className="grid gap-1">
+      <ToldMark list={list} />
+      {list.last_told_at ? <span className="text-xs text-muted-foreground">{toldText(list.last_told_at)}</span> : null}
     </span>
   );
 }
@@ -46,7 +67,7 @@ export function ListsView() {
   const [open, setOpen] = useState<string | null>(null);
   const columns = useMemo<Column<ListRow>[]>(
     () => [
-      { id: "name", header: "List", className: "max-w-[16rem]", cell: (l) => <Name list={l} /> },
+      { id: "name", header: "List", className: "max-w-[20rem]", cell: (l) => <Name list={l} /> },
       { id: "people", header: "People", cell: (l) => num(l.people) },
       { id: "agreed", header: "Agreed", cell: (l) => num(l.agreed) },
       { id: "today", header: "Today", cell: (l) => num(l.today) },
@@ -75,7 +96,7 @@ export function ListsView() {
           <EntityTableSkeleton columns={6} />
         </div>
       ) : lists.error ? (
-        <p role="alert" className="text-sm text-danger">{errorMessage(lists.error)}</p>
+        <LoadFailed icon={ListChecks} title="The lists did not load" error={lists.error} onRetry={() => void lists.refetch()} />
       ) : rows.length === 0 ? (
         <div className="border border-border">
           <EmptyState icon={ListChecks} title="No list has people yet" text="A list appears here when the first person joins it from a product that is not open yet." />
@@ -96,7 +117,7 @@ export function ListsView() {
                   <span>{l.today} today</span>
                   <span>{l.week} in 7 days</span>
                 </span>
-                <span className="text-xs text-muted-foreground">{l.kind === "batch" ? "Download it each time a batch opens" : untoldText(l.untold)}</span>
+                <ToldMark list={l} />
               </button>
             )}
           />

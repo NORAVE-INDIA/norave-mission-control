@@ -11,21 +11,23 @@ import (
 )
 
 const currentDeliverySettings = `-- name: CurrentDeliverySettings :one
-SELECT id, version, ready_min_days, ready_max_days, road_days, couriers, created_by_name, created_at
+SELECT id, version, ready_min_days, ready_max_days, road_days, courier_min_days, courier_max_days, couriers, created_by_name, created_at
   FROM ops.delivery_settings
  ORDER BY version DESC
  LIMIT 1
 `
 
 type CurrentDeliverySettingsRow struct {
-	ID            string    `json:"id"`
-	Version       int32     `json:"version"`
-	ReadyMinDays  int32     `json:"ready_min_days"`
-	ReadyMaxDays  int32     `json:"ready_max_days"`
-	RoadDays      int32     `json:"road_days"`
-	Couriers      []byte    `json:"couriers"`
-	CreatedByName string    `json:"created_by_name"`
-	CreatedAt     time.Time `json:"created_at"`
+	ID             string    `json:"id"`
+	Version        int32     `json:"version"`
+	ReadyMinDays   int32     `json:"ready_min_days"`
+	ReadyMaxDays   int32     `json:"ready_max_days"`
+	RoadDays       int32     `json:"road_days"`
+	CourierMinDays int32     `json:"courier_min_days"`
+	CourierMaxDays int32     `json:"courier_max_days"`
+	Couriers       []byte    `json:"couriers"`
+	CreatedByName  string    `json:"created_by_name"`
+	CreatedAt      time.Time `json:"created_at"`
 }
 
 func (q *Queries) CurrentDeliverySettings(ctx context.Context) (CurrentDeliverySettingsRow, error) {
@@ -37,6 +39,8 @@ func (q *Queries) CurrentDeliverySettings(ctx context.Context) (CurrentDeliveryS
 		&i.ReadyMinDays,
 		&i.ReadyMaxDays,
 		&i.RoadDays,
+		&i.CourierMinDays,
+		&i.CourierMaxDays,
 		&i.Couriers,
 		&i.CreatedByName,
 		&i.CreatedAt,
@@ -45,19 +49,22 @@ func (q *Queries) CurrentDeliverySettings(ctx context.Context) (CurrentDeliveryS
 }
 
 const insertDeliverySettings = `-- name: InsertDeliverySettings :one
-INSERT INTO ops.delivery_settings (version, ready_min_days, ready_max_days, road_days, couriers, created_by, created_by_name)
+INSERT INTO ops.delivery_settings (version, ready_min_days, ready_max_days, road_days, courier_min_days, courier_max_days, couriers, created_by, created_by_name)
 VALUES ((SELECT coalesce(max(version), 0) + 1 FROM ops.delivery_settings),
-        $1, $2, $3, $4, $5, $6)
+        $1, $2, $3, $4, $5,
+        $6, $7, $8)
 RETURNING id, version
 `
 
 type InsertDeliverySettingsParams struct {
-	ReadyMinDays  int32   `json:"ready_min_days"`
-	ReadyMaxDays  int32   `json:"ready_max_days"`
-	RoadDays      int32   `json:"road_days"`
-	Couriers      []byte  `json:"couriers"`
-	CreatedBy     *string `json:"created_by"`
-	CreatedByName string  `json:"created_by_name"`
+	ReadyMinDays   int32   `json:"ready_min_days"`
+	ReadyMaxDays   int32   `json:"ready_max_days"`
+	RoadDays       int32   `json:"road_days"`
+	CourierMinDays int32   `json:"courier_min_days"`
+	CourierMaxDays int32   `json:"courier_max_days"`
+	Couriers       []byte  `json:"couriers"`
+	CreatedBy      *string `json:"created_by"`
+	CreatedByName  string  `json:"created_by_name"`
 }
 
 type InsertDeliverySettingsRow struct {
@@ -70,6 +77,8 @@ func (q *Queries) InsertDeliverySettings(ctx context.Context, arg InsertDelivery
 		arg.ReadyMinDays,
 		arg.ReadyMaxDays,
 		arg.RoadDays,
+		arg.CourierMinDays,
+		arg.CourierMaxDays,
 		arg.Couriers,
 		arg.CreatedBy,
 		arg.CreatedByName,
@@ -80,20 +89,22 @@ func (q *Queries) InsertDeliverySettings(ctx context.Context, arg InsertDelivery
 }
 
 const listDeliveryVersions = `-- name: ListDeliveryVersions :many
-SELECT version, ready_min_days, ready_max_days, road_days, jsonb_array_length(couriers)::int AS couriers, created_by_name, created_at
+SELECT version, ready_min_days, ready_max_days, road_days, courier_min_days, courier_max_days, jsonb_array_length(couriers)::int AS couriers, created_by_name, created_at
   FROM ops.delivery_settings
  ORDER BY version DESC
  LIMIT 20
 `
 
 type ListDeliveryVersionsRow struct {
-	Version       int32     `json:"version"`
-	ReadyMinDays  int32     `json:"ready_min_days"`
-	ReadyMaxDays  int32     `json:"ready_max_days"`
-	RoadDays      int32     `json:"road_days"`
-	Couriers      int32     `json:"couriers"`
-	CreatedByName string    `json:"created_by_name"`
-	CreatedAt     time.Time `json:"created_at"`
+	Version        int32     `json:"version"`
+	ReadyMinDays   int32     `json:"ready_min_days"`
+	ReadyMaxDays   int32     `json:"ready_max_days"`
+	RoadDays       int32     `json:"road_days"`
+	CourierMinDays int32     `json:"courier_min_days"`
+	CourierMaxDays int32     `json:"courier_max_days"`
+	Couriers       int32     `json:"couriers"`
+	CreatedByName  string    `json:"created_by_name"`
+	CreatedAt      time.Time `json:"created_at"`
 }
 
 // The latest versions, newest first, for the history under the form.
@@ -111,6 +122,8 @@ func (q *Queries) ListDeliveryVersions(ctx context.Context) ([]ListDeliveryVersi
 			&i.ReadyMinDays,
 			&i.ReadyMaxDays,
 			&i.RoadDays,
+			&i.CourierMinDays,
+			&i.CourierMaxDays,
 			&i.Couriers,
 			&i.CreatedByName,
 			&i.CreatedAt,

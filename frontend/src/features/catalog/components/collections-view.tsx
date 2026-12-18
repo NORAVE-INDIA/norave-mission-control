@@ -8,8 +8,8 @@ import { memo, useCallback, useState } from "react";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
+import { PublishStatus } from "@/components/shared/publish-status";
 import { SortableList } from "@/components/shared/sortable-list";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 
 import { useCollections, useReorderCollections, useRestoreCollection, type CollectionView } from "../api/collection-hooks";
 import type { CollectionSummary } from "../api/collection-schemas";
+import { liveCountLine } from "../lib/live-count";
 import { NewCollectionDialog } from "./new-collection-dialog";
 import { RestoreDialog } from "./restore-dialog";
 import { ProductThumb } from "./product-row-parts";
@@ -36,13 +37,14 @@ const CollectionRow = memo(function CollectionRow({ item, onRestore }: RowProps)
   return (
     <div className="flex min-w-0 items-center gap-3">
       <ProductThumb url={item.cover_thumb_url} />
-      <div className="min-w-0 flex-1">
-        <Link href={`/collections/${item.id}`} className="flex min-h-11 flex-col justify-center truncate text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:underline">
+      {/* On a phone the state sits under the name, so the name keeps the width. */}
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-1 sm:flex-row sm:items-center sm:gap-3">
+        <Link href={`/collections/${item.id}`} className="flex min-h-11 w-full min-w-0 flex-col justify-center truncate text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:underline sm:flex-1">
           {item.name}
-          <span className="truncate text-xs font-normal text-muted-foreground">{item.product_count === 1 ? "1 product" : `${item.product_count} products`}</span>
+          <span className="truncate text-xs font-normal text-muted-foreground">{liveCountLine(item.product_count, item.live_count)}</span>
         </Link>
+        {item.deleted_at ? null : <PublishStatus status={item.status} hasChanges={item.has_unpublished_changes} className="shrink-0" />}
       </div>
-      {item.deleted_at ? null : <Badge variant="outline">Draft</Badge>}
       {onRestore && item.deleted_at ? (
         <Button type="button" variant="outline" className="h-11 shrink-0 px-3 sm:h-9" onClick={() => onRestore(item)}>
           Restore

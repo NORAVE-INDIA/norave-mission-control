@@ -1,4 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { product, variant } from "../test/fixtures";
@@ -35,5 +37,29 @@ describe("ProductGlance", () => {
     rerender(<ProductGlance product={product({ variants: [variant({ id: "a", sku: "A", price: null })] })} />);
     expect(screen.getByRole("button", { name: /Price/ })).toHaveTextContent("No price yet");
     expect(screen.getByText("Set one in Prices")).toBeInTheDocument();
+  });
+
+  it("opens Set price and each size's stock right on the tile for someone allowed, and only goes to the section for others", async () => {
+    const user = userEvent.setup();
+    const p = product({ variants: [variant({ id: "a", sku: "A", size: "S", colour: "", stock_on_hand: 4, available: 4, price: price(649900) }), variant({ id: "b", sku: "B", size: "M", colour: "", stock_on_hand: 2, available: 2, price: price(649900) })] });
+    const { unmount } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ProductGlance product={p} canPrice canStock />
+      </QueryClientProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: /Available/ }));
+    const panel = await screen.findByRole("dialog", { name: "Stock" });
+    expect(within(panel).getAllByRole("button", { name: /on hand/ }).map((b) => b.textContent)).toEqual([expect.stringContaining("S"), expect.stringContaining("M")]);
+    await user.click(within(panel).getByRole("button", { name: /^M/ }));
+    expect(within(panel).getByText("M")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: /Price/ }));
+    expect(await screen.findByRole("dialog", { name: "Set price" })).toBeInTheDocument();
+    unmount();
+
+    render(<ProductGlance product={p} />);
+    expect(screen.getByRole("button", { name: /Price/ })).toHaveTextContent("Go to Prices");
+    expect(screen.getByRole("button", { name: /Available/ })).toHaveTextContent("Go to Stock");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

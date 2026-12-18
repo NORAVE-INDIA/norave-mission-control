@@ -4,6 +4,7 @@ import { MarkAllSeen, NewsElsewhere, NewsPart } from "@/features/news/components
 import { Download, FileCheck2, Landmark, ReceiptText, Scale } from "lucide-react";
 import { useId } from "react";
 
+import { LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { BUTTON } from "@/components/shared/form-bits";
 import { KpiTile, KpiTileSkeleton } from "@/components/shared/kpi-tile";
@@ -166,7 +167,7 @@ type PartProps<T> = { table: string; title: string; about: string; rows: T[]; co
 /** One table of the return: its number and name, what goes in it, and its rows or a plain "none". */
 function Part<T>({ table, title, about, rows, columns, rowKey }: PartProps<T>) {
   return (
-    <section className="grid gap-3" aria-label={title}>
+    <section className="grid grid-cols-1 gap-3" aria-label={title}>
       <div className="grid gap-1">
         <p className="tracking-label text-[0.62rem] uppercase text-muted-foreground">{table}</p>
         <h3 className="font-display text-lg text-foreground">{title}</h3>
@@ -176,7 +177,8 @@ function Part<T>({ table, title, about, rows, columns, rowKey }: PartProps<T>) {
         <p className="border border-dashed border-border px-4 py-3 text-sm text-muted-foreground">None this month.</p>
       ) : (
         <div className="border border-border">
-          <EntityTable label={title} columns={columns} rows={rows} rowKey={rowKey} renderCard={cardOf(columns)} />
+          {/* Seven or more columns do not fit a tablet, so those stay cards until a laptop screen. */}
+          <EntityTable label={title} columns={columns} rows={rows} rowKey={rowKey} renderCard={cardOf(columns)} wide={columns.length > 6} />
         </div>
       )}
     </section>
@@ -221,21 +223,25 @@ function MonthReturn({ r }: { r: GstReturn }) {
   const t = r.gstr3b.taxable;
   const net = r.credit_notes > 0;
   const receipts = r.docs.filter((d) => d.nature === "Receipt voucher").reduce((n, d) => n + d.total, 0);
+  // The month's invoices on the Invoices page, by the invoice date the return counts them by.
+  const [y, mo] = r.month.split("-").map(Number);
+  const invoices = `/invoices?from=${r.month}-01&to=${r.month}-${String(new Date(y, mo, 0).getDate()).padStart(2, "0")}`;
   return (
-    <div className="grid gap-10">
+    <div className="grid grid-cols-1 gap-10">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiTile
           label="Invoices"
           icon={ReceiptText}
+          href={invoices}
           value={String(r.invoices)}
           hint={net ? `Issued this month, and ${r.credit_notes} credit ${r.credit_notes === 1 ? "note" : "notes"}` : "Issued this month"}
         />
-        <KpiTile label="Taxable value" icon={Scale} value={formatPaise(r.total.taxable_paise - r.credited.taxable_paise)} hint={net ? "Before GST, less credit notes" : "Before GST"} />
-        <KpiTile label="GST on sales" icon={Landmark} value={formatPaise(tax(r.total) - tax(r.credited))} hint={net ? "Less credit notes" : "IGST, CGST and SGST"} />
+        <KpiTile href={invoices} label="Taxable value" icon={Scale} value={formatPaise(r.total.taxable_paise - r.credited.taxable_paise)} hint={net ? "Before GST, less credit notes" : "Before GST"} />
+        <KpiTile href={invoices} label="GST on sales" icon={Landmark} value={formatPaise(tax(r.total) - tax(r.credited))} hint={net ? "Less credit notes" : "IGST, CGST and SGST"} />
         <KpiTile label="Receipts" icon={FileCheck2} value={String(receipts)} hint="Money received before packing" />
       </div>
 
-      <div className="grid gap-6">
+      <div className="grid grid-cols-1 gap-6">
         <Heading title="GSTR-3B" about="The monthly summary you pay tax from, less this month's credit notes. Copy these figures into the same boxes on the GST portal." />
         <dl className="max-w-xl border border-border px-4">
           <Fact label="3.1(a) Taxable value" value={formatPaise(t.taxable_paise)} />
@@ -254,7 +260,7 @@ function MonthReturn({ r }: { r: GstReturn }) {
         />
       </div>
 
-      <div className="grid gap-8">
+      <div className="grid grid-cols-1 gap-8">
         <Heading title="GSTR-1" about="Every sale of the month, table by table. Download the files and import them in the GST offline tool, or type these rows on the portal." />
         <Part table="Table 4A" title="Business buyers" about="Invoices to buyers who gave a GSTIN, one row for each rate on an invoice." rows={r.b2b} columns={B2B_COLUMNS} rowKey={(x) => `${x.number}-${x.rate_bp}`} />
         <Part table="Table 5" title="Large sales to other states" about="Invoices over ₹1,00,000 to buyers without a GSTIN in another state." rows={r.b2cl} columns={INVOICE_COLUMNS} rowKey={(x) => `${x.number}-${x.rate_bp}`} />
@@ -335,13 +341,8 @@ export function GstReturnsView() {
       {data.isPending ? (
         <GstReturnsSkeleton />
       ) : data.error ? (
-        <div className="grid gap-3">
-          <p role="alert" className="text-sm text-danger">
-            {errorMessage(data.error)}
-          </p>
-          <Button variant="outline" className={cn(BUTTON, "w-fit")} onClick={() => void data.refetch()}>
-            Try again
-          </Button>
+        <div className="border border-border">
+          <LoadFailed icon={Landmark} title="The GST return did not load" error={data.error} onRetry={() => void data.refetch()} />
         </div>
       ) : (
         <div className={cn("transition-opacity", data.isPlaceholderData && "opacity-60")}>

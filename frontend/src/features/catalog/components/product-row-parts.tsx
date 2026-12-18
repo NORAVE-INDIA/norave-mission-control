@@ -8,6 +8,7 @@ import { PublishStatus } from "@/components/shared/publish-status";
 import { Button } from "@/components/ui/button";
 import { formatStamp } from "@/lib/format";
 import { formatPaiseRange } from "@/lib/money";
+import { cn } from "@/lib/utils";
 import { RowDot } from "@/features/news/components/news-bits";
 
 import type { ProductSummary } from "../api/schemas";
@@ -92,6 +93,18 @@ export function NameCell({ product }: { product: ProductSummary }) {
   );
 }
 
+/** The categories a product is in, or a plain warning when it is in none (a live piece there is hard to find). */
+export function CategoryCell({ product }: { product: ProductSummary }) {
+  const names = product.categories ?? [];
+  if (names.length === 0) return <span className={cn("whitespace-nowrap text-sm", product.status === "active" && !product.deleted_at ? "text-danger" : "text-muted-foreground")}>No category</span>;
+  const text = names.join(", ");
+  return (
+    <span title={text} className="block max-w-44 truncate text-sm text-muted-foreground">
+      {text}
+    </span>
+  );
+}
+
 type CardProps = { product: ProductSummary; restore?: (product: ProductSummary) => void; star?: React.ReactNode };
 
 /** The phone card: picture left, then name, price and stock. The whole card is the link, at least 44 px tall. */
@@ -108,6 +121,7 @@ export const ProductCard = memo(function ProductCard({ product, restore, star }:
           <PriceText product={product} />
           <SellCell product={product} />
           <StockCell product={product} />
+          <CategoryCell product={product} />
           <span className="text-xs text-muted-foreground">{product.variant_count === 1 ? "1 variant" : `${product.variant_count} variants`}</span>
         </span>
       </Link>

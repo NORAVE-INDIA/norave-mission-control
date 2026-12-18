@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { apiGet, apiSend, noContent } from "@/lib/api/client";
 
 import { toApiQuery, type ProductFilters } from "../lib/product-filters";
+import { productCategoriesSchema } from "./collection-schemas";
 import { collectionKeys, productKeys, subBrandKeys } from "./keys";
 import { productListSchema, productSchema, subBrandListSchema, subBrandSchema, type LookbookInput, type Product, type ProductList } from "./schemas";
 
@@ -50,13 +51,33 @@ export function refreshProduct(qc: QueryClient, id: string) {
   return Promise.all([qc.invalidateQueries({ queryKey: productKeys.detail(id) }), qc.invalidateQueries({ queryKey: productKeys.lists() })]);
 }
 
-export type NewProduct = { name: string; sku_prefix?: string; sub_brand_id?: string };
+export type NewProduct = { name: string; sku_prefix?: string; sub_brand_id?: string; categories?: string[]; sell_state?: string };
 
+/**
+ * Makes a draft, then (E2e) puts it in the chosen categories and sets how it is sold. The product exists once the
+ * first call answers, so a later step that is refused is reported in `missed`, never thrown.
+ */
 export function useCreateProduct() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: NewProduct) => apiSend("POST", "/v1/products", body, productSchema),
-    onSuccess: (p) => storeProduct(qc, p),
+    mutationFn: async ({ categories = [], sell_state, ...body }: NewProduct) => {
+      let product = await apiSend("POST", "/v1/products", body, productSchema);
+      const missed: string[] = [];
+      for (const id of categories) {
+        await apiSend("PUT", `/v1/products/${enc(product.id)}/categories/${enc(id)}`, undefined, productCategoriesSchema).catch(() => missed.push(id));
+      }
+      if (sell_state && sell_state !== product.sell_state) {
+        product = await apiSend("PATCH", `/v1/products/${enc(product.id)}`, { version: product.version, sell_state }, productSchema).catch(() => {
+          missed.push("sell_state");
+          return product;
+        });
+      }
+      return { product, missed };
+    },
+    onSuccess: ({ product }, { categories = [] }) => {
+      if (categories.length) void qc.invalidateQueries({ queryKey: collectionKeys.all });
+      return storeProduct(qc, product);
+    },
   });
 }
 

@@ -74,7 +74,7 @@ type Pin = { pinned: boolean; full: boolean; play?: "in" | "out"; onToggle: () =
 function NavLink({ item, lit, mark, slide, pin, onPick }: { item: NavItem & { href: string }; lit: boolean; mark?: Mark; slide: boolean; pin: Pin; onPick: () => void }) {
   const Icon = item.icon;
   const button = (
-    <SidebarMenuButton isActive={lit} render={<Link href={item.href} onClick={onPick} />} className="h-10 md:h-9">
+    <SidebarMenuButton isActive={lit} render={<Link href={item.href} onClick={onPick} />} className="h-10 lg:h-9">
       <Icon strokeWidth={1.5} />
       <span>{item.title}</span>
       <TabNews mark={mark} />
@@ -271,7 +271,7 @@ export function AppSidebar() {
                     link({ ...item, href: item.href })
                   ) : (
                     <SidebarMenuItem key={item.title}>
-                      <SidebarMenuButton aria-disabled className="h-10 cursor-default opacity-100 md:h-9" title="Coming in a later step">
+                      <SidebarMenuButton aria-disabled className="h-10 cursor-default opacity-100 lg:h-9" title="Coming in a later step">
                         <item.icon strokeWidth={1.5} className="text-muted-foreground" />
                         <span className="text-muted-foreground">{item.title}</span>
                         <span className="tracking-label ml-auto text-[0.6rem] uppercase text-muted-foreground">Soon</span>

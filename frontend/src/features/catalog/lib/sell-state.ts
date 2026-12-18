@@ -11,7 +11,3 @@ export type SellState = (typeof SELL_STATES)[number]["value"];
 export function sellStateLabel(value: string): string {
   return SELL_STATES.find((s) => s.value === value)?.label ?? "Notify me";
 }
-
-export function sellStateHint(value: string): string {
-  return SELL_STATES.find((s) => s.value === value)?.description ?? SELL_STATES[0].description;
-}
