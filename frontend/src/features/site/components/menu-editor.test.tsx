@@ -48,7 +48,7 @@ describe("menu", () => {
     expect(preview).not.toHaveTextContent("Cowboy hats");
   });
 
-  it("adds a link switched off, sends the menu in order with the save, and a refusal lands on that link", async () => {
+  it("adds a link switched on by picking its page, sends the menu in order with the save, and a refusal lands on that link", async () => {
     const user = userEvent.setup();
     const { calls } = stubApi([linksRoute(), (url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? error(400, "VALIDATION", "Please check the highlighted fields.", { "nav.1.href": "That page is not right." }) : undefined)]);
     show(site([{ label: "Leather belts", href: "/products/classic-leather-belt", on: true }]));
@@ -58,13 +58,13 @@ describe("menu", () => {
     const addresses = within(card).getAllByLabelText("Goes to");
     await user.type(texts[1], " Cowboy hats ");
     await pickStorePage(user, addresses[1], "Cowboy hats");
-    expect(within(card).getByRole("switch", { name: "Show Cowboy hats on the store" })).not.toBeChecked();
+    expect(within(card).getByRole("switch", { name: "Show Cowboy hats on the store" })).toBeChecked();
     await user.click(within(card).getByRole("button", { name: "Move Cowboy hats up" }));
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(within(card).getByText("That page is not right.")).toBeInTheDocument());
     const body = JSON.parse(String(calls.find((c) => c.url.endsWith("/v1/site/draft"))?.init.body));
     expect(body.nav).toEqual([
-      { label: "Cowboy hats", href: "/collections/cowboy-hats", on: false },
+      { label: "Cowboy hats", href: "/collections/cowboy-hats", on: true },
       { label: "Leather belts", href: "/products/classic-leather-belt", on: true },
     ]);
     act(() => goTo("/site?part=home"));
