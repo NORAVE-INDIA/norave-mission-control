@@ -1,16 +1,19 @@
 "use client";
 
+import { Users } from "lucide-react";
+
 import { PageHeader } from "@/components/shared/page-header";
 import { PillGroup } from "@/components/shared/pill-group";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 
 import { useDemand } from "../api/hooks";
 import { DEMAND_RANGES, pillOf, pillRange } from "../lib/demand";
-import { parseRange, rangeError } from "../lib/visits";
+import { parseRange, type Range } from "../lib/visits";
 import { DateRangeField } from "./date-range-field";
 import { AudiencePanel } from "./demand-audience";
 import { DemandCharts } from "./demand-charts";
 import { CollectionsPanel, OptionsPanel, ProductsPanel } from "./demand-tables";
+import { RangeFailed } from "./range-failed";
 import { StatStrip } from "./stat-strip";
 
 // New days start every ranked list on its first page.
@@ -18,11 +21,11 @@ const FIRST_PAGES = { cpage: "", ppage: "", opage: "" };
 
 type Totals = { visits: number; product_visits: number; joins: number };
 
-function TotalsStrip({ totals }: { totals: Totals | undefined }) {
+function TotalsStrip({ totals, range }: { totals: Totals | undefined; range: Range }) {
   return (
     <StatStrip
       items={[
-        { label: "Visits", value: totals?.visits },
+        { label: "Visits", value: totals?.visits, href: `/visitors?from=${range.from}&to=${range.to}` },
         { label: "Opened a product", value: totals?.product_visits },
         { label: "Joined a list", value: totals?.joins },
       ]}
@@ -53,11 +56,12 @@ export function DemandView() {
         />
         <DateRangeField value={range} onChange={(r) => go({ from: r.from, to: r.to, ...FIRST_PAGES })} />
       </div>
-      {demand.error ? <p role="alert" className="mb-6 text-sm text-danger">{rangeError(demand.error)}</p> : null}
-      {/* A refused range shows only its message, never panels left loading. */}
-      {demand.error ? null : (
+      {/* A refused range or a failed load shows only its message, never panels left loading. */}
+      {demand.error && !data ? (
+        <RangeFailed icon={Users} title="Demand did not load" error={demand.error} onRetry={() => void demand.refetch()} onReset={() => go({ from: "", to: "", ...FIRST_PAGES })} />
+      ) : (
         <div className="grid gap-6">
-          <TotalsStrip totals={data?.totals} />
+          <TotalsStrip totals={data?.totals} range={range} />
           <DemandCharts range={range} products={data?.products} threshold={threshold} />
           <CollectionsPanel rows={data?.collections} threshold={threshold} />
           <ProductsPanel rows={data?.products} threshold={threshold} />

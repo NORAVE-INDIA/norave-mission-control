@@ -2,12 +2,14 @@ package analytics
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
 	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
@@ -120,9 +122,14 @@ type Today struct {
 // audienceBy is every way the audience can be split.
 var audienceBy = map[string]bool{"source": true, "campaign": true, "city": true, "device": true, "hour": true, "weekday": true}
 
-// demandRange is the board's range: whole IST days, at most six months because raw events are kept that long.
+// demandRange is the range of Demand and the Funnel: whole IST days, at most six months because raw events are kept that long.
 func (s *Service) demandRange(from, to string) (time.Time, time.Time, error) {
 	f, t, err := s.dayRange(from, to)
+	var p *httpapi.Problem
+	if errors.As(err, &p) && p.Fields["to"] == overYear {
+		// These screens keep six months, so a range over a year is told their own limit.
+		return f, t, invalid(map[string]string{"to": tooLong})
+	}
 	if err != nil {
 		return f, t, err
 	}

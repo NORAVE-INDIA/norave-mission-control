@@ -45,8 +45,8 @@ var builtins = map[string]builtin{
 		"Make these words shorter and tighter, keeping the key facts. Cut about a third. At most {max} letters."},
 	"words_brief": {"Brief", "Cuts the words of any field to one short line.",
 		"Cut these words to one short line that keeps only what matters most. At most {max} letters, and never more than about twelve words."},
-	"words_fill": {"Write it for me", "Writes an empty field's words from the facts on the screen, like a reply from the review it answers.",
-		"Write these words from the facts given and nothing else: use only what the facts say, invent no detail, name, date, price, offer or promise. Never repeat the facts back; answer them, as a person at NORAVÉ would: thank or acknowledge in one sentence, then, only when the facts ask something, one calm sentence that answers it or says the team is looking into it. One to three short sentences, warm and calm. At most {max} letters."},
+	"words_fill": {"Write it for me", "Writes an empty field's words from the facts on the screen, like a reply from the review it answers or a reading of the funnel.",
+		"Write these words from the facts given and nothing else: use only what the facts say, invent no detail, name, date, price, offer or promise. Never repeat the facts back; answer them, as a person at NORAVÉ would, the way these words are meant to be. One to three short sentences, warm and calm. At most {max} letters."},
 	"words_luxury": {"More luxurious words", "Makes the words of any field read more quietly luxurious.",
 		"Rewrite these words so they read more quietly luxurious, never louder: fewer words, calmer and more certain. Keep every fact. At most {max} letters."},
 	// Campaigns (Phase 15b): the photo prompt; the house photo rules are fixed in campaign.go.

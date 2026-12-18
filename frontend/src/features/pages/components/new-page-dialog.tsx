@@ -1,9 +1,11 @@
 "use client";
 
+import { BookOpen, Droplets, RotateCcw, Ruler, Truck, type LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
 
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { FormModal } from "@/components/shared/form-modal";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 import { LIMITS } from "../lib/sections";
@@ -19,6 +21,15 @@ type Props = {
   onCreate: (title: string, slug: string) => void;
 };
 
+/** Pages most houses need, one tap to start (E8d). Only the title and address: the words are the team's own. */
+const STARTS: readonly { title: string; slug: string; icon: LucideIcon }[] = [
+  { title: "Our story", slug: "our-story", icon: BookOpen },
+  { title: "Shipping", slug: "shipping", icon: Truck },
+  { title: "Returns", slug: "returns", icon: RotateCcw },
+  { title: "Size guide", slug: "size-guide", icon: Ruler },
+  { title: "Care guide", slug: "care-guide", icon: Droplets },
+];
+
 /** Asks for a title and a web address, which follows the title until it is typed over. */
 export function NewPageDialog({ open, onOpenChange, taken, pending, error, onCreate }: Props) {
   const ids = { title: useId(), slug: useId() };
@@ -28,6 +39,7 @@ export function NewPageDialog({ open, onOpenChange, taken, pending, error, onCre
   const [tried, setTried] = useState(false);
   const titleError = tried && !title.trim() ? "Give the page a title." : tried && [...title.trim()].length > LIMITS.pageTitle ? `Keep the title to ${LIMITS.pageTitle} characters or fewer.` : undefined;
   const addressError = tried ? (slugError(slug, taken) ?? undefined) : undefined;
+  const starts = STARTS.filter((s) => !taken.includes(s.slug));
   return (
     <FormModal
       open={open}
@@ -52,6 +64,31 @@ export function NewPageDialog({ open, onOpenChange, taken, pending, error, onCre
         onCreate(title.trim(), slug.trim());
       }}
     >
+      {starts.length > 0 && (
+        <div role="group" aria-label="Start from" className="grid gap-2">
+          <p className="text-xs tracking-label text-muted-foreground uppercase">Start from</p>
+          <div className="flex flex-wrap gap-2">
+            {starts.map((s) => (
+              <Button
+                key={s.slug}
+                type="button"
+                variant="outline"
+                aria-pressed={title === s.title && slug === s.slug}
+                className="h-11 gap-2 px-3 aria-pressed:border-foreground sm:h-9"
+                disabled={pending}
+                onClick={() => {
+                  setTitle(s.title);
+                  setSlug(s.slug);
+                  setEdited(false);
+                }}
+              >
+                <s.icon aria-hidden strokeWidth={1.5} className="size-4" />
+                {s.title}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
       <FormField id={ids.title} label="Title" error={titleError}>
         <Input
           {...fieldProps(ids.title, titleError)}

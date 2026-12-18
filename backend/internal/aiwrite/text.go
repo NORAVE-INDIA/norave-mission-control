@@ -30,8 +30,13 @@ const ActionFill = "fill"
 // textActions are the actions of the AI menu and the bot each one follows.
 var textActions = map[string]string{ActionRephrase: "words_rephrase", ActionShorter: "words_shorter", ActionBrief: "words_brief", ActionLuxury: "words_luxury", ActionFill: "words_fill"}
 
-// fillable are the fields Write it for me works on: their facts are already on the screen (a review, a complaint).
-var fillable = map[string]bool{"review.reply": true, "support.reply": true}
+// fillable are the fields Write it for me works on (their facts are already on the screen) and how each is written,
+// added to the field's words for that call only, so the shared bot stays general.
+var fillable = map[string]string{
+	"review.reply":  "thank them by what they said in one sentence; only when they raise a worry, one calm sentence on it",
+	"support.reply": "acknowledge what happened in one sentence; only when they ask something, one calm sentence that answers it from the facts or says the team is looking into it",
+	"funnel.read":   "two or three sentences: where most people stop, which is the step with the lowest share carried on (none carried on counts most), and say it is the step most worth a look; use only the numbers given, as given",
+}
 
 // maxFacts is the most letters of facts sent with Write it for me.
 const maxFacts = 4000
@@ -75,6 +80,7 @@ var Fields = map[string]Field{
 	"page.text":                {"a paragraph of a store page", 2000, true, true, auth.PermContentEdit},
 	"page.doc":                 {"the body of a store page such as shipping, refunds, privacy or terms; never change a promise, a time limit, a fee or a legal statement, only how it is said", 30000, true, true, auth.PermContentEdit},
 	"media.alt":                {"a photo's description for someone who cannot see it: one plain sentence of what is in it as seen; never add a detail, place or claim", 250, false, false, auth.PermMediaManage},
+	"funnel.read":              {"a plain reading of the store's funnel numbers for the team, never shown to shoppers", 500, false, false, auth.PermAnalyticsView},
 	"review.reply":             {"NORAVÉ's short public reply under a shopper's review on the store; thank them warmly by what they said, answer a worry calmly, never argue, never offer money, a refund, a code or a promise", 600, false, false, auth.PermReviewsManage},
 	"support.reply":            {"a reply to a shopper's complaint, emailed to them; keep every fact, date and promise, warm and plain", 2000, false, true, auth.PermSupportReply},
 	"catalog.description":      {"a product's or collection's description on its store page; never add a material, size or feature that is not in the words", 5000, false, true, auth.PermCatalogManage},
@@ -291,7 +297,7 @@ func TextRoutes(r chi.Router, w Writer) {
 			return
 		}
 		switch {
-		case in.Action == ActionFill && !fillable[in.Field]:
+		case in.Action == ActionFill && fillable[in.Field] == "":
 			httpapi.Error(rw, r, http.StatusBadRequest, "VALIDATION", "This field cannot be written for you.", nil)
 			return
 		case in.Action == ActionFill && (strings.TrimSpace(in.Text) == "" || utf8.RuneCountInString(in.Text) > maxFacts):
@@ -300,6 +306,9 @@ func TextRoutes(r chi.Router, w Writer) {
 		case strings.TrimSpace(in.Text) == "" || utf8.RuneCountInString(in.Text) > maxText:
 			httpapi.Error(rw, r, http.StatusBadRequest, "VALIDATION", "Write some words first, then ask for help with them.", nil)
 			return
+		}
+		if in.Action == ActionFill {
+			f.What += "; " + fillable[in.Field]
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 52*time.Second)
 		defer cancel()

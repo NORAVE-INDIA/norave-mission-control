@@ -116,7 +116,10 @@ func TestFillWritesFromFacts(t *testing.T) {
 }
 
 func TestFillRoute(t *testing.T) {
+	var sent string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		sent = string(b)
 		content, _ := json.Marshal(map[string]string{"text": "Thank you, it is made to last."})
 		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"content": string(content)}}}})
 	}))
@@ -145,5 +148,14 @@ func TestFillRoute(t *testing.T) {
 	}
 	if rec := post("editor", `{"field":"review.reply","action":"fill","text":"Stars: 5"}`); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "made to last") {
 		t.Errorf("an editor fills a reply: %d %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(sent, "thank them by what they said") {
+		t.Errorf("the reply's own way of writing reaches the ask: %s", sent)
+	}
+	if rec := post("viewer", `{"field":"funnel.read","action":"fill","text":"Visits: 120\nPaid: 3"}`); rec.Code != http.StatusOK {
+		t.Errorf("anyone who reads the funnel may have it read: %d %s", rec.Code, rec.Body.String())
+	}
+	if strings.Contains(sent, "thank them") || !strings.Contains(sent, "where most people stop") {
+		t.Errorf("the funnel is read its own way, not as a reply: %s", sent)
 	}
 }

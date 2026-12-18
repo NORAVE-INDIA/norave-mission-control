@@ -8,13 +8,15 @@ import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shar
 import { FilterChips } from "@/components/shared/filter-chips";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
+import { Button } from "@/components/ui/button";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { formatClock, formatDateIst } from "@/lib/format";
 
 import { useVisits } from "../api/hooks";
 import type { Visit } from "../api/schemas";
-import { DEVICES, deviceLabel, lengthText, parseRange, pickOf, placeText, rangeError, SOURCES, visitsQuery } from "../lib/visits";
+import { DEVICES, deviceLabel, lengthText, parseRange, pickOf, placeText, SOURCES, visitsQuery } from "../lib/visits";
 import { DateRangeField } from "./date-range-field";
+import { RangeFailed } from "./range-failed";
 import { ReturningMark, SourceCell, VisitCard } from "./visit-parts";
 import { VisitSheet } from "./visit-sheet";
 import { VisitorsCharts } from "./visitors-charts";
@@ -77,10 +79,21 @@ export function VisitorsView() {
           <EntityTableSkeleton columns={7} wide />
         </div>
       ) : list.error ? (
-        <p role="alert" className="text-sm text-danger">{rangeError(list.error)}</p>
+        <RangeFailed icon={Users} title="The visits did not load" error={list.error} onRetry={() => void list.refetch()} onReset={() => go({ from: "", to: "", page: "" })} />
       ) : list.data.visits.length === 0 ? (
         <div className="border border-border">
-          <EmptyState icon={Users} title={filtered ? "No visit matches" : "No visits in these days"} text={filtered ? "Try another source or device, or other days." : "Pick other days, or share the store and check back."} />
+          <EmptyState
+            icon={Users}
+            title={filtered ? "No visit matches" : "No visits in these days"}
+            text={filtered ? "Try another source or device, or other days." : "Pick other days, or share the store and check back."}
+            action={
+              filtered ? (
+                <Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => go({ source: "", device: "", page: "" })}>
+                  Show every visit
+                </Button>
+              ) : undefined
+            }
+          />
         </div>
       ) : (
         <div className="border border-border">
