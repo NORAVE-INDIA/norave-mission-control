@@ -1,10 +1,10 @@
-import { CircleX, Clock, IndianRupee, Package, PackageCheck, RotateCcw, Truck, Undo2, type LucideIcon } from "lucide-react";
+import { CalendarRange, CircleDashed, CircleX, Clock, CreditCard, FlaskConical, Hourglass, IndianRupee, Landmark, Package, PackageCheck, RotateCcw, Smartphone, Truck, Undo2, Wallet, type LucideIcon } from "lucide-react";
 
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
 import type { OrderRow } from "../api/schemas";
-import { statusText } from "../lib/orders";
+import { methodText, paymentText, statusText } from "../lib/orders";
 
 const STYLE: Record<string, string> = {
   paid: "border-foreground text-foreground",
@@ -32,6 +32,25 @@ export function OrderStatus({ status, className }: { status: string; className?:
     <span className={cn("inline-flex h-5 w-fit shrink-0 items-center gap-1 rounded-4xl border px-2 text-xs font-medium whitespace-nowrap", STYLE[status] ?? "border-border text-foreground", className)}>
       {Icon ? <Icon aria-hidden className="size-3 shrink-0" strokeWidth={2} /> : null}
       {statusText(status)}
+    </span>
+  );
+}
+
+const METHOD_ICONS: Record<string, LucideIcon> = { test: FlaskConical, upi: Smartphone, card: CreditCard, netbanking: Landmark, wallet: Wallet, emi: CalendarRange, paylater: Clock };
+
+/**
+ * How an order was paid, short (E10b): the method's icon and name once paid ("UPI"), else Failed, Started or Not paid.
+ * The full sentence stays for screen readers.
+ */
+export function PaymentMark({ status, method }: { status: string; method: string }) {
+  const paid = status === "captured";
+  const Icon = paid ? (METHOD_ICONS[method] ?? IndianRupee) : status === "failed" ? CircleX : status === "created" ? Hourglass : CircleDashed;
+  const word = paid ? (method ? methodText(method).replace(/^the /, "") : "Paid") : status === "failed" ? "Failed" : status === "created" ? "Started" : "Not paid";
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 text-sm whitespace-nowrap", status === "failed" ? "text-danger" : !paid && "text-muted-foreground")}>
+      <Icon aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
+      <span aria-hidden className="first-letter:uppercase">{word}</span>
+      <span className="sr-only">{paymentText(status, method)}</span>
     </span>
   );
 }

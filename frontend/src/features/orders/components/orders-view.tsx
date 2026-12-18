@@ -1,6 +1,6 @@
 "use client";
 
-import { ShoppingBag } from "lucide-react";
+import { AlarmClock, Ban, CalendarClock, CircleCheck, Hourglass, Pause, ShoppingBag, Truck, Undo2, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { Checkbox } from "@/components/ui/checkbox";
@@ -15,12 +15,13 @@ import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useSession } from "@/features/auth/components/session-provider";
 import { formatClock, formatDateIst, formatDay } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
+import { cn } from "@/lib/utils";
 
 import { useOrderCounts, useOrders } from "../api/hooks";
 import type { OrderRow, PackManyResult } from "../api/schemas";
 import { REFUNDS_LIST, isLate, ordersQuery, paymentText, returnRowText } from "../lib/orders";
 import { OrderSheet } from "./order-sheet";
-import { OrderStatus, ShopperText, TestMark } from "./order-parts";
+import { OrderStatus, PaymentMark, ShopperText, TestMark } from "./order-parts";
 import { OrderTabs } from "./order-tabs";
 import { OrdersExport } from "./orders-export";
 import { BookOutcome, BookTogether, type Booked } from "./book-together";
@@ -71,19 +72,34 @@ function Placed({ order }: { order: OrderRow }) {
 
 /** What comes next for the order: when it should leave us (late in red, or waiting for its batch), where it is on the
  * road, or the day it arrived. */
+/** One line of what happens next, with its icon (E10b). */
+function NextLine({ icon: Icon, className, children }: { icon: LucideIcon; className?: string; children: React.ReactNode }) {
+  return (
+    <span className={cn("inline-flex items-start gap-1.5 text-sm", className)}>
+      <Icon aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
+      {children}
+    </span>
+  );
+}
+
 function Next({ order }: { order: OrderRow }) {
   if (order.status === "paid" || order.status === "packed") {
-    if (order.cancel_requested_at) return <span className="text-sm whitespace-nowrap text-danger">Asked to cancel</span>;
-    if (order.hold_reason) return <span className="text-sm whitespace-nowrap text-danger">On hold</span>;
-    if (order.waiting) return <span className="text-sm whitespace-nowrap text-muted-foreground">Waiting for Batch {String(order.waiting_batch).padStart(2, "0")}</span>;
+    if (order.cancel_requested_at) return <NextLine icon={Ban} className="text-danger">Asked to cancel</NextLine>;
+    if (order.hold_reason) return <NextLine icon={Pause} className="text-danger">On hold</NextLine>;
+    if (order.waiting) return <NextLine icon={Hourglass} className="text-muted-foreground">Waiting for Batch {String(order.waiting_batch).padStart(2, "0")}</NextLine>;
     if (!order.leave_by) return null;
     const late = isLate(order.leave_by);
-    return <span className={late ? "text-sm whitespace-nowrap text-danger" : "text-sm whitespace-nowrap"}>{late ? "Late, was due " : "Leaves by "}{formatDay(order.leave_by)}</span>;
+    return (
+      <NextLine icon={late ? AlarmClock : CalendarClock} className={late ? "text-danger" : undefined}>
+        {late ? "Late, was due " : "Leaves by "}
+        {formatDay(order.leave_by)}
+      </NextLine>
+    );
   }
   if (order.status === "shipped") {
     return (
       <span className="grid">
-        <span className="text-sm whitespace-nowrap">{order.courier}</span>
+        <NextLine icon={Truck}>{order.courier}</NextLine>
         <span className="font-mono text-xs text-muted-foreground">{order.tracking}</span>
         {/* Long on the road (13b-3a): days since it left us, red once past the line in Sales, Delivery; or back with us (13b-3c). */}
         {order.came_back ? (
@@ -95,9 +111,13 @@ function Next({ order }: { order: OrderRow }) {
     );
   }
   if (order.return_state) {
-    return <span className={order.return_state === "asked" ? "text-sm whitespace-nowrap text-danger" : "text-sm whitespace-nowrap"}>{returnRowText(order.return_state, order.return_exchange)}</span>;
+    return (
+      <NextLine icon={Undo2} className={order.return_state === "asked" ? "text-danger" : undefined}>
+        {returnRowText(order.return_state, order.return_exchange)}
+      </NextLine>
+    );
   }
-  if (order.status === "delivered" && order.delivered_at) return <span className="text-sm whitespace-nowrap">Delivered {formatDateIst(new Date(order.delivered_at))}</span>;
+  if (order.status === "delivered" && order.delivered_at) return <NextLine icon={CircleCheck}>Delivered {formatDateIst(new Date(order.delivered_at))}</NextLine>;
   return null;
 }
 
@@ -165,7 +185,7 @@ export function OrdersView() {
       { id: "total", header: "Total", cell: (o) => <span className="grid"><span className="text-sm tabular-nums">{formatPaise(o.total_paise)}</span><span className="text-xs text-muted-foreground">{piecesWord(o.pieces)}</span></span> },
       { id: "status", header: "Status", cell: (o) => <OrderStatus status={o.status} /> },
       { id: "next", header: "Next", cell: (o) => <Next order={o} /> },
-      { id: "payment", header: "Payment", cell: (o) => <span className="text-sm">{paymentText(o.pay_status, o.pay_method)}</span> },
+      { id: "payment", header: "Payment", cell: (o) => <PaymentMark status={o.pay_status} method={o.pay_method} /> },
   ];
   const filtered = Boolean(q || status);
   // Past the last page (an old bookmark): the server sends no rows and no total there, so go back to the first page
