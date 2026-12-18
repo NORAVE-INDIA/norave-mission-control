@@ -230,7 +230,7 @@ export function PageEditor({ site, id }: { site: Site; id: string }) {
             ) : null}
             <PartnersSwitch sections={sections} disabled={disabled} onChange={setSections} />
             {sections.length > 0 ? (
-              <SectionList sections={sections} errors={shown} disabled={!canEdit} pending={isPending} justAdded={justAdded} onChange={setSections} />
+              <SectionList sections={sections} errors={shown} disabled={!canEdit} pending={isPending} justAdded={justAdded} home={isHome} onChange={setSections} />
             ) : (
               <div className="grid justify-items-start gap-3 text-sm text-muted-foreground">
                 <p>{isHome ? "The home page has no sections yet, so the store shows the home text set in Site." : "This page has no sections yet."}</p>

@@ -21,6 +21,7 @@ import {
   sectionsOf,
   slugError,
   slugify,
+  storyReelIds,
   toPagesBody,
   toPagesForm,
   validatePage,
@@ -384,5 +385,30 @@ describe("mainCardPlan", () => {
     const plan = mainCardPlan(site({ home: { sections: full }, list: [{ id: "p_about001", slug: "about", title: "About", hidden: false, seo: { title: "", description: "" }, sections: [] }] }), "belt");
     expect(plan.refused).toMatch(/most sections/);
     expect(plan.values.list).toHaveLength(1);
+  });
+});
+
+describe("storyReelIds", () => {
+  const sec = (type: string, patch: Record<string, unknown> = {}) => ({ ...blankSection(type), ...patch });
+
+  it("takes a hero without the hat and the Featured sections after it", () => {
+    const hero = sec("hero", { hat: false });
+    const a = sec("featured");
+    const b = sec("featured");
+    const rest = sec("products");
+    expect([...storyReelIds([hero, a, b, rest, sec("featured")])]).toEqual([hero.id, a.id, b.id]);
+  });
+
+  it("takes a run of Featured sections at the top, skipping hidden ones", () => {
+    const a = sec("featured");
+    const b = sec("featured");
+    expect([...storyReelIds([sec("photo", { hidden: true }), a, sec("featured", { hidden: true }), b])]).toEqual([a.id, b.id]);
+  });
+
+  it("is empty for a hat hero, a lone hero or anything else first", () => {
+    expect(storyReelIds([sec("hero"), sec("featured")]).size).toBe(0);
+    expect(storyReelIds([sec("hero", { hat: false }), sec("products")]).size).toBe(0);
+    expect(storyReelIds([sec("photo"), sec("featured")]).size).toBe(0);
+    expect(storyReelIds([]).size).toBe(0);
   });
 });

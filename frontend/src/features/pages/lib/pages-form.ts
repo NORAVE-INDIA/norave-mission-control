@@ -402,3 +402,18 @@ export function mainCardPlan(site: Pick<Site, "pages" | "home">, slug: string): 
   next.splice(hero + 1, 0, { ...blankSection("featured"), productSlug: slug });
   return { values: { ...values, home: next }, replaced: "", how: "add", refused: null };
 }
+
+/**
+ * The home page sections the new store plays as one story reel (19d3), by the store's own rule (store
+ * src/v2/home/opening.ts openingOf) over the sections shoppers see: a hero without the hat and the Featured sections
+ * straight after it, or a run of Featured sections at the top. Empty when the top is anything else.
+ */
+export function storyReelIds(sections: readonly SectionValue[]): Set<string> {
+  const shown = sections.filter((s) => !s.hidden);
+  const first = shown[0];
+  const hero = first?.type === "hero" && !first.hat ? first : null;
+  const ids: string[] = [];
+  for (let i = hero ? 1 : 0; shown[i]?.type === "featured"; i++) ids.push(shown[i].id);
+  if (ids.length === 0) return new Set();
+  return new Set(hero ? [hero.id, ...ids] : ids);
+}

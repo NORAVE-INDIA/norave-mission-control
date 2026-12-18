@@ -1,13 +1,13 @@
 "use client";
 
-import { ChevronDown, Eye, EyeOff, X } from "lucide-react";
-import { m, LazyMotion, domAnimation, useReducedMotion } from "motion/react";
+import { ChevronDown, Eye, EyeOff, GalleryHorizontal, X } from "lucide-react";
+import { AnimatePresence, m, LazyMotion, domAnimation, useReducedMotion } from "motion/react";
 import { useId, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useLinkTargets } from "@/features/site/api/hooks";
-import { duration, ease } from "@/lib/motion";
+import { duration, ease, easeInOut } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 import { sectionSummary, type PageErrors, type SectionValue } from "../lib/pages-form";
@@ -24,6 +24,8 @@ type Props = {
   pending?: boolean;
   /** Open when it was just added, so the person can start writing. */
   startOpen?: boolean;
+  /** It plays in the new store's story reel at the top of the home page (19d3). */
+  inReel?: boolean;
   onChange: (id: string, patch: Partial<SectionValue>) => void;
   onRemove: (id: string) => void;
 };
@@ -47,7 +49,7 @@ function useLook(section: SectionValue): { thumb: string; line: string } {
 }
 
 /** One section of a page: its picture, type, a line of what it holds, Hide and Remove, and its fields when opened. */
-export function SectionCard({ section, index, errors, disabled, pending = false, startOpen = false, onChange, onRemove }: Props) {
+export function SectionCard({ section, index, errors, disabled, pending = false, startOpen = false, inReel = false, onChange, onRemove }: Props) {
   // disabled is a role that only looks: it opens a section to read it.
   const open_ = disabled ? "View" : "Edit";
   const [open, setOpen] = useState(startOpen);
@@ -81,6 +83,22 @@ export function SectionCard({ section, index, errors, disabled, pending = false,
               {failing && !shown ? <Badge variant="destructive">Needs a look</Badge> : null}
             </p>
             <p className="truncate text-sm text-muted-foreground">{look.line}</p>
+            <LazyMotion features={domAnimation}>
+              <AnimatePresence initial={false}>
+                {inReel ? (
+                  <m.p
+                    key="reel"
+                    className="flex items-start gap-1.5 overflow-hidden text-xs text-muted-foreground"
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto", transition: { duration: still ? 0 : duration.menu, ease } }}
+                    exit={{ opacity: 0, height: 0, transition: { duration: still ? 0 : duration.menu * 0.7, ease: easeInOut } }}
+                  >
+                    <GalleryHorizontal aria-hidden strokeWidth={1.5} className="mt-px size-3.5 shrink-0" />
+                    These play as one story reel in the new store
+                  </m.p>
+                ) : null}
+              </AnimatePresence>
+            </LazyMotion>
           </div>
         </div>
         {failing ? null : (

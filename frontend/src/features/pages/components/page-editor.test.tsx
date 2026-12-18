@@ -285,6 +285,24 @@ describe("the home page", () => {
     expect(body.pages.home.sections[0]).toMatchObject({ type: "hero", headline: "Home headline", hat: true });
     expect(body.pages.home.sections[2]).toMatchObject({ type: "featured", product_slug: "classic-belt" });
   });
+
+  it("marks the sections that play as the new store's story reel, and only on the home page", async () => {
+    stubApi([products]);
+    const reel = [
+      { id: "s_hero0002", type: "hero", headline: "Made slowly", body: "", cta: null, hat: false },
+      { id: "s_feat0001", type: "featured", product_slug: "classic-belt" },
+      { id: "s_band0002", type: "band" },
+    ];
+    show(site({ pages: { home: { sections: reel }, list: [] } }), "home");
+    expect(await screen.findAllByText("These play as one story reel in the new store")).toHaveLength(2);
+  });
+});
+
+it("never marks a story reel on other pages", async () => {
+  stubApi([products]);
+  show(site({}, [{ id: "s_feat0002", type: "featured", product_slug: "classic-belt" }]));
+  await screen.findByLabelText("Title");
+  expect(screen.queryByText("These play as one story reel in the new store")).not.toBeInTheDocument();
 });
 
 const LINK = "https://store.test/preview?t=abc";
