@@ -140,3 +140,15 @@ func TestGooglePhoto(t *testing.T) {
 		}
 	}
 }
+
+// A photo is asked for by id: anything that is not an id is "not found" before the database is reached (the service
+// here has no database, so a query would panic).
+func TestPhotoRefusesBadID(t *testing.T) {
+	s := &Service{}
+	for _, id := range []string{"", "abc", "1 OR 1=1", "00000000-0000-0000-0000-00000000000"} {
+		var p *httpapi.Problem
+		if _, err := s.Photo(t.Context(), id); !errors.As(err, &p) || p.Status != 404 || p.Code != "PERSON_NOT_FOUND" {
+			t.Errorf("Photo(%q) = %v, want 404 PERSON_NOT_FOUND", id, err)
+		}
+	}
+}
