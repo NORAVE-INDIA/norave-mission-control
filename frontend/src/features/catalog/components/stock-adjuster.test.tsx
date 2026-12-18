@@ -48,7 +48,7 @@ describe("StockAdjuster", () => {
     await user.click(screen.getByRole("radio", { name: "Remove" }));
     expect(screen.queryByRole("radiogroup", { name: "Reason" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "+10" })).toBeInTheDocument();
-    await user.click(screen.getByRole("radio", { name: "Set exact number" }));
+    await user.click(screen.getByRole("radio", { name: "Set to" }));
     expect(screen.queryByRole("button", { name: "+10" })).not.toBeInTheDocument();
     await user.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -116,7 +116,7 @@ describe("StockAdjuster", () => {
     const user = userEvent.setup();
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify({ error: { code: "BELOW_RESERVED", message: "2 units are in customers' carts right now. Wait for them or set a higher number." } }), { status: 422 }))));
     show();
-    await user.click(screen.getByRole("radio", { name: "Set exact number" }));
+    await user.click(screen.getByRole("radio", { name: "Set to" }));
     await user.type(screen.getByLabelText("New stock number"), "1");
     await user.type(screen.getByLabelText(/Note/), "Counted");
     await user.click(screen.getByRole("button", { name: "Save stock" }));

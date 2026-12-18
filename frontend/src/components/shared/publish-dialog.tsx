@@ -130,7 +130,7 @@ function Body({ onOpenChange, target, readiness, lock, publishedVersion, onJump,
       title={`Publish ${NOUN[target.kind]}`}
       description="This puts the saved changes on the store."
       submitLabel="Publish"
-      savingLabel="Saving"
+      savingLabel="Publishing"
       pending={publish.isPending}
       submitDisabled={blocked || tooLong}
       error={error}

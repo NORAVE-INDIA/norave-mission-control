@@ -48,7 +48,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("footer editor", () => {
-  it("builds a footer: a social link, a column, a link that waits switched off, and saves it all", async () => {
+  it("builds a footer: a social link, a column, a link switched on by picking its page, and saves it all", async () => {
     // It types a lot: no pause between keys, so a busy test machine never runs it past the time limit.
     const user = userEvent.setup({ delay: null });
     const { calls } = stubApi([linksRoute(), (url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? [200, site()] : undefined)]);
@@ -64,9 +64,9 @@ describe("footer editor", () => {
     await user.type(card.getByLabelText("Link text"), "Cowboy hats");
     await pickStorePage(user, card.getByLabelText("Goes to"), "Cowboy hats");
 
-    // A new link starts off: the editor says so, and the preview leaves it (and its empty column) out.
-    expect(card.getByText("Hidden until its page is on the store")).toBeInTheDocument();
-    expect(preview().queryByText("Cowboy hats")).not.toBeInTheDocument();
+    // Picking a page on the store switches the new link on, and the preview shows it at once.
+    expect(card.getByText("Shown on the store")).toBeInTheDocument();
+    expect(preview().getByText("Cowboy hats")).toBeInTheDocument();
     expect(preview().getByText("Instagram")).toBeInTheDocument();
     expect(preview().getByText("Made with care.")).toBeInTheDocument();
 
@@ -76,9 +76,23 @@ describe("footer editor", () => {
     expect(JSON.parse(String(draft()?.init.body)).footer).toEqual({
       note: "Made with care.",
       social: [{ network: "instagram", href: INSTA }],
-      columns: [{ title: "Shop", links: [{ label: "Cowboy hats", href: "/collections/cowboy-hats", on: false }] }],
+      columns: [{ title: "Shop", links: [{ label: "Cowboy hats", href: "/collections/cowboy-hats", on: true }] }],
     });
   }, 30_000);
+
+  it("a new link takes the cursor, and picking its page fills empty link text but never typed text", async () => {
+    const user = userEvent.setup({ delay: null });
+    stubApi([linksRoute()]);
+    show(site({ columns: [{ title: "Shop", links: [] }] }));
+    await user.click(footerCard().getByRole("button", { name: "Add a link" }));
+    expect(footerCard().getByLabelText("Link text")).toHaveFocus();
+    await pickStorePage(user, footerCard().getByLabelText("Goes to"), "Cowboy hats");
+    expect(footerCard().getByLabelText("Link text")).toHaveValue("Cowboy hats");
+    await user.clear(footerCard().getByLabelText("Link text"));
+    await user.type(footerCard().getByLabelText("Link text"), "Hats");
+    await pickStorePage(user, footerCard().getByLabelText("Goes to"), "Ranch Hat");
+    expect(footerCard().getByLabelText("Link text")).toHaveValue("Hats");
+  });
 
   it("shows a link in the preview once it is switched on", async () => {
     const user = userEvent.setup();

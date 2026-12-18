@@ -25,7 +25,7 @@ export function PageSettings({ page, errors, disabled, onChange }: Props) {
         <FormField id={ids.title} label="Title" error={errors.title} hint={<LetterCount n={letters(page.title)} max={LIMITS.pageTitle} />}>
           <Input {...fieldProps(ids.title, errors.title, true)} value={page.title} disabled={disabled} onChange={(e) => onChange({ title: e.target.value })} autoComplete="off" className={INPUT} />
         </FormField>
-        <FormField id={ids.slug} label="Web address" error={errors.slug} hint={`Shoppers see it as /${page.slug.trim() || "web-address"}. Changing it breaks links to the old address.`}>
+        <FormField id={ids.slug} label="Web address" error={errors.slug} hint={`Shoppers see it as /pages/${page.slug.trim() || "web-address"}. Changing it breaks links to the old address.`}>
           <Input {...fieldProps(ids.slug, errors.slug, true)} value={page.slug} disabled={disabled} onChange={(e) => onChange({ slug: e.target.value.toLowerCase() })} autoComplete="off" autoCapitalize="none" spellCheck={false} className={INPUT} />
         </FormField>
       </div>

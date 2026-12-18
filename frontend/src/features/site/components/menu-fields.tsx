@@ -12,14 +12,14 @@ import { LinkRow } from "./link-row";
 type Props = { values: MenuValues; errors: MenuErrors; disabled: boolean; onChange: (next: MenuValues) => void };
 
 /**
- * The menu across the top of every store page, in order. A new link starts switched off, so a page that is not on
- * the store yet can wait in the menu without leading anywhere.
+ * The menu across the top of every store page, in order. A new link starts switched off and switches on once its
+ * page is picked; switch it off to keep it in the menu without shoppers seeing it.
  */
 export function MenuFields({ values, errors, disabled, onChange }: Props) {
   const setLink = (i: number, next: MenuValues[number]) => onChange(values.map((l, j) => (j === i ? next : l)));
   return (
     <div className="grid gap-3">
-      <p className="text-xs text-pretty text-muted-foreground">A link that is off waits until its page is on the store. Shoppers only see links that are on, in this order.</p>
+      <p className="text-xs text-pretty text-muted-foreground">Shoppers see the links that are on, in this order.</p>
       {errors.nav ? <p className="text-xs text-danger">{errors.nav}</p> : null}
       {values.length > 0 ? (
         <SortableList

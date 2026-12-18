@@ -48,7 +48,7 @@ describe("the pages list", () => {
     expect(rows).toHaveLength(2);
     expect(within(rows[0]).getByText("Home page")).toBeInTheDocument();
     expect(within(rows[0]).getByText(/1 section/)).toBeInTheDocument();
-    expect(within(rows[1]).getByText("/our-story · 2 sections")).toBeInTheDocument();
+    expect(within(rows[1]).getByText("/pages/our-story · 2 sections")).toBeInTheDocument();
     expect(within(rows[1]).getByText("Hidden")).toBeInTheDocument();
     expect(within(rows[1]).getByRole("link", { name: "Edit Our story" })).toHaveAttribute("href", "/pages/p_story001");
     expect(within(rows[0]).getByRole("link", { name: "Edit Home page" })).toHaveAttribute("href", "/pages/home");
@@ -59,6 +59,29 @@ describe("the pages list", () => {
     show();
     expect(await screen.findByText(/No other pages yet/)).toBeInTheDocument();
     expect(screen.getByText(/Uses the home text set in Site/)).toBeInTheDocument();
+  });
+
+  it("says saved changes are not on the store yet, and leads a person who may publish to it", async () => {
+    granted = ["content.view", "content.edit", "publish.run"];
+    stubApi([getSite([200, site()])]);
+    show();
+    expect(await screen.findByText("Saved changes are not on the store yet.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review and publish" })).toHaveAttribute("href", "/site?publish=1");
+  });
+
+  it("tells a person who may not publish who does", async () => {
+    granted = ["content.view"];
+    stubApi([getSite([200, site()])]);
+    show();
+    expect(await screen.findByText("An owner, admin or editor publishes them.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Review and publish" })).not.toBeInTheDocument();
+  });
+
+  it("shows no notice when the draft is the same as the store", async () => {
+    stubApi([getSite([200, site({ draft_revision: null })])]);
+    show();
+    await screen.findByRole("list", { name: "Pages" });
+    expect(screen.queryByText("Saved changes are not on the store yet.")).not.toBeInTheDocument();
   });
 
   it("offers a retry when it did not load", async () => {
