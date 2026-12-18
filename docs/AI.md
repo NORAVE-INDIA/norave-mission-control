@@ -1,6 +1,6 @@
 # AI in Mission Control
 
-Groq does every AI job, with the one key saved in Integrations. Only words and facts a person could read on the store go to Groq: never a shopper's record, an order, a price or a key. Two jobs send what a team member says or types themselves: Code ideas (what a new code is for, which may name the friend it is for) and voice typing (the recording). Neither is kept. The store's Shop search sends what a shopper typed or said in the search; the store keeps its search log (the words without anything personal, never who searched) for the Shop search bot page.
+Groq does every AI job, with the one key saved in Integrations. Only words and facts a person could read on the store go to Groq: never a shopper's record, an order, a price or a key. Two jobs send what a team member says or types themselves: Code ideas (what a new code is for, which may name the friend it is for) and voice typing (the recording). Neither is kept. Write it for me (E8c) sends what a reply answers: a review's piece, stars and words, or a complaint's topic and messages, never the shopper's name, email, address or the team's notes; and a photo from the media library, made small. Nothing is kept. The store's Shop search sends what a shopper typed or said in the search; the store keeps its search log (the words without anything personal, never who searched) for the Shop search bot page.
 
 ## The jobs
 
@@ -9,6 +9,8 @@ Groq does every AI job, with the one key saved in Integrations. Only words and f
 | Writing | Write with AI on a product's and a collection's search words | `openai/gpt-oss-120b` |
 | Reading bills | Scan a bill in Expenses | `qwen/qwen3.8-27b` (a preview model Groq may withdraw) |
 | Word help (uses the writing model) | The AI menu by every word field (Phase D, De) | as Writing |
+| Write it for me, replies (uses the writing model) | An empty reply to a review or a complaint (E8c) | as Writing |
+| Write it for me, photos (uses the bill reading model) | A photo's description in Media, when adding photos and on a saved one (E8c) | as Reading bills |
 | Code ideas (uses the writing model) | New code, "What is it for?" in Discounts | as Writing |
 | Voice typing | The microphone on "What is it for?" | `whisper-large-v3-turbo`, fixed (`aiwrite.SpeechModel`) |
 | Shop search | The store's search, a search of three words or more (read by the store, never called here) | `openai/gpt-oss-20b` (`aiwrite.ShopSearchModel`) |
@@ -43,6 +45,14 @@ A small **AI** button by a field's label offers Rephrase, Shorter, Brief (one li
 - **Checked before anyone sees it** (`CheckText`): the field's limit (Markdown fields count the words a shopper reads), one line where the field is one line, the same links as before (none added, none dropped, bare addresses included), and the house word rules. A broken answer is sent back once; if it still breaks a rule, it comes with "Check before saving" and the rules named.
 - **Bots:** Rephrase any words, Shorter words, Brief, More luxurious words on the AI bots page; `{max}` becomes the field's limit.
 - **Limits:** drafts and word help share one count of six a minute per person; the request body is capped at 32 KB and the words at 6,000 letters.
+
+## Write it for me (E8c, 18 Dec 2026)
+
+An empty field that has something to write from offers **Write it for me** in place of the AI menu: one tap, the answer in the box unsaved, a line under it saying where it came from ("Written from the photo. Read it, then save."), and Undo. Once there are words, the AI menu offers it again as its first item.
+
+- **Replies to reviews and complaints:** the screen sends the facts it shows (`replyFacts` in `features/reviews/lib` and `features/complaints/lib`) as `POST /v1/ai/text` with action `fill`. Only `review.reply` and `support.reply` take it (`fillable` in `aiwrite/text.go`); any other field is refused, and so are empty facts or more than 4,000 letters. A complaint keeps its newest messages when the talk is longer. The bot is **Write it for me** (`words_fill`) on the AI bots page: use only the facts, invent nothing, answer rather than repeat. The answer is checked as new words (house rules, limit, no link).
+- **Photo descriptions:** `POST /v1/ai/alt` with the photo's id (`aiwrite/alt.go`). The server reads the person's own waiting upload, or for a saved photo its smallest stored copy that is still big enough (never the full size master), sends it at most 768 on its longest side to the bill reading model, and checks the sentence against the house rules and the 250 letter limit. Needs `media.manage`; someone else's waiting upload is not found. Its words are fixed in `alt.go`, not a bot.
+- **Limits:** both share the six a minute per person count with the rest of word help.
 
 ## Code ideas and voice typing (Phase 7, 9 Dec 2026)
 
