@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Plug, TriangleAlert } from "lucide-react";
+import { Check, TriangleAlert } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { Panel } from "@/components/shared/panel";
@@ -12,7 +12,7 @@ import { useSaveIntegration, useTestIntegration } from "../api/hooks";
 import type { Integration } from "../api/schemas";
 import { isDirty, integrationState, missingFields, saveBody, stateLabel, stepLabel, storeUsesLine } from "../lib/state";
 import { PublicField, SecretField } from "./integration-field";
-import { IntegrationStatusBadge } from "./integration-status";
+import { IntegrationStatusBadge, serviceIcon } from "./integration-status";
 
 type Props = {
   integration: Integration;
@@ -86,7 +86,7 @@ export function IntegrationCard({ integration, canManage, extra }: Props) {
     : null;
 
   return (
-    <Panel title={integration.name} icon={Plug} description={integration.description} action={<IntegrationStatusBadge integration={integration} />}>
+    <Panel title={integration.name} icon={serviceIcon(integration.key)} description={integration.description} action={<IntegrationStatusBadge integration={integration} />}>
       <form
         noValidate
         aria-label={`${integration.name} settings`}

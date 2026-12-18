@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowRight, PlugZap, RotateCw } from "lucide-react";
+import { ArrowRight, CircleCheck, CircleDashed, Minus, PlugZap, RotateCw, TriangleAlert, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 
 import { Panel } from "@/components/shared/panel";
+import { StateMark, type Tone } from "@/components/shared/state-mark";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/client";
@@ -12,18 +13,23 @@ import { cn } from "@/lib/utils";
 import { type ServiceRow, useServices } from "../api/services";
 import { STATE_WORDS, serviceText } from "../lib/service-text";
 
-/** One service: its name, its state in a word beside the house diamond, and the fact behind it. */
+// Working is good, a problem is bad, not known yet waits on a check, not set up is quiet (E10e).
+const LOOK: Record<ServiceRow["state"], { icon: LucideIcon; tone: Tone }> = {
+  ok: { icon: CircleCheck, tone: "good" },
+  problem: { icon: TriangleAlert, tone: "bad" },
+  unknown: { icon: CircleDashed, tone: "wait" },
+  not_set_up: { icon: Minus, tone: "off" },
+};
+
+/** One service: its name, its state as a mark, and the fact behind it. */
 function Service({ s }: { s: ServiceRow }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <dt className="tracking-label text-[0.62rem] uppercase text-muted-foreground">{s.name}</dt>
       <dd className="flex min-w-0 flex-col gap-0.5">
-        <span className={cn("flex items-center gap-2 text-sm", s.state === "problem" ? "font-medium text-danger" : "text-foreground")}>
-          {s.state === "ok" || s.state === "problem" ? (
-            <span aria-hidden className={cn("size-1.5 shrink-0 rotate-45", s.state === "ok" ? "bg-success" : "bg-danger")} />
-          ) : null}
+        <StateMark icon={LOOK[s.state].icon} tone={LOOK[s.state].tone}>
           {STATE_WORDS[s.state]}
-        </span>
+        </StateMark>
         <span className="text-xs break-words text-muted-foreground">{serviceText(s)}</span>
       </dd>
     </div>

@@ -42,8 +42,9 @@ describe("AI bots", () => {
     show(<BotsView />, [bot(), bot({ key: "shorter", name: "Shorter", enabled: false, edited: false, updated_by: "" })]);
     const brief = await screen.findByRole("link", { name: /Brief/ });
     expect(brief).toHaveAttribute("href", "/ai-bots/words_brief");
-    expect(within(brief).getByText("Own words")).toBeInTheDocument();
-    expect(within(screen.getByRole("link", { name: /Shorter/ })).getByText("Off")).toBeInTheDocument();
+    // One mark for phones, one beside the arrow on wider screens.
+    expect(within(brief).getAllByText("Own words")).toHaveLength(2);
+    expect(within(screen.getByRole("link", { name: /Shorter/ })).getAllByText("Off")).toHaveLength(2);
   });
 
   it("colours the bot's variables, warns about one it does not know, and saves the words", async () => {

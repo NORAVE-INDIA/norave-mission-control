@@ -1,11 +1,12 @@
 "use client";
 
-import { Bot as BotIcon, ChevronRight } from "lucide-react";
+import { BookText, Bot as BotIcon, ChevronRight, PencilLine, PowerOff } from "lucide-react";
 import Link from "next/link";
 import { memo } from "react";
 
 import { LoadFailed } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
+import { StateMark } from "@/components/shared/state-mark";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { formatDateIst } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -50,18 +51,26 @@ export function BotsView() {
   );
 }
 
+/** Whose words a bot follows: the team's own are good, built-in is the quiet default, off is a problem (E10e). */
+function WordsMark({ bot, className }: { bot: Bot; className?: string }) {
+  if (!bot.enabled) return <StateMark icon={PowerOff} tone="bad" className={className}>Off</StateMark>;
+  if (bot.edited) return <StateMark icon={PencilLine} tone="good" className={className}>Own words</StateMark>;
+  return <StateMark icon={BookText} tone="off" className={className}>Built-in words</StateMark>;
+}
+
 const BotRow = memo(function BotRow({ bot }: { bot: Bot }) {
-  const state = bot.enabled ? (bot.edited ? "Own words" : "Built-in words") : "Off";
   return (
     <li>
       <Link href={`/ai-bots/${encodeURIComponent(bot.key)}`} className="group grid min-h-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 hover:bg-muted/50 focus-visible:bg-muted/50 sm:px-5">
         <span className="grid min-w-0 gap-0.5">
           <span className="text-sm text-foreground">{bot.name}</span>
           <span className="truncate text-xs text-muted-foreground">{bot.description}</span>
+          {/* On a phone the mark sits under the words, so the description keeps its width. */}
+          <WordsMark bot={bot} className="mt-1 sm:hidden" />
         </span>
         <span className="flex items-center gap-3">
-          <span className="grid text-right text-xs text-muted-foreground">
-            <span className={cn(!bot.enabled && "text-danger")}>{state}</span>
+          <span className="grid justify-items-end gap-1 text-right text-xs text-muted-foreground">
+            <WordsMark bot={bot} className="hidden sm:inline-flex" />
             {bot.updated_by ? <span className="hidden sm:inline">{`${bot.updated_by}, ${formatDateIst(new Date(bot.updated_at))}`}</span> : null}
           </span>
           <ChevronRight aria-hidden strokeWidth={1.5} className="size-4 text-muted-foreground group-hover:text-foreground" />

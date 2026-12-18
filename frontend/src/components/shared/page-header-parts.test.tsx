@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { UserRound } from "lucide-react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/orders" }));
@@ -27,6 +28,11 @@ describe("PageHeader", () => {
     await userEvent.click(more);
     expect(screen.getByText("Paid ones first, then the rest.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Less/ })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("takes its own icon for a page outside the menu (E10e)", () => {
+    const { container } = render(<PageHeader title="Your account" icon={UserRound} />);
+    expect(container.querySelector("svg.lucide-user-round")).not.toBeNull();
   });
 
   it("has no More for a one sentence note", () => {

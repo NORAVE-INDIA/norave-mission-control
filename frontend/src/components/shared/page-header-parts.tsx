@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, type LucideIcon } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { usePathname } from "next/navigation";
 import { createElement, useId, useState } from "react";
@@ -16,8 +16,10 @@ export function splitNote(text: string): [string, string] {
 }
 
 /** The page's menu icon beside its title, so the page is known before a word is read (E10a). None off the menu. */
-export function PageMark() {
-  const icon = pageIcon(usePathname() ?? "");
+/** `icon` is for a page that is not in the menu (Your account); every other page takes its menu icon. */
+export function PageMark({ icon: own }: { icon?: LucideIcon }) {
+  const pathname = usePathname() ?? "";
+  const icon = own ?? pageIcon(pathname);
   if (!icon) return null;
   return (
     <span aria-hidden className="grid size-9 shrink-0 place-items-center border border-border text-foreground sm:size-10">
