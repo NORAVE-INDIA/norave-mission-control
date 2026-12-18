@@ -10,6 +10,7 @@ import {
   EntityTable,
   EntityTableSkeleton,
 } from "@/components/shared/entity-table";
+import { IconWords } from "@/components/shared/icon-words";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
@@ -20,7 +21,7 @@ import { formatPaise } from "@/lib/money";
 import { useBagsLeft } from "../api/hooks";
 import type { LeftBag } from "../api/schemas";
 import { StatStrip } from "./stat-strip";
-import { DeviceMark, IconWords, PlaceMark, SourceMark } from "./visit-parts";
+import { DeviceMark, PlaceMark, SourceMark } from "./visit-parts";
 
 /** A bag's pieces in words: "2 × Ranch Hat (M), Classic Belt (32)". */
 export function piecesText(b: LeftBag): string {

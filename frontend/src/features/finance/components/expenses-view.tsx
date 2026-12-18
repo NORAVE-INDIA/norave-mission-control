@@ -1,6 +1,6 @@
 "use client";
 
-import { Calculator, CalendarSync, ChartPie, Landmark, Percent, Plus, ReceiptIndianRupee, ReceiptText, Scale, Wallet } from "lucide-react";
+import { Building2, Calculator, CalendarSync, ChartPie, Landmark, Percent, Plus, ReceiptIndianRupee, ReceiptText, Scale, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -12,11 +12,13 @@ import { DetailSheet } from "@/components/shared/detail-sheet";
 import { dayLabel } from "@/components/shared/date-field";
 import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
+import { IconWords } from "@/components/shared/icon-words";
 import { KpiTile, KpiTileSkeleton } from "@/components/shared/kpi-tile";
 import { DownloadMenu } from "@/components/shared/download-menu";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { PxSelect } from "@/components/shared/px-select";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
@@ -27,7 +29,7 @@ import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 import { type Expense, type ExpenseLine, type ExpenseList, useDownloadExpenses, useExpense, useExpenses } from "../api/expenses";
-import { monthLabel, thisMonth } from "../lib/expense";
+import { categoryIcon, monthLabel, thisMonth } from "../lib/expense";
 import { BalancesView } from "./balances-view";
 import { CreditView } from "./credit-view";
 import { ExpenseSheet, type QuickStart } from "./expense-sheet";
@@ -44,8 +46,15 @@ const MONEY_VIEWS = [...VIEWS, { value: "credit", label: "Input credit", icon: L
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-function paidBy(r: ExpenseLine): string {
-  return r.paid_by === "partner" ? r.paid_by_name : "The company";
+/** Who paid: the partner's initials and name, or the company's building (E10d). */
+function PaidBy({ row, className = "text-sm" }: { row: ExpenseLine; className?: string }) {
+  if (row.paid_by !== "partner") return <IconWords icon={Building2} className={className}>The company</IconWords>;
+  return (
+    <span className={cn("inline-flex min-w-0 items-center gap-2", className)}>
+      <UserAvatar name={row.paid_by_name} src={null} className="size-6 shrink-0 text-[0.6rem]" />
+      <span className="truncate">{row.paid_by_name}</span>
+    </span>
+  );
 }
 
 const COLUMNS: Column<ExpenseLine>[] = [
@@ -63,8 +72,8 @@ const COLUMNS: Column<ExpenseLine>[] = [
       </span>
     ),
   },
-  { id: "category", header: "Category", cell: (r) => <span className="text-sm">{r.category_name}</span> },
-  { id: "paid", header: "Paid by", cell: (r) => <span className="text-sm">{paidBy(r)}</span> },
+  { id: "category", header: "Category", cell: (r) => <IconWords icon={categoryIcon(r.category_name)} className="text-sm">{r.category_name}</IconWords> },
+  { id: "paid", header: "Paid by", cell: (r) => <PaidBy row={r} /> },
   { id: "amount", header: "Amount", className: "text-right", cell: (r) => <span className="text-sm tabular-nums">{formatPaise(r.total_paise)}</span> },
 ];
 
@@ -79,8 +88,10 @@ function ExpenseCard({ row, onOpen }: { row: ExpenseLine; onOpen: () => void }) 
         </span>
         <span className="text-sm tabular-nums">{formatPaise(row.total_paise)}</span>
       </span>
-      <span className="text-xs text-muted-foreground">
-        {dayLabel(row.expense_date)}, {row.category_name}, paid by {row.paid_by === "partner" ? row.paid_by_name : "the company"}
+      <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <span className="tabular-nums">{dayLabel(row.expense_date)}</span>
+        <IconWords icon={categoryIcon(row.category_name)}>{row.category_name}</IconWords>
+        <PaidBy row={row} className="text-xs" />
       </span>
     </button>
   );

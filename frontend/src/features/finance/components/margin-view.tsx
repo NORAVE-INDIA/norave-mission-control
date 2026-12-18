@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Banknote, Boxes, Calculator, CircleHelp, Coins, Layers, Package, ReceiptText, Ruler, TrendingUp, X } from "lucide-react";
+import { ArrowRight, Banknote, Boxes, Calculator, CircleHelp, Coins, Hourglass, Layers, Package, ReceiptText, Ruler, TrendingUp, X } from "lucide-react";
 import Link from "next/link";
 import { memo, useMemo, useState } from "react";
 
@@ -89,11 +89,15 @@ function DaysChart({ days }: { days: Group[] }) {
   );
 }
 
-function Figure({ label, value, bad }: { label: string; value: string; bad?: boolean }) {
+/** A row's figure; one still waiting on a cost or a fee shows an hourglass in grey, so gaps stand apart from money (E10d). */
+function Figure({ label, value, bad, wait }: { label: string; value: string; bad?: boolean; wait?: boolean }) {
   return (
-    <p className={cn("flex justify-between gap-3 text-xs tabular-nums sm:block sm:text-sm", bad ? "text-danger" : "text-foreground")}>
+    <p className={cn("flex justify-between gap-3 text-xs tabular-nums sm:block sm:text-sm", bad ? "text-danger" : wait ? "text-muted-foreground" : "text-foreground")}>
       <span className="text-muted-foreground sm:sr-only">{label}</span>
-      {value}
+      <span className="inline-flex items-center gap-1.5">
+        {wait ? <Hourglass aria-hidden className="size-3.5 shrink-0" strokeWidth={1.5} /> : null}
+        {value}
+      </span>
     </p>
   );
 }
@@ -113,17 +117,19 @@ const GroupRow = memo(function GroupRow({ g }: { g: Group }) {
         ) : (
           <span className="text-sm text-foreground">{g.label}</span>
         )}
-        <p className="text-xs text-muted-foreground">
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          {known ? null : <CircleHelp aria-hidden className="size-3.5 shrink-0" strokeWidth={1.5} />}
           {known ? `${g.pieces} ${g.pieces === 1 ? "piece" : "pieces"}` : "No piece cost yet"}
           {g.unknown_cost > 0 && known ? `, ${g.unknown_cost} without a cost` : ""}
         </p>
       </div>
-      <Figure label="Sales before GST" value={known ? formatPaise(net) : "None counted"} />
-      <Figure label="After the pieces" value={known ? `${formatPaise(g.cm1_paise)}, ${percent(g.cm1_paise, net)}` : "Not known"} bad={known && g.cm1_paise < 0} />
+      <Figure label="Sales before GST" value={known ? formatPaise(net) : "None counted"} wait={!known} />
+      <Figure label="After the pieces" value={known ? `${formatPaise(g.cm1_paise)}, ${percent(g.cm1_paise, net)}` : "Not known"} bad={known && g.cm1_paise < 0} wait={!known} />
       <Figure
         label="After fees and refunds"
         value={!known ? "Not known" : fee ? `${formatPaise(g.cm2_paise)}, ${percent(g.cm2_paise, g.cm2_sales_paise)}` : "Fee not known yet"}
         bad={fee && g.cm2_paise < 0}
+        wait={!fee}
       />
     </li>
   );

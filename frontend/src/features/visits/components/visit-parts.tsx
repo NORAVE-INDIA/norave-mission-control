@@ -1,7 +1,6 @@
 import { Camera, CircleHelp, Globe, Keyboard, MapPin, MessageCircle, Monitor, Repeat2, Search, Smartphone, Sparkles, Tablet, ThumbsUp, type LucideIcon } from "lucide-react";
-import { createElement } from "react";
 
-import { cn } from "@/lib/utils";
+import { IconWords } from "@/components/shared/icon-words";
 
 import type { Visit } from "../api/schemas";
 import { deviceLabel, lengthText, pagesText, placeText, sourceLabel } from "../lib/visits";
@@ -25,16 +24,6 @@ export const DEVICE_ICONS: Record<string, LucideIcon> = { phone: Smartphone, tab
 export function sourceIcon(source: string): LucideIcon {
   const key = source.trim().toLowerCase();
   return SOURCE_ICONS[key] ?? (key && key !== "not known" ? Globe : CircleHelp);
-}
-
-/** A small icon and its words, the one look for a source, a place or a device in a row. */
-export function IconWords({ icon, children, className }: { icon: LucideIcon; children: React.ReactNode; className?: string }) {
-  return (
-    <span className={cn("inline-flex min-w-0 items-center gap-1.5", className)}>
-      {createElement(icon, { "aria-hidden": true, className: "size-4 shrink-0 text-muted-foreground", strokeWidth: 1.5 })}
-      <span className="min-w-0 truncate">{children}</span>
-    </span>
-  );
 }
 
 /** Where someone came from, as its icon and words. */

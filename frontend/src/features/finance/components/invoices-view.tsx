@@ -1,9 +1,9 @@
 "use client";
 
-import { Plus, ReceiptText, Truck } from "lucide-react";
+import { Ban, CircleCheck, FilePen, Files, FileText, Package, Plus, ReceiptText, ShoppingBag, Tag, Trash2, Truck, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { memo, useId, useMemo } from "react";
+import { createElement, memo, useId, useMemo } from "react";
 
 import { DateField } from "@/components/shared/date-field";
 import { SwipeRow } from "@/components/shared/swipe-row";
@@ -11,8 +11,8 @@ import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
+import { StateMark, type Tone } from "@/components/shared/state-mark";
 import { Pagination } from "@/components/shared/pagination";
-import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
@@ -25,13 +25,24 @@ import { cn } from "@/lib/utils";
 import { SOURCE_LABEL, STATUS_LABEL, useInvoices, type InvoiceRow } from "../api/invoices";
 import { BUTTON } from "@/components/shared/form-bits";
 
+// Issued is the good end; a draft still waits for its number; cancelled is a problem undone; discarded is quiet (E10d).
+const STATUS_LOOK: Record<InvoiceRow["status"], { icon: LucideIcon; tone: Tone }> = {
+  draft: { icon: FilePen, tone: "wait" },
+  issued: { icon: CircleCheck, tone: "good" },
+  cancelled: { icon: Ban, tone: "bad" },
+  discarded: { icon: Trash2, tone: "off" },
+};
+
 const TABS = [
-  { value: "", label: "All" },
-  { value: "draft", label: "Drafts" },
-  { value: "issued", label: "Issued" },
-  { value: "cancelled", label: "Cancelled" },
-  { value: "discarded", label: "Discarded" },
+  { value: "", label: "All", icon: Files },
+  { value: "draft", label: "Drafts", icon: STATUS_LOOK.draft.icon },
+  { value: "issued", label: "Issued", icon: STATUS_LOOK.issued.icon },
+  { value: "cancelled", label: "Cancelled", icon: STATUS_LOOK.cancelled.icon },
+  { value: "discarded", label: "Discarded", icon: STATUS_LOOK.discarded.icon },
 ] as const;
+
+// Where an invoice came from, as a small icon before its reference.
+const SOURCE_ICONS: Record<string, LucideIcon> = { blank: FileText, product: Tag, order: ShoppingBag, amazon_order: Package };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function day(d: string | null): string {
@@ -40,9 +51,9 @@ function day(d: string | null): string {
 
 export const InvoiceStatus = memo(function InvoiceStatus({ status }: { status: InvoiceRow["status"] }) {
   return (
-    <Badge variant={status === "issued" ? "default" : "outline"} className={cn(status !== "issued" && status !== "draft" && "text-muted-foreground")}>
+    <StateMark icon={STATUS_LOOK[status].icon} tone={STATUS_LOOK[status].tone}>
       {STATUS_LABEL[status]}
-    </Badge>
+    </StateMark>
   );
 });
 
@@ -50,10 +61,9 @@ export const InvoiceStatus = memo(function InvoiceStatus({ status }: { status: I
 function EwayMark({ row }: { row: InvoiceRow }) {
   if (!row.eway_needed || row.status !== "issued") return null;
   return (
-    <Badge variant="outline" className="gap-1">
-      <Truck aria-hidden className="size-3" strokeWidth={1.5} />
+    <StateMark icon={Truck} tone="look">
       E-way bill
-    </Badge>
+    </StateMark>
   );
 }
 
@@ -61,7 +71,12 @@ function Who({ row }: { row: InvoiceRow }) {
   return (
     <span className="grid min-w-0">
       <span className="truncate text-foreground">{row.buyer_name || "No buyer yet"}</span>
-      {row.reference ? <span className="truncate text-xs text-muted-foreground">{`${SOURCE_LABEL[row.source] ?? "Order"} ${row.reference}`}</span> : null}
+      {row.reference ? (
+        <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+          {createElement(SOURCE_ICONS[row.source] ?? ShoppingBag, { "aria-hidden": true, className: "size-3.5 shrink-0", strokeWidth: 1.5 })}
+          <span className="truncate">{`${SOURCE_LABEL[row.source] ?? "Order"} ${row.reference}`}</span>
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -127,7 +142,8 @@ export function InvoicesView() {
         <Tabs value={status} onValueChange={(v) => go({ status: String(v), page: "" })} className="shrink-0">
           <TabsList aria-label="Invoices by status" className="w-max">
             {TABS.map((t) => (
-              <TabsTab key={t.value} value={t.value}>
+              <TabsTab key={t.value} value={t.value} className="gap-1.5">
+                {createElement(t.icon, { "aria-hidden": true, className: "size-3.5", strokeWidth: 1.5 })}
                 {t.label}
               </TabsTab>
             ))}

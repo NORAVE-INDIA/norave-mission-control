@@ -7,6 +7,7 @@ import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { PxSelect } from "@/components/shared/px-select";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
@@ -58,9 +59,10 @@ function PartnersRead({ set }: { set: PartnerSet }) {
     <ul className="grid border border-border" aria-label="Partners">
       {set.partners.map((p) => (
         <li key={p.id} className="flex min-h-12 items-center justify-between gap-4 border-b border-border px-4 last:border-b-0">
-          <span className="text-sm text-foreground">
+          <span className="flex min-w-0 items-center gap-2.5 text-sm text-foreground">
+            <UserAvatar name={p.name} src={null} className="size-7 shrink-0 text-[0.65rem]" />
             {p.name}
-            {p.role ? <span className="ml-2 text-xs text-muted-foreground">{ROLE[p.role] ?? p.role}</span> : null}
+            {p.role ? <span className="text-xs text-muted-foreground">{ROLE[p.role] ?? p.role}</span> : null}
           </span>
           <span className="text-sm tabular-nums text-foreground">{shareWords(p.share_bp)}</span>
         </li>
@@ -128,9 +130,10 @@ function PartnersEditor({ set }: { set: PartnerSet }) {
         {rows.map((r, i) => (
           <li key={r.staff_id} className="grid gap-1 border-b border-border px-4 py-2 last:border-b-0">
             <div className="flex min-h-11 items-center justify-between gap-3">
-              <span className="min-w-0 text-sm text-foreground">
+              <span className="flex min-w-0 items-center gap-2.5 text-sm text-foreground">
+                <UserAvatar name={r.name} src={null} className="size-7 shrink-0 text-[0.65rem]" />
                 {r.name}
-                {r.role ? <span className="ml-2 text-xs text-muted-foreground">{ROLE[r.role] ?? r.role}</span> : null}
+                {r.role ? <span className="text-xs text-muted-foreground">{ROLE[r.role] ?? r.role}</span> : null}
               </span>
               <span className="flex items-center gap-2">
                 {equal ? (
@@ -199,11 +202,14 @@ function PastPartners({ past }: { past: Partner[] }) {
   return (
     <section aria-labelledby="past-title" className="mt-10 grid max-w-xl gap-2">
       <h2 id="past-title" className="text-sm font-medium text-foreground">Partners before</h2>
-      <ul className="grid gap-1 text-sm text-muted-foreground">
+      <ul className="grid gap-1.5 text-sm text-muted-foreground">
         {past.map((p) => (
-          <li key={p.id}>
-            {p.name}
-            {p.left_at ? `, until ${formatDateIst(new Date(p.left_at))}` : ""}
+          <li key={p.id} className="flex items-center gap-2">
+            <UserAvatar name={p.name} src={null} className="size-6 shrink-0 text-[0.6rem]" />
+            <span>
+              {p.name}
+              {p.left_at ? `, until ${formatDateIst(new Date(p.left_at))}` : ""}
+            </span>
           </li>
         ))}
       </ul>

@@ -1,9 +1,29 @@
-import { Banknote, CircleEllipsis, CreditCard, Landmark, Smartphone } from "lucide-react";
+import { Banknote, Box, Briefcase, Building2, CircleEllipsis, Coffee, CreditCard, Landmark, Laptop, Megaphone, Package, Plane, Receipt, Smartphone, Store, Truck, type LucideIcon } from "lucide-react";
 
 import type { ChoiceOption } from "@/components/shared/choice-toggle";
 import { formatPaise } from "@/lib/money";
 
 import type { SplitMode } from "../api/expenses";
+
+// The categories Mission Control starts with, by name (E10d). One the team adds later gets the plain receipt.
+const CATEGORY_ICONS: Record<string, LucideIcon> = {
+  "stock purchase": Package,
+  packaging: Box,
+  shipping: Truck,
+  "marketplace fees": Store,
+  "software and tools": Laptop,
+  marketing: Megaphone,
+  "professional fees": Briefcase,
+  "government and filings": Landmark,
+  travel: Plane,
+  office: Building2,
+  "food and refreshments": Coffee,
+};
+
+/** The icon for an expense category, from its name. */
+export function categoryIcon(name: string): LucideIcon {
+  return CATEGORY_ICONS[name.trim().toLowerCase()] ?? Receipt;
+}
 
 /** 100 percent in basis points. */
 export const WHOLE = 10000;
