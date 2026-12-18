@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useTransientMessage } from "@/hooks/use-transient-message";
 import { errorMessage } from "@/lib/api/client";
 
-import { useUpdateMedia } from "../api/hooks";
+import { describePhoto, useUpdateMedia } from "../api/hooks";
 import type { MediaAsset } from "../api/schemas";
 import { ALT_MAX } from "../lib/upload-state";
 
@@ -59,7 +59,23 @@ export function AltTextForm({ asset, canEdit }: { asset: MediaAsset; canEdit: bo
         if (changed && !update.isPending) void save();
       }}
     >
-      <FormField id={id} label="Description" hint="Say what is in the photo, for someone who cannot see it." error={problem ?? undefined}>
+      <FormField
+        id={id}
+        label="Description"
+        hint="Say what is in the photo, for someone who cannot see it."
+        error={problem ?? undefined}
+        ai={{
+          field: "media.alt",
+          value: text,
+          onChange: (v) => {
+            setDraft(v);
+            setProblem(null);
+          },
+          disabled: update.isPending,
+          fill: () => describePhoto(asset.id),
+          fillFrom: "the photo",
+        }}
+      >
         <Textarea
           {...fieldProps(id, problem ?? undefined, true)}
           value={text}

@@ -74,6 +74,7 @@ var Fields = map[string]Field{
 	"page.line":                {"a short line on a store page (a heading, an eyebrow or a caption)", 200, true, false, auth.PermContentEdit},
 	"page.text":                {"a paragraph of a store page", 2000, true, true, auth.PermContentEdit},
 	"page.doc":                 {"the body of a store page such as shipping, refunds, privacy or terms; never change a promise, a time limit, a fee or a legal statement, only how it is said", 30000, true, true, auth.PermContentEdit},
+	"media.alt":                {"a photo's description for someone who cannot see it: one plain sentence of what is in it as seen; never add a detail, place or claim", 250, false, false, auth.PermMediaManage},
 	"review.reply":             {"NORAVÉ's short public reply under a shopper's review on the store; thank them warmly by what they said, answer a worry calmly, never argue, never offer money, a refund, a code or a promise", 600, false, false, auth.PermReviewsManage},
 	"support.reply":            {"a reply to a shopper's complaint, emailed to them; keep every fact, date and promise, warm and plain", 2000, false, true, auth.PermSupportReply},
 	"catalog.description":      {"a product's or collection's description on its store page; never add a material, size or feature that is not in the words", 5000, false, true, auth.PermCatalogManage},

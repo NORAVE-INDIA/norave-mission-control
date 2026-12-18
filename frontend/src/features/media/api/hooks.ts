@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { answerSchema } from "@/components/shared/ai-words";
 import { apiGet, apiSend, noContent } from "@/lib/api/client";
 
 import { toApiQuery, type MediaFilters } from "../lib/filters";
@@ -88,4 +89,9 @@ export function useRestoreMedia() {
     mutationFn: (id: string) => apiSend("POST", `/v1/media/${encodeURIComponent(id)}/restore`, undefined, mediaAssetSchema),
     onSuccess: () => qc.invalidateQueries({ queryKey: mediaKeys.all }),
   });
+}
+
+/** A photo's description written by AI from the photo itself, unsaved (E8c). */
+export function describePhoto(id: string) {
+  return apiSend("POST", "/v1/ai/alt", { media_id: id }, answerSchema, { timeoutMs: 55_000 });
 }

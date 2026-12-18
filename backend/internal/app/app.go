@@ -431,6 +431,9 @@ func Wire(deps *httpapi.Deps, p Params) {
 			words.Groq.URL, words.Groq.SpeechURL = p.GroqURL+"/chat/completions", p.GroqURL+"/audio/transcriptions"
 		}
 		aiwrite.TextRoutes(r, words)
+		// A photo's description written from the photo (E8c), with the model that reads bills; without media storage it
+		// says so, like the media routes.
+		aiwrite.AltRoutes(r, p.Media, billReader(p.Pool, cfg))
 		// New discount codes (owner, 9 Dec 2026): code ideas from what a code is for, said or typed.
 		aiwrite.CodeRoutes(r, words)
 		aiwrite.SpeechRoutes(r, words)

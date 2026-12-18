@@ -19,6 +19,10 @@ export type AiWords = {
   disabled?: boolean;
   /** What the screen already knows (a review, a complaint), for Write it for me; only fields the server lets it fill (E8c). */
   facts?: string;
+  /** Write it for me from something other than words, like a photo (E8c): the field asks its own route. */
+  fill?: () => Promise<AiAnswer>;
+  /** Where a Write it for me answer came from, said under the box. */
+  fillFrom?: string;
 };
 
 export type AiAction = "rephrase" | "shorter" | "brief" | "luxury" | "fill";
@@ -30,7 +34,8 @@ const MENU: { action: Exclude<AiAction, "fill">; label: string }[] = [
   { action: "luxury", label: "More luxurious" },
 ];
 
-const answerSchema = z.object({ text: z.string(), problems: z.array(z.string()).default([]) });
+export const answerSchema = z.object({ text: z.string(), problems: z.array(z.string()).default([]) });
+export type AiAnswer = z.infer<typeof answerSchema>;
 
 /**
  * The AI menu by a field's label: it reworks the words in the box and puts the answer in it unsaved, with Undo. Only
@@ -47,7 +52,10 @@ export function AiWordsMenu({ label, ai }: { label: string; ai: AiWords }) {
     latest.current = ai.value;
   });
   const ask = useMutation({
-    mutationFn: (action: AiAction) => apiSend("POST", "/v1/ai/text", { field: ai.field, action, text: action === "fill" ? (ai.facts ?? "") : ai.value }, answerSchema, { timeoutMs: 55_000 }),
+    mutationFn: (action: AiAction) =>
+      action === "fill" && ai.fill
+        ? ai.fill()
+        : apiSend("POST", "/v1/ai/text", { field: ai.field, action, text: action === "fill" ? (ai.facts ?? "") : ai.value }, answerSchema, { timeoutMs: 55_000 }),
   });
   const run = (action: AiAction) => {
     setNote("");
@@ -60,7 +68,7 @@ export function AiWordsMenu({ label, ai }: { label: string; ai: AiWords }) {
         }
         setBefore(was);
         ai.onChange(d.text);
-        setNote(d.problems.length ? `Check before saving: ${d.problems.join(" ")}` : action === "fill" ? "Written from what is on the screen. Read it, then save." : "A suggestion. Save keeps it.");
+        setNote(d.problems.length ? `Check before saving: ${d.problems.join(" ")}` : action === "fill" ? `Written from ${ai.fillFrom ?? "what is on the screen"}. Read it, then save.` : "A suggestion. Save keeps it.");
       },
       onError: (e) => setNote(errorMessage(e)),
     });
@@ -72,7 +80,7 @@ export function AiWordsMenu({ label, ai }: { label: string; ai: AiWords }) {
     setNote("");
   };
   const empty = !ai.value.trim();
-  const canFill = Boolean(ai.facts?.trim());
+  const canFill = Boolean(ai.fill) || Boolean(ai.facts?.trim());
   const spark = (
     <motion.span aria-hidden className="inline-flex" animate={ask.isPending && !reduce ? { rotate: 360 } : { rotate: 0 }} transition={ask.isPending ? { duration: 0.9, ease: "easeInOut", repeat: Infinity } : { duration: 0 }}>
       <Sparkles strokeWidth={1.5} className="size-3.5" />
@@ -111,7 +119,7 @@ export function AiWordsMenu({ label, ai }: { label: string; ai: AiWords }) {
         <DropdownMenuContent align="end" className="w-52">
           {canFill ? (
             <DropdownMenuItem className="min-h-11 px-2 md:min-h-9" onClick={() => run("fill")}>
-              Write it again for me
+              Write it for me
             </DropdownMenuItem>
           ) : null}
           {MENU.map((m) => (

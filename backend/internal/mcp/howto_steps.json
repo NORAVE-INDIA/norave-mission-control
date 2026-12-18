@@ -216,8 +216,8 @@
     "perms": ["catalog.manage"],
     "fresh_code": false,
     "page": "/ai-bots",
-    "steps": ["For any field's words, use the AI menu beside the field. An empty reply to a review or a complaint offers Write it for me, which writes it from what the screen shows. Search words for a product or collection come from draft_seo.", "To try a bot, open AI bots, open the bot and test it in its try out part."],
-    "routes": ["POST /ai/text", "POST /ai/bots/{key}/test"]
+    "steps": ["For any field's words, use the AI menu beside the field. An empty reply to a review or a complaint offers Write it for me, which writes it from what the screen shows; a photo's description in Media offers it too, written from the photo. Search words for a product or collection come from draft_seo.", "To try a bot, open AI bots, open the bot and test it in its try out part."],
+    "routes": ["POST /ai/text", "POST /ai/alt", "POST /ai/bots/{key}/test"]
   },
   {
     "id": "discount_code_ideas",
