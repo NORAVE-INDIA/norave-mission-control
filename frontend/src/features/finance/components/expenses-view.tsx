@@ -1,6 +1,6 @@
 "use client";
 
-import { Calculator, CalendarSync, Landmark, Plus, ReceiptIndianRupee, Scale } from "lucide-react";
+import { Calculator, CalendarSync, Landmark, Plus, ReceiptIndianRupee, Scale, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -10,7 +10,7 @@ import { MonthStepper } from "@/components/shared/month-stepper";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { DetailSheet } from "@/components/shared/detail-sheet";
 import { dayLabel } from "@/components/shared/date-field";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { KpiTile, KpiTileSkeleton } from "@/components/shared/kpi-tile";
 import { DownloadMenu } from "@/components/shared/download-menu";
@@ -86,14 +86,15 @@ function ExpenseCard({ row, onOpen }: { row: ExpenseLine; onOpen: () => void }) 
   );
 }
 
-/** The month's tiles: spent, its GST, the asking partner's share and how many. */
-function MonthTiles({ list }: { list: ExpenseList }) {
+/** The month's tiles: spent, its GST (opens the month's input credit, for the money roles), the asking partner's
+ * share (opens Balances) and how many. */
+function MonthTiles({ list, money }: { list: ExpenseList; money: boolean }) {
   const m = list.month;
   return (
     <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
       <KpiTile label="Spent" value={formatPaise(m.total_paise)} hint={monthLabel(m.month)} />
-      <KpiTile label="GST on the bills" value={formatPaise(m.gst_paise)} hint="On bills that show it" />
-      {m.share_paise !== null ? <KpiTile label="Your share" value={formatPaise(m.share_paise)} hint="Your part of the month" /> : null}
+      <KpiTile label="GST on the bills" value={formatPaise(m.gst_paise)} hint="On bills that show it" href={money ? `/expenses?view=credit&month=${m.month}` : undefined} />
+      {m.share_paise !== null ? <KpiTile label="Your share" value={formatPaise(m.share_paise)} hint="Your part of the month" href="/expenses?view=balances" /> : null}
       <KpiTile label="Expenses" value={String(m.expenses)} hint="Recorded in the month" />
     </div>
   );
@@ -295,13 +296,8 @@ export function ExpensesView() {
         data ? (
           <RecurringView list={data} mayAdd={mayAdd} money={money} />
         ) : list.error ? (
-          <div className="grid gap-3">
-            <p role="alert" className="text-sm text-danger">
-              {errorMessage(list.error)}
-            </p>
-            <Button variant="outline" className="h-11 w-fit sm:h-9" onClick={() => void list.refetch()}>
-              Try again
-            </Button>
+          <div className="border border-border">
+            <LoadFailed icon={Wallet} title="The expenses did not load" error={list.error} onRetry={() => void list.refetch()} />
           </div>
         ) : (
           <ExpensesSkeleton />
@@ -312,17 +308,12 @@ export function ExpensesView() {
           {list.isPending || pastEnd ? (
             <ExpensesSkeleton />
           ) : list.error ? (
-            <div className="grid gap-3">
-              <p role="alert" className="text-sm text-danger">
-                {errorMessage(list.error)}
-              </p>
-              <Button variant="outline" className="h-11 w-fit sm:h-9" onClick={() => void list.refetch()}>
-                Try again
-              </Button>
+            <div className="border border-border">
+              <LoadFailed icon={Wallet} title="The expenses did not load" error={list.error} onRetry={() => void list.refetch()} />
             </div>
           ) : (
             <div className={cn("transition-opacity duration-150", list.isPlaceholderData && "opacity-60")}>
-              <MonthTiles list={list.data} />
+              <MonthTiles list={list.data} money={money} />
               <MonthSpread list={list.data} category={category} onPick={(id) => go({ category: id, page: "" })} />
               <div className="mb-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_14rem_12rem] md:items-end">
                 <DebouncedSearch value={q} onCommit={(v) => go({ q: v, page: "" })} label="Search expenses" placeholder="Who was paid, bill or amount" className="min-w-0" />

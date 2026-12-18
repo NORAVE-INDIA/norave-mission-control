@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Banknote, Boxes, Calculator, CircleHelp, Coins, Layers, Package, ReceiptText, RotateCw, Ruler, TrendingUp, X } from "lucide-react";
+import { ArrowRight, Banknote, Boxes, Calculator, CircleHelp, Coins, Layers, Package, ReceiptText, Ruler, TrendingUp, X } from "lucide-react";
 import Link from "next/link";
 import { memo, useMemo, useState } from "react";
 
@@ -9,7 +9,7 @@ import { Grid } from "@/components/charts/grid";
 import { ChartTooltip } from "@/components/charts/tooltip";
 import { XAxis } from "@/components/charts/x-axis";
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { KpiTile, KpiTileSkeleton } from "@/components/shared/kpi-tile";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
@@ -20,7 +20,6 @@ import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { dayDate, dayLabel } from "@/features/visits/lib/charts";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { errorMessage } from "@/lib/api/client";
 import { formatDay } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -170,7 +169,7 @@ function Tiles({ m }: { m: Margin }) {
         emptyText="Fee not known yet"
         hint={t.fee_unknown > 0 ? t.fee_unknown === 1 ? "1 line waits for its fee" : `${t.fee_unknown} lines wait for their fee` : fee ? `${percent(t.cm2_paise, t.cm2_sales_paise)} of sales` : undefined}
       />
-      <KpiTile label="No piece cost yet" icon={CircleHelp} value={String(t.unknown_cost)} hint={t.unknown_cost > 0 ? "Left out above. Set their cost below." : "Every line has a cost."} />
+      <KpiTile label="No piece cost yet" icon={CircleHelp} value={String(t.unknown_cost)} hint={t.unknown_cost > 0 ? "Left out above. Set their cost below." : "Every line has a cost."} href={m.unknown.length > 0 ? "#no-cost" : undefined} />
     </div>
   );
 }
@@ -179,7 +178,7 @@ function Tiles({ m }: { m: Margin }) {
 function Unknown({ m }: { m: Margin }) {
   if (m.unknown.length === 0) return null;
   return (
-    <Panel title="No piece cost yet" icon={CircleHelp} description="These are left out of the numbers above until their cost is set.">
+    <Panel id="no-cost" className="scroll-mt-20" title="No piece cost yet" icon={CircleHelp} description="These are left out of the numbers above until their cost is set.">
       <ul>
         {m.unknown.slice(0, 50).map((l, i) => (
           <li key={`${l.invoice_id}:${i}`} className="flex flex-col gap-1 border-b border-border py-3 last:border-b-0 sm:flex-row sm:items-center sm:justify-between">
@@ -248,18 +247,12 @@ export function MarginView() {
       {margin.isPending ? (
         <MarginSkeleton />
       ) : margin.isError && !m ? (
-        <div className="grid gap-3">
-          <p role="alert" className="text-sm text-danger">
-            {errorMessage(margin.error)}
-          </p>
-          <Button variant="outline" className="h-11 w-fit gap-2 sm:h-9" onClick={() => void margin.refetch()}>
-            <RotateCw aria-hidden className="size-4" strokeWidth={1.5} />
-            Try again
-          </Button>
+        <div className="border border-border">
+          <LoadFailed icon={TrendingUp} title="The margin did not load" error={margin.error} onRetry={() => void margin.refetch()} />
         </div>
       ) : m && m.totals.lines + m.totals.unknown_cost === 0 ? (
         <div className="border border-border">
-          <EmptyState icon={Boxes} title="Nothing invoiced in these days" text="Orders count here once they are packed and their invoice is issued." />
+          <EmptyState icon={Boxes} title="Nothing invoiced in these days" text="Orders count here once they are packed and their invoice is issued." action={range !== "365" ? <Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => go({ range: "365" })}>Show 12 months</Button> : undefined} />
         </div>
       ) : m ? (
         <div className={cn("grid gap-6", margin.isFetching && "opacity-80")}>

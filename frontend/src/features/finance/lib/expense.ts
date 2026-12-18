@@ -1,3 +1,6 @@
+import { Banknote, CircleEllipsis, CreditCard, Landmark, Smartphone } from "lucide-react";
+
+import type { ChoiceOption } from "@/components/shared/choice-toggle";
 import { formatPaise } from "@/lib/money";
 
 import type { SplitMode } from "../api/expenses";
@@ -5,13 +8,14 @@ import type { SplitMode } from "../api/expenses";
 /** 100 percent in basis points. */
 export const WHOLE = 10000;
 
-export const PAY_MODES = [
-  { value: "upi", label: "UPI" },
-  { value: "bank", label: "Bank transfer" },
-  { value: "card", label: "Card" },
-  { value: "cash", label: "Cash" },
-  { value: "other", label: "Other" },
-] as const;
+/** How money was paid, picked from cards (2 to 5 choices are cards, not a dropdown). */
+export const PAY_MODES: readonly ChoiceOption<string>[] = [
+  { value: "upi", label: "UPI", icon: Smartphone },
+  { value: "bank", label: "Bank transfer", icon: Landmark },
+  { value: "card", label: "Card", icon: CreditCard },
+  { value: "cash", label: "Cash", icon: Banknote },
+  { value: "other", label: "Other", icon: CircleEllipsis },
+];
 
 export function payModeLabel(v: string): string {
   return PAY_MODES.find((m) => m.value === v)?.label ?? v;

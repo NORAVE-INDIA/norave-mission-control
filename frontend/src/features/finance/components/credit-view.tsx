@@ -1,12 +1,12 @@
 "use client";
 
-import { Ban, CircleCheck, Landmark, RefreshCw, Undo2 } from "lucide-react";
+import { Ban, CircleCheck, Landmark, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { dayLabel } from "@/components/shared/date-field";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { KpiTile, KpiTileSkeleton } from "@/components/shared/kpi-tile";
 import { MonthStepper } from "@/components/shared/month-stepper";
@@ -193,14 +193,8 @@ export function CreditView({ month, onMonth, onOpen }: Props) {
       {credit.isPending ? (
         <CreditSkeleton />
       ) : credit.error ? (
-        <div className="grid gap-3">
-          <p role="alert" className="text-sm text-danger">
-            {errorMessage(credit.error)}
-          </p>
-          <Button type="button" variant="outline" className="h-11 w-fit sm:h-9" onClick={() => void credit.refetch()}>
-            <RefreshCw aria-hidden strokeWidth={1.5} />
-            Try again
-          </Button>
+        <div className="border border-border">
+          <LoadFailed icon={Landmark} title="The input credit did not load" error={credit.error} onRetry={() => void credit.refetch()} />
         </div>
       ) : (
         <div className={cn("grid gap-4 transition-opacity duration-150", credit.isPlaceholderData && "opacity-60")}>

@@ -4,6 +4,7 @@ import { MarkAllSeen, NewsElsewhere, NewsPart } from "@/features/news/components
 import { Download, FileCheck2, Landmark, ReceiptText, Scale } from "lucide-react";
 import { useId } from "react";
 
+import { LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { BUTTON } from "@/components/shared/form-bits";
 import { KpiTile, KpiTileSkeleton } from "@/components/shared/kpi-tile";
@@ -222,17 +223,21 @@ function MonthReturn({ r }: { r: GstReturn }) {
   const t = r.gstr3b.taxable;
   const net = r.credit_notes > 0;
   const receipts = r.docs.filter((d) => d.nature === "Receipt voucher").reduce((n, d) => n + d.total, 0);
+  // The month's invoices on the Invoices page, by the invoice date the return counts them by.
+  const [y, mo] = r.month.split("-").map(Number);
+  const invoices = `/invoices?from=${r.month}-01&to=${r.month}-${String(new Date(y, mo, 0).getDate()).padStart(2, "0")}`;
   return (
     <div className="grid grid-cols-1 gap-10">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <KpiTile
           label="Invoices"
           icon={ReceiptText}
+          href={invoices}
           value={String(r.invoices)}
           hint={net ? `Issued this month, and ${r.credit_notes} credit ${r.credit_notes === 1 ? "note" : "notes"}` : "Issued this month"}
         />
-        <KpiTile label="Taxable value" icon={Scale} value={formatPaise(r.total.taxable_paise - r.credited.taxable_paise)} hint={net ? "Before GST, less credit notes" : "Before GST"} />
-        <KpiTile label="GST on sales" icon={Landmark} value={formatPaise(tax(r.total) - tax(r.credited))} hint={net ? "Less credit notes" : "IGST, CGST and SGST"} />
+        <KpiTile href={invoices} label="Taxable value" icon={Scale} value={formatPaise(r.total.taxable_paise - r.credited.taxable_paise)} hint={net ? "Before GST, less credit notes" : "Before GST"} />
+        <KpiTile href={invoices} label="GST on sales" icon={Landmark} value={formatPaise(tax(r.total) - tax(r.credited))} hint={net ? "Less credit notes" : "IGST, CGST and SGST"} />
         <KpiTile label="Receipts" icon={FileCheck2} value={String(receipts)} hint="Money received before packing" />
       </div>
 
@@ -336,13 +341,8 @@ export function GstReturnsView() {
       {data.isPending ? (
         <GstReturnsSkeleton />
       ) : data.error ? (
-        <div className="grid gap-3">
-          <p role="alert" className="text-sm text-danger">
-            {errorMessage(data.error)}
-          </p>
-          <Button variant="outline" className={cn(BUTTON, "w-fit")} onClick={() => void data.refetch()}>
-            Try again
-          </Button>
+        <div className="border border-border">
+          <LoadFailed icon={Landmark} title="The GST return did not load" error={data.error} onRetry={() => void data.refetch()} />
         </div>
       ) : (
         <div className={cn("transition-opacity", data.isPlaceholderData && "opacity-60")}>

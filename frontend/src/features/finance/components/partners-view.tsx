@@ -4,7 +4,7 @@ import { Equal, Handshake, SlidersHorizontal, X } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { PxSelect } from "@/components/shared/px-select";
 import { Button } from "@/components/ui/button";
@@ -226,7 +226,9 @@ export function PartnersView() {
       {q.isPending ? (
         <PartnersSkeleton />
       ) : q.error ? (
-        <p role="alert" className="text-sm text-danger">{errorMessage(q.error)}</p>
+        <div className="border border-border">
+          <LoadFailed icon={Handshake} title="The partners did not load" error={q.error} onRetry={() => void q.refetch()} />
+        </div>
       ) : (
         <>
           {owner ? <PartnersEditor key={q.data.revision} set={q.data} /> : <PartnersRead set={q.data} />}
