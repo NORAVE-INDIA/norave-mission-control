@@ -78,7 +78,6 @@ export function piecesText(n: number): string {
   return n === 1 ? "1 piece" : `${n} pieces`;
 }
 
-/** The line beside the account buttons for someone who may look but not act. */
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const AGES: Record<string, string> = { "18-24": "18 to 24", "25-34": "25 to 34", "35-44": "35 to 44", "45-54": "45 to 54", "55+": "55 and over" };
 const GENDERS: Record<string, string> = { woman: "Woman", man: "Man", another: "Another", rather_not_say: "Rather not say" };
@@ -106,6 +105,7 @@ export function pictureOf(a: Pick<Account, "about" | "photo_url">, ownPhoto: str
   return null;
 }
 
+/** The line beside the account buttons for someone who may look but not act. */
 export const ACCOUNT_ACTIONS_REFUSED = "Only owners and admins sign a shopper out or block them.";
 
 /** The kind of list in a word. */
