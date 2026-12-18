@@ -313,3 +313,10 @@ export function activeHref(hrefs: string[], pathname: string, hash: string): str
   const matches = hrefs.filter((h) => !h.includes("#") && (h === pathname || (h !== "/" && pathname.startsWith(`${h}/`))));
   return matches.sort((a, b) => b.length - a.length)[0];
 }
+
+/** The menu icon of the page at this address (E10a), so a page's title shows the same mark as its menu item. */
+export function pageIcon(pathname: string, groups: NavGroup[] = NAV): LucideIcon | undefined {
+  const items = groups.flatMap((g) => g.items);
+  const href = activeHref(items.flatMap((i) => (i.href ? [i.href] : [])), pathname, "");
+  return href ? items.find((i) => i.href === href)?.icon : undefined;
+}

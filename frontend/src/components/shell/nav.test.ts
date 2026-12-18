@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { NAV, activeHref, pinnedItems, placeItems, togglePin } from "./nav";
+import { NAV, activeHref, pageIcon, pinnedItems, placeItems, togglePin } from "./nav";
 
 const HREFS = ["/", "/products", "/site", "/media", "/site#menu", "/site#brand", "/invoices", "/invoices/seller", "/invoices/gst-returns"];
 
@@ -86,5 +86,19 @@ describe("placeItems and togglePin", () => {
     const eight = ["/a", "/b", "/c", "/d", "/e", "/f", "/g", "/h"];
     expect(togglePin(groups, eight, "/i")).toBeNull();
     expect(togglePin(groups, [...eight.slice(0, 7), "/vault"], "/i")).toEqual([...eight.slice(0, 7), "/i"]);
+  });
+});
+
+describe("pageIcon", () => {
+  const icon = (href: string) => NAV.flatMap((g) => g.items).find((i) => i.href === href)?.icon;
+  it("gives a page the icon of its menu item, the closest one for a page under another (E10a)", () => {
+    expect(pageIcon("/orders")).toBe(icon("/orders"));
+    expect(pageIcon("/products/abc")).toBe(icon("/products"));
+    expect(pageIcon("/invoices/seller")).toBe(icon("/invoices/seller"));
+    expect(pageIcon("/invoices/seller")).not.toBe(icon("/invoices"));
+  });
+  it("gives every page in the menu an icon, and none to an address not in it", () => {
+    for (const href of MENU.filter((h) => !h.includes("#"))) expect(pageIcon(href), href).toBeDefined();
+    expect(pageIcon("/nowhere")).toBeUndefined();
   });
 });
