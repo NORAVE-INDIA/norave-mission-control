@@ -64,7 +64,7 @@ describe("SearchBar", () => {
     act(() => openSearch());
     await user.type(await screen.findByRole("combobox"), "anouncement");
     const pages = await screen.findByRole("group", { name: "Pages" });
-    expect(within(pages).getByRole("option", { name: /^SiteStore$/ })).toBeInTheDocument();
+    expect(within(pages).getByRole("option", { name: /^SiteStore look$/ })).toBeInTheDocument();
     expect(within(pages).getByRole("option", { name: /Announcement bar/ })).toBeInTheDocument();
   });
 

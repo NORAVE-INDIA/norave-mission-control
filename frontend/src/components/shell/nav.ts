@@ -80,7 +80,7 @@ export type NavGroup = { label: string; items: NavItem[] };
 /** Every area Mission Control will have, in the order of the build plan. */
 export const NAV: NavGroup[] = [
   {
-    label: "Overview",
+    label: "Today",
     items: [
       {
         title: "Dashboard",
@@ -102,21 +102,34 @@ export const NAV: NavGroup[] = [
     ],
   },
   {
-    label: "Store",
+    label: "Sell",
+    items: [
+      { title: "Orders", icon: ShoppingBag, href: "/orders", permission: "orders.view" },
+      { title: "Delivery", icon: Truck, href: "/orders/delivery", permission: "orders.view" },
+      // Help with this order (S10a1-3): the shoppers' tickets with their one month clock.
+      { title: "Complaints", icon: LifeBuoy, href: "/complaints", permission: "support.view" },
+      // Redeem codes (Phase 7): every role reads, owners and admins change.
+      { title: "Discounts", icon: BadgePercent, href: "/discounts", permission: "catalog.view", keywords: ["codes", "coupons", "redeem", "creators", "code by product", "saving per product"] },
+    ],
+  },
+  {
+    label: "Catalog",
     items: [
       { title: "Products", icon: Package, href: "/products", permission: "catalog.view" },
-      { title: "Barcodes", icon: ScanBarcode, href: "/barcodes", permission: "catalog.view", keywords: ["gs1", "ean", "labels", "sku codes"] },
+      { title: "Collections", icon: Layers, href: "/collections", permission: "catalog.view" },
       { title: "Size charts", icon: Ruler, href: "/size-charts", permission: "catalog.view", keywords: ["size guide", "fit", "measurements"] },
+      { title: "Barcodes", icon: ScanBarcode, href: "/barcodes", permission: "catalog.view", keywords: ["gs1", "ean", "labels", "sku codes"] },
       { title: "Batches", icon: Boxes, href: "/batches", permission: "batches.view" },
       // Purchase orders (Phase 12a): orders to makers; owners, admins, finance and operations.
       { title: "Purchase orders", icon: ClipboardList, href: "/purchase-orders", permission: "purchases.view", keywords: ["po", "orders to makers", "sourcing", "buy"] },
-      { title: "Collections", icon: Layers, href: "/collections", permission: "catalog.view" },
-      { title: "Trending", icon: Star, href: "/trending", permission: "catalog.view" },
-      { title: "Lookbook", icon: Aperture, href: "/looks", permission: "catalog.view" },
       // Reviews (Phase 8b): what buyers wrote; every role reads, owners, admins and editors answer.
       { title: "Reviews", icon: MessageSquareQuote, href: "/reviews", permission: "catalog.view", keywords: ["ratings", "stars", "feedback", "buyers", "approve"] },
-      // Share links (Phase 17a): the lookbook or a collection at a private address.
-      { title: "Share links", icon: Link2, href: "/share-links", permission: "catalog.view", keywords: ["share", "private link", "buyer", "press", "wholesale"] },
+    ],
+  },
+  {
+    // Everything a shopper sees of the store around the products (E6, 18 Dec 2026).
+    label: "Store look",
+    items: [
       {
         // One item for the whole site (E5): its hub opens each part. Navigation and Brand and site were folded in here.
         title: "Site",
@@ -146,8 +159,12 @@ export const NAV: NavGroup[] = [
           { title: "Search results", id: "seo", keywords: ["seo", "google", "sharing"] },
         ] satisfies NavPart[]).map((p) => ({ ...p, href: sectionHref(p.id) })),
       },
-      { title: "Media", icon: Images, href: "/media", permission: "media.view" },
       { title: "Pages", icon: FileText, href: "/pages", permission: "content.view" },
+      { title: "Media", icon: Images, href: "/media", permission: "media.view" },
+      { title: "Trending", icon: Star, href: "/trending", permission: "catalog.view" },
+      { title: "Lookbook", icon: Aperture, href: "/looks", permission: "catalog.view" },
+      // Share links (Phase 17a): the lookbook or a collection at a private address.
+      { title: "Share links", icon: Link2, href: "/share-links", permission: "catalog.view", keywords: ["share", "private link", "buyer", "press", "wholesale"] },
     ],
   },
   {
@@ -179,17 +196,6 @@ export const NAV: NavGroup[] = [
           { title: "Journeys", id: "journeys", href: "/campaigns?tab=journeys", keywords: ["automatic emails", "abandoned checkout", "win back", "back in size", "batch opening"] },
         ],
       },
-    ],
-  },
-  {
-    label: "Sales",
-    items: [
-      { title: "Orders", icon: ShoppingBag, href: "/orders", permission: "orders.view" },
-      { title: "Delivery", icon: Truck, href: "/orders/delivery", permission: "orders.view" },
-      // Help with this order (S10a1-3): the shoppers' tickets with their one month clock.
-      { title: "Complaints", icon: LifeBuoy, href: "/complaints", permission: "support.view" },
-      // Redeem codes (Phase 7): every role reads, owners and admins change.
-      { title: "Discounts", icon: BadgePercent, href: "/discounts", permission: "catalog.view", keywords: ["codes", "coupons", "redeem", "creators", "code by product", "saving per product"] },
     ],
   },
   {

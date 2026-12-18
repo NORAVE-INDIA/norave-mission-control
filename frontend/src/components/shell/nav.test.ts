@@ -4,19 +4,42 @@ import { NAV, activeHref, pinnedItems, placeItems, togglePin } from "./nav";
 
 const HREFS = ["/", "/products", "/site", "/media", "/site#menu", "/site#brand", "/invoices", "/invoices/seller", "/invoices/gst-returns"];
 
+// Every address in the real menu.
+const MENU = NAV.flatMap((group) => group.items.flatMap((item) => (item.href ? [item.href] : [])));
+
 describe("activeHref", () => {
   it("keeps Tools lit on either maker page", () => {
-    const hrefs = NAV.flatMap((group) => group.items.flatMap((item) => item.href ? [item.href] : []));
-    expect(activeHref(hrefs, "/tools/qr-code", "")).toBe("/tools");
-    expect(activeHref(hrefs, "/tools/visiting-card", "")).toBe("/tools");
+    expect(activeHref(MENU, "/tools/qr-code", "")).toBe("/tools");
+    expect(activeHref(MENU, "/tools/visiting-card", "")).toBe("/tools");
   });
 
-  it("lights the part of Site content the person opened, not Site content itself", () => {
+  it("has one menu item per page, and each page lights only its own item (E6)", () => {
+    expect(new Set(MENU).size).toBe(MENU.length);
+    for (const href of MENU) {
+      const [path, part] = href.split("#");
+      expect(activeHref(MENU, path, part ? `#${part}` : "")).toBe(href);
+    }
+    // Pages under an item light that item; a part of Site lights Site.
+    expect(activeHref(MENU, "/site", "#menu")).toBe("/site");
+    expect(activeHref(MENU, "/orders/NRV-2001", "")).toBe("/orders");
+    expect(activeHref(MENU, "/orders/delivery", "")).toBe("/orders/delivery");
+    expect(activeHref(MENU, "/collections/hats", "")).toBe("/collections");
+  });
+
+  it("puts every job in the group a partner looks for it in (E6)", () => {
+    const group = (title: string) => NAV.find((g) => g.items.some((i) => i.title === title))?.label;
+    expect(NAV.map((g) => g.label)).toEqual(["Today", "Sell", "Catalog", "Store look", "Visits", "People", "Money", "Channels", "Settings"]);
+    expect(["Orders", "Delivery", "Complaints", "Discounts"].map(group)).toEqual(Array(4).fill("Sell"));
+    expect(["Products", "Collections", "Size charts", "Barcodes", "Batches", "Purchase orders", "Reviews"].map(group)).toEqual(Array(7).fill("Catalog"));
+    expect(["Site", "Pages", "Media", "Trending", "Lookbook", "Share links"].map(group)).toEqual(Array(6).fill("Store look"));
+  });
+
+  it("lights a link to a part of a page on that part, not the page itself", () => {
     expect(activeHref(HREFS, "/site", "#menu")).toBe("/site#menu");
     expect(activeHref(HREFS, "/site", "#brand")).toBe("/site#brand");
   });
 
-  it("lights Site content for the page itself or a part with no link of its own", () => {
+  it("lights the page itself for a part with no link of its own", () => {
     expect(activeHref(HREFS, "/site", "")).toBe("/site");
     expect(activeHref(HREFS, "/site", "#home")).toBe("/site");
   });

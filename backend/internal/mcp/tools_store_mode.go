@@ -74,7 +74,7 @@ var setStoreModeCard = Card{
 	Returns: "whether the store is open or closed now, the live version and when shoppers see it.",
 	Rules:   "Headline and message are Markdown; run check_words on them first. It refuses while the site's draft holds other unpublished changes, so nothing else goes live with it.",
 	Next:    "Say whether the store is open or closed now, and the words shoppers see.",
-	Screen:  "Site content, Store mode, choose, Save draft, Publish.",
+	Screen:  "Site, Store mode, choose, Save draft, Publish.",
 	Input: object([]string{"state"}, map[string]any{
 		"state": map[string]any{"type": "string", "enum": []string{"open", "coming_soon", "maintenance"}, "description": "open, coming_soon (an opening soon page) or maintenance (a back shortly page)."},
 		"title": text("Closing only: the closed page's headline, as the person chose it.", 200),
