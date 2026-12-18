@@ -1,6 +1,6 @@
 "use client";
 
-import { History, X } from "lucide-react";
+import { Bot, History, Search, Sparkles, X } from "lucide-react";
 import { memo, useEffect, useRef } from "react";
 
 import { BarList, BarListSkeleton } from "@/components/charts/bar-list";
@@ -66,9 +66,9 @@ export function SearchLog() {
         <>
           <StatStrip
             items={[
-              { label: "Searches sent", value: t?.searches },
-              { label: "Read by AI", value: t?.by_ai },
-              { label: "Asked Groq", value: t?.groq_calls },
+              { label: "Searches sent", icon: Search, value: t?.searches },
+              { label: "Read by AI", icon: Sparkles, value: t?.by_ai },
+              { label: "Asked Groq", icon: Bot, value: t?.groq_calls },
             ]}
           />
           {groq || rules ? <p className="text-sm text-muted-foreground">{[groq, rules].filter(Boolean).join(" ")}</p> : null}

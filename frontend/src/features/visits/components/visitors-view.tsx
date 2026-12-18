@@ -1,6 +1,6 @@
 "use client";
 
-import { Users } from "lucide-react";
+import { MonitorSmartphone, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { EmptyState } from "@/components/shared/empty-state";
@@ -14,10 +14,10 @@ import { formatClock, formatDateIst } from "@/lib/format";
 
 import { useVisits } from "../api/hooks";
 import type { Visit } from "../api/schemas";
-import { DEVICES, deviceLabel, lengthText, parseRange, pickOf, placeText, SOURCES, visitsQuery } from "../lib/visits";
+import { DEVICES, lengthText, parseRange, pickOf, placeText, SOURCES, visitsQuery } from "../lib/visits";
 import { DateRangeField } from "./date-range-field";
 import { RangeFailed } from "./range-failed";
-import { ReturningMark, SourceCell, VisitCard } from "./visit-parts";
+import { DEVICE_ICONS, DeviceMark, PlaceMark, ReturningMark, SourceCell, sourceIcon, VisitCard } from "./visit-parts";
 import { VisitSheet } from "./visit-sheet";
 import { VisitorsCharts } from "./visitors-charts";
 
@@ -32,6 +32,9 @@ function When({ visit }: { visit: Visit }) {
 }
 
 /** The Visitors page: every visit in the days chosen, filtered by where from and which device. */
+const SOURCE_CHIPS = SOURCES.map((o) => ({ ...o, icon: sourceIcon(o.value) }));
+const DEVICE_CHIPS = DEVICES.map((o) => ({ ...o, icon: DEVICE_ICONS[o.value] }));
+
 export function VisitorsView() {
   const { params, page, size, go } = useListParams();
   const range = parseRange(params);
@@ -53,8 +56,8 @@ export function VisitorsView() {
         ),
       },
       { id: "source", header: "Came from", cell: (v) => <SourceCell visit={v} /> },
-      { id: "place", header: "Place", cell: (v) => <span className="text-sm">{placeText(v)}</span> },
-      { id: "device", header: "Device", cell: (v) => <span className="text-sm">{deviceLabel(v.device)}</span> },
+      { id: "place", header: "Place", cell: (v) => <PlaceMark place={placeText(v)} className="text-sm" /> },
+      { id: "device", header: "Device", cell: (v) => <DeviceMark device={v.device} className="text-sm" /> },
       { id: "first", header: "First page", className: "max-w-[14rem]", cell: (v) => <span className="block truncate text-sm">{v.landing_path || "/"}</span> },
       { id: "pages", header: "Pages", className: "tabular-nums", cell: (v) => <span className="text-sm">{v.pages}</span> },
       { id: "length", header: "Length", className: "whitespace-nowrap tabular-nums", cell: (v) => <span className="text-sm">{lengthText(v.seconds)}</span> },
@@ -71,8 +74,8 @@ export function VisitorsView() {
       </div>
       <VisitorsCharts range={range} />
       <div className="mb-4 grid min-w-0 gap-4">
-        <FilterChips label="Where they came from" allLabel="Any source" options={SOURCES} value={source} onChange={(v) => go({ source: v, page: "" })} />
-        <FilterChips label="Which device" allLabel="Any device" options={DEVICES} value={device} onChange={(v) => go({ device: v, page: "" })} />
+        <FilterChips label="Where they came from" allLabel="Any source" options={SOURCE_CHIPS} value={source} onChange={(v) => go({ source: v, page: "" })} />
+        <FilterChips label="Which device" allLabel="Any device" allIcon={MonitorSmartphone} options={DEVICE_CHIPS} value={device} onChange={(v) => go({ device: v, page: "" })} />
       </div>
       {list.isPending ? (
         <div className="border border-border">

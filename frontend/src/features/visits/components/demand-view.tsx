@@ -1,6 +1,6 @@
 "use client";
 
-import { Users } from "lucide-react";
+import { Eye, ListPlus, MousePointerClick, Users } from "lucide-react";
 
 import { PageHeader } from "@/components/shared/page-header";
 import { PillGroup } from "@/components/shared/pill-group";
@@ -25,9 +25,9 @@ function TotalsStrip({ totals, range }: { totals: Totals | undefined; range: Ran
   return (
     <StatStrip
       items={[
-        { label: "Visits", value: totals?.visits, href: `/visitors?from=${range.from}&to=${range.to}` },
-        { label: "Opened a product", value: totals?.product_visits },
-        { label: "Joined a list", value: totals?.joins },
+        { label: "Visits", icon: MousePointerClick, value: totals?.visits, href: `/visitors?from=${range.from}&to=${range.to}` },
+        { label: "Opened a product", icon: Eye, value: totals?.product_visits },
+        { label: "Joined a list", icon: ListPlus, value: totals?.joins },
       ]}
     />
   );
