@@ -45,11 +45,12 @@ const METHOD_ICONS: Record<string, LucideIcon> = { test: FlaskConical, upi: Smar
 export function PaymentMark({ status, method }: { status: string; method: string }) {
   const paid = status === "captured";
   const Icon = paid ? (METHOD_ICONS[method] ?? IndianRupee) : status === "failed" ? CircleX : status === "created" ? Hourglass : CircleDashed;
-  const word = paid ? (method ? methodText(method).replace(/^the /, "") : "Paid") : status === "failed" ? "Failed" : status === "created" ? "Started" : "Not paid";
+  const said = paid ? (method ? methodText(method).replace(/^the /, "") : "Paid") : status === "failed" ? "Failed" : status === "created" ? "Started" : "Not paid";
+  const word = said.charAt(0).toUpperCase() + said.slice(1);
   return (
     <span className={cn("inline-flex items-center gap-1.5 text-sm whitespace-nowrap", status === "failed" ? "text-danger" : !paid && "text-muted-foreground")}>
       <Icon aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
-      <span aria-hidden className="first-letter:uppercase">{word}</span>
+      <span aria-hidden>{word}</span>
       <span className="sr-only">{paymentText(status, method)}</span>
     </span>
   );
