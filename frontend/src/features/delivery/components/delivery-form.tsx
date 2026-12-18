@@ -1,6 +1,6 @@
 "use client";
 
-import { PackageCheck, Plus, Truck, X } from "lucide-react";
+import { Hourglass, PackageCheck, Plus, Truck, X } from "lucide-react";
 import { useId, useState } from "react";
 
 import { BUTTON, Field, Section } from "@/components/shared/form-bits";
@@ -100,7 +100,7 @@ export function DeliveryForm({ delivery, canManage, onSaved }: Props) {
           <p className="border border-border bg-surface px-4 py-3 text-sm text-foreground">Shoppers read: {lo > 0 && hi >= lo ? promiseOf(lo, hi) : "fix the days above"}</p>
         </Section>
 
-        <Section title="Long on the road" icon={Truck} text="A parcel on its way this many days without a delivery is marked in On its way and on the dashboard, and the team gets a dot.">
+        <Section title="Long on the road" icon={Hourglass} text="A parcel on its way this many days without a delivery is marked in On its way and on the dashboard, and the team gets a dot.">
           <div className="grid gap-x-4 sm:grid-cols-2">
             <Field id={`${id}-road`} label="After" value={road} onChange={(v) => (setRoad(v), clear("road_days"))} error={errors.road_days} max={2} inputMode="numeric" hint="Days, 3 to 30." />
           </div>
@@ -108,6 +108,7 @@ export function DeliveryForm({ delivery, canManage, onSaved }: Props) {
 
         <Section
           title="Couriers"
+          icon={Truck}
           text="Picked when an order is dispatched. A tracking address lets the shopper follow the parcel."
           action={
             <Button type="button" variant="outline" className={cn(BUTTON, "gap-2")} disabled={locked || couriers.length >= MAX_COURIERS} onClick={() => setCouriers((old) => [...old, { name: "", track_url: "" }])}>
