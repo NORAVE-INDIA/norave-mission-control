@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,15 +7,15 @@ import { sessionFor } from "@/features/catalog/test/fixtures";
 import { error, stubApi } from "@/test/api-mock";
 
 import { siteSchema, type Site } from "../api/schemas";
+import { goTo, push, replace } from "@/test/next-nav";
+
 import { SiteEditor } from "./site-editor";
 
 let granted: string[] = [];
 vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor(...granted) }));
 // The Blinking Dot on the design card reads the news feed; these tests count calls to the server, so it stays quiet.
 vi.mock("@/features/news/api/hooks", () => ({ useNews: () => ({ data: undefined }), useMarkSeen: () => ({ mutate: vi.fn() }) }));
-const replace = vi.fn();
-let search = "";
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace }), usePathname: () => "/site", useSearchParams: () => new URLSearchParams(search) }));
+vi.mock("next/navigation", async () => (await import("@/test/next-nav")).nav);
 
 const FULL = ["content.view", "content.edit", "publish.run"];
 const HERO = { asset_id: "a1", url: "https://m.test/a.webp", alt: "A tan boot", focus: { x: 50, y: 50 } };
@@ -37,9 +37,10 @@ function show(s: Site) {
 }
 
 beforeEach(() => {
+  goTo("/site?part=home");
   granted = FULL;
   replace.mockClear();
-  search = "";
+  push.mockClear();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -222,11 +223,79 @@ describe("Preview on the store", () => {
 
 describe("?publish=1", () => {
   it("opens the Publish dialog once and removes the parameter", async () => {
-    search = "publish=1";
+    goTo("/site?part=home&publish=1");
     stubApi([(url) => (url.includes("/diff") ? ([200, { from_label: "Live", to_label: "Draft", changes: [], unchanged_count: 0 }] as [number, unknown]) : undefined)]);
     show(site({ draft_revision: 3 }));
     expect(await screen.findByRole("heading", { name: /^Publish site content/ })).toBeInTheDocument();
     expect(replace).toHaveBeenCalledTimes(1);
-    expect(replace).toHaveBeenCalledWith("/site");
+    expect(replace).toHaveBeenCalledWith("/site?part=home");
+  });
+});
+
+describe("the Site hub (E5)", () => {
+  it("shows every part as a card with what it holds now, and no cards of the parts", () => {
+    goTo("/site");
+    show(site());
+    const hub = screen.getByRole("list", { name: "Parts of the site" });
+    const cards = within(hub).getAllByRole("link");
+    expect(cards.map((a) => a.getAttribute("href"))).toEqual(["mode", "brand", "words", "menu", "home", "look", "emails", "seo", "redirects"].map((p) => `/site?part=${p}`));
+    expect(within(hub).getByRole("link", { name: /^Home page/ })).toHaveTextContent("Boots made to last");
+    expect(within(hub).getByRole("link", { name: /^Brand and contact/ })).toHaveTextContent("NORAVE");
+    expect(screen.queryByRole("region", { name: "Home page" })).not.toBeInTheDocument();
+  });
+
+  it("keeps typed text across parts, marks its card Not saved, and saves it from anywhere", async () => {
+    const user = userEvent.setup();
+    const { calls } = stubApi([(url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? [200, site({ draft_revision: 1 }, { headline: "Boots made to last!" })] : undefined)]);
+    show(site());
+    await user.type(screen.getByLabelText("Headline"), "!");
+    act(() => goTo("/site"));
+    const home = await screen.findByRole("link", { name: /^Home page/ });
+    expect(home).toHaveTextContent("Not saved");
+    expect(screen.getByRole("link", { name: /^Look/ })).not.toHaveTextContent("Not saved");
+    act(() => goTo("/site?part=home"));
+    expect(await screen.findByLabelText("Headline")).toHaveValue("Boots made to last!");
+    act(() => goTo("/site"));
+    await screen.findByRole("list", { name: "Parts of the site" });
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/v1/site/draft"))).toBe(true));
+    expect(JSON.parse(String(calls.find((c) => c.url.endsWith("/v1/site/draft"))?.init.body)).home.headline).toBe("Boots made to last!");
+  });
+
+  it("opens the part that holds a card an old address points at", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    goTo("/site#menu");
+    show(site());
+    await waitFor(() => expect(replace).toHaveBeenCalledWith("/site?part=menu#menu", { scroll: false }));
+    expect(await screen.findByRole("region", { name: "Menu" })).toBeInTheDocument();
+  });
+
+  it("a readiness item on the hub opens its part and lands on the field", async () => {
+    const user = userEvent.setup();
+    Element.prototype.scrollIntoView = vi.fn();
+    goTo("/site");
+    show(site({ draft_revision: 2, readiness: [{ code: "NO_HEADLINE", message: "Add a headline.", section: "text", level: "required" }] }, { headline: "" }));
+    await user.click(within(screen.getByRole("list", { name: "Before publishing" })).getByRole("link", { name: "Add a headline." }));
+    expect(push).toHaveBeenCalledWith("/site?part=home", { scroll: false });
+    await waitFor(() => expect(screen.getByLabelText("Headline")).toHaveFocus());
+  });
+
+  it("puts focus on the part's name when it opens, and back on its card on the way back", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    goTo("/site");
+    show(site());
+    act(() => goTo("/site?part=look"));
+    await waitFor(() => expect(within(screen.getByRole("navigation", { name: "Where you are" })).getByText("Look")).toHaveFocus());
+    act(() => goTo("/site"));
+    await waitFor(() => expect(screen.getByRole("link", { name: /^Look/ })).toHaveFocus());
+  });
+
+  it("names the part a refusal is in when it is not the one open", async () => {
+    const user = userEvent.setup();
+    stubApi([(url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? error(400, "VALIDATION", "Please check the highlighted fields.", { "footer.note": "Keep the note shorter." }) : undefined)]);
+    show(site());
+    await user.type(screen.getByLabelText("Headline"), "!");
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(await screen.findByText("Some fields need a look, in Menu and footer.")).toBeInTheDocument();
   });
 });

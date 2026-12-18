@@ -58,7 +58,7 @@ describe("the pages list", () => {
     stubApi([getSite([200, site({ pages: { home: { sections: [] }, list: [] } })])]);
     show();
     expect(await screen.findByText(/No other pages yet/)).toBeInTheDocument();
-    expect(screen.getByText(/Uses the home text from Site content/)).toBeInTheDocument();
+    expect(screen.getByText(/Uses the home text set in Site/)).toBeInTheDocument();
   });
 
   it("offers a retry when it did not load", async () => {

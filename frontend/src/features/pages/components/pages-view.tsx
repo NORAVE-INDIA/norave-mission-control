@@ -91,7 +91,7 @@ export function PagesView() {
         </div>
       ) : (
         <ul aria-label="Pages" className="divide-y divide-border border border-border">
-          <Row href={`/pages/${HOME_ID}`} icon={Home} title="Home page" line={pages && pages.home.sections.length > 0 ? `The front of the store · ${count(pages.home.sections.length)}` : "The front of the store · Uses the home text from Site content"} />
+          <Row href={`/pages/${HOME_ID}`} icon={Home} title="Home page" line={pages && pages.home.sections.length > 0 ? `The front of the store · ${count(pages.home.sections.length)}` : "The front of the store · Uses the home text set in Site"} />
           {pages?.list.map((p) => <PageRow key={p.id} page={p} />)}
           {pages?.list.length === 0 ? <li className="px-4 py-6 text-sm text-muted-foreground sm:px-5">No other pages yet. Make one for your story, shipping or care advice.</li> : null}
         </ul>

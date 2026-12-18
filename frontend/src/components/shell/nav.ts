@@ -25,10 +25,8 @@ import {
   SquareKanban,
   MapPinned,
   Megaphone,
-  Menu,
   MessageSquareQuote,
   Package,
-  Palette,
   PanelsTopLeft,
   Plug,
   Radio,
@@ -52,6 +50,7 @@ import {
 } from "lucide-react";
 
 import type { Permission } from "@/features/auth/api/schemas";
+import { sectionHref } from "@/features/site/lib/site-parts";
 
 export type NavItem = {
   title: string;
@@ -119,14 +118,15 @@ export const NAV: NavGroup[] = [
       // Share links (Phase 17a): the lookbook or a collection at a private address.
       { title: "Share links", icon: Link2, href: "/share-links", permission: "catalog.view", keywords: ["share", "private link", "buyer", "press", "wholesale"] },
       {
-        title: "Site content",
+        // One item for the whole site (E5): its hub opens each part. Navigation and Brand and site were folded in here.
+        title: "Site",
         icon: PanelsTopLeft,
         href: "/site",
         permission: "content.view",
-        keywords: ["store words", "settings"],
-        // Every card on the page, so search opens straight at it. site-parts.test.ts fails when a card is added there
-        // without a line here.
-        parts: [
+        keywords: ["site content", "store words", "settings", "navigation", "brand and site", "look", "words on the store"],
+        // Every card on the page, opening in the part that holds it, so search lands straight on it. site-parts.test.ts
+        // fails when a card is added there without a line here.
+        parts: ([
           { title: "Store mode", id: "mode", keywords: ["maintenance", "launch", "open", "closed"] },
           { title: "Store design", id: "design", keywords: ["new store", "redesign", "switch", "team"] },
           { title: "Brand", id: "brand", keywords: ["name", "tagline", "logo"] },
@@ -144,14 +144,10 @@ export const NAV: NavGroup[] = [
           { title: "Emails", id: "emails", keywords: ["mail", "order email"] },
           { title: "Redirects", id: "redirects", keywords: ["old address", "301"] },
           { title: "Search results", id: "seo", keywords: ["seo", "google", "sharing"] },
-        ],
+        ] satisfies NavPart[]).map((p) => ({ ...p, href: sectionHref(p.id) })),
       },
       { title: "Media", icon: Images, href: "/media", permission: "media.view" },
       { title: "Pages", icon: FileText, href: "/pages", permission: "content.view" },
-      // The menu is edited with the rest of the site, so it opens the Menu card on Site content.
-      { title: "Navigation", icon: Menu, href: "/site#menu", permission: "content.view" },
-      // Brand and contact details are edited with the rest of the site, so it opens the Brand card on Site content.
-      { title: "Brand and site", icon: Palette, href: "/site#brand", permission: "content.view" },
     ],
   },
   {
@@ -302,7 +298,7 @@ export function togglePin(groups: NavGroup[], pins: string[], href: string): str
 }
 
 /**
- * The one sidebar link to light for where the person is. A link with a #part (Navigation, Brand and site) wins on
+ * The one sidebar link to light for where the person is. A link with a #part (such as /site#menu) wins on
  * its own part of the page; otherwise the link whose page this is, or a page under it, the closest one winning (Seller
  * details at /invoices/seller, not Invoices).
  */

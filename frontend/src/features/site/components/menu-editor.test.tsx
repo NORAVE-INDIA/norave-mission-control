@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,13 +8,15 @@ import { error, stubApi } from "@/test/api-mock";
 import { linksRoute, pickStorePage } from "@/test/store-link";
 
 import { siteSchema, type Site } from "../api/schemas";
+import { goTo } from "@/test/next-nav";
+
 import { SiteEditor } from "./site-editor";
 
 let granted: string[] = [];
 vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor(...granted) }));
 // The Blinking Dot on the design card reads the news feed; these tests count calls to the server, so it stays quiet.
 vi.mock("@/features/news/api/hooks", () => ({ useNews: () => ({ data: undefined }), useMarkSeen: () => ({ mutate: vi.fn() }) }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/site", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", async () => (await import("@/test/next-nav")).nav);
 
 function site(nav: unknown[], over: Record<string, unknown> = {}): Site {
   return siteSchema.parse({ seo: { title: "NORAVE", title_template: "%s | NORAVE", description: "" }, brand: { name: "NORAVE", tagline: "" }, home: { eyebrow: "", headline: "Boots made to last", body: "Hand finished.", cta: null, hero: null }, nav, draft_revision: 3, published_version: 1, readiness: [], ...over });
@@ -29,6 +31,7 @@ function show(s: Site) {
 }
 
 beforeEach(() => {
+  goTo("/site?part=menu");
   granted = ["content.view", "content.edit", "publish.run"];
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -64,7 +67,8 @@ describe("menu", () => {
       { label: "Cowboy hats", href: "/collections/cowboy-hats", on: false },
       { label: "Leather belts", href: "/products/classic-leather-belt", on: true },
     ]);
-    expect(screen.getByLabelText("Button link")).not.toHaveAttribute("aria-invalid");
+    act(() => goTo("/site?part=home"));
+    expect(await screen.findByLabelText("Button link")).not.toHaveAttribute("aria-invalid");
   });
 
   it("takes a store page or an https address, never a script link", async () => {

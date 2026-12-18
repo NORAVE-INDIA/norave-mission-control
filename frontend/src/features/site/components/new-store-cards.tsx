@@ -22,7 +22,7 @@ type Props = {
 /** The design switch card (Phase 19a), with its Blinking Dot when someone else moved it. */
 export function StoreDesignCard({ values, errors, disabled, onChange }: Omit<Props, "canRestore" | "defaults">) {
   return (
-    <section id="design" aria-labelledby="design-title" className="mb-6 scroll-mt-20 border border-border bg-background">
+    <section id="design" aria-labelledby="design-title" className="scroll-mt-20 border border-border bg-background">
       <header className="border-b border-border px-4 py-3 sm:px-5">
         <h2 id="design-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={MonitorSmartphone} />Store design</h2>
         <p className="mt-0.5 text-sm text-muted-foreground">Which store people see: today&apos;s, or the new one for the team or for everyone.</p>
@@ -37,7 +37,7 @@ export function StoreDesignCard({ values, errors, disabled, onChange }: Omit<Pro
 /** The new store's dock, search and promise words card (Phases 19c and 19d). */
 export function FrameCard({ values, errors, disabled, canRestore, defaults, onChange }: Props) {
   return (
-    <section id="frame" aria-labelledby="frame-title" className="mb-6 scroll-mt-20 border border-border bg-background">
+    <section id="frame" aria-labelledby="frame-title" className="scroll-mt-20 border border-border bg-background">
       <header className="border-b border-border px-4 py-3 sm:px-5">
         <h2 id="frame-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={PanelsTopBottom} />New store words</h2>
         <p className="mt-0.5 text-sm text-muted-foreground">The dock and search words of the new store, and the three promises under its home page opening.</p>

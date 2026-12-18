@@ -7,9 +7,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * Stops a person leaving a page with unsaved changes by accident. A reload or closing the tab
  * gets the browser's own warning. A click on a link inside the app and the Back button are caught
  * and `leaving` says where they were going, so the page can ask in the shared confirm dialog.
- * `stay` closes the question, `leave` goes on to where they were headed.
+ * `stay` closes the question, `leave` goes on to where they were headed. With `samePage`, a link to another view of
+ * the same page (the Site's parts, /site?part=menu) is not leaving, since the form stays on screen.
  */
-export function useUnsavedGuard(dirty: boolean) {
+export function useUnsavedGuard(dirty: boolean, samePage = false) {
   const router = useRouter();
   const [leaving, setLeaving] = useState<string | null>(null);
   const dirtyRef = useRef(dirty);
@@ -39,14 +40,14 @@ export function useUnsavedGuard(dirty: boolean) {
       const url = new URL(a.href, window.location.href);
       if (url.origin !== window.location.origin) return;
       // A jump inside this page (the section links) is not leaving.
-      if (url.pathname === window.location.pathname && url.search === window.location.search) return;
+      if (url.pathname === window.location.pathname && (samePage || url.search === window.location.search)) return;
       e.preventDefault();
       e.stopPropagation();
       setLeaving(url.pathname + url.search);
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
-  }, [dirty]);
+  }, [dirty, samePage]);
 
   // The Back button: one extra history entry absorbs it, then the question is asked. There is
   // never more than one such entry. It is taken off again when the form is clean or the person leaves.
@@ -56,6 +57,7 @@ export function useUnsavedGuard(dirty: boolean) {
   useEffect(() => {
     if (!dirty) return;
     window.history.pushState(null, "", window.location.href);
+    const trap = window.location.href;
     guardOn.current = true;
     const hash = window.location.hash;
     const onPop = () => {
@@ -77,7 +79,8 @@ export function useUnsavedGuard(dirty: boolean) {
       window.removeEventListener("popstate", onPop);
       if (guardOn.current) {
         guardOn.current = false;
-        window.history.back();
+        // A page that moved inside itself meanwhile (replace) made the extra entry a real one: going back would undo that move.
+        if (window.location.href === trap) window.history.back();
       }
     };
   }, [dirty]);
