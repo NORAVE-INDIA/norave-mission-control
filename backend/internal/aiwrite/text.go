@@ -98,7 +98,7 @@ var Fields = map[string]Field{
 
 	// The new store's dock and search words (Phase 19c).
 	"site.frame.dock_home":          {"the spoken name of the Home button in the new store's dock on phones", 40, false, false, auth.PermContentEdit},
-	"site.frame.dock_offers":        {"the spoken name of the Offers button in the new store's dock on phones", 40, false, false, auth.PermContentEdit},
+	"site.frame.dock_offers":        {"the spoken name of the Deals button in the new store's dock on phones, which opens the pieces on sale", 40, false, false, auth.PermContentEdit},
 	"site.frame.dock_bag":           {"the spoken name of the shopping bag button in the new store's dock on phones", 40, false, false, auth.PermContentEdit},
 	"site.frame.search_label":       {"the spoken name of the new store's search button", 40, false, false, auth.PermContentEdit},
 	"site.frame.search_placeholder": {"the faint words inside the new store's search bar before a shopper types", 40, false, false, auth.PermContentEdit},
@@ -108,6 +108,11 @@ var Fields = map[string]Field{
 	"site.frame.stock_low":          {"the quiet note on a piece when only a few are left, with no number", 40, false, false, auth.PermContentEdit},
 	"site.frame.stock_left":         {"the quiet note on a piece saying how many are left; it must keep {count} exactly, where the store puts the number", 40, false, false, auth.PermContentEdit},
 	"site.frame.offer_ends":         {"the calm note on a piece on sale saying when the offer ends; it must keep {date} exactly, where the store puts the day and time; never pushy", 40, false, false, auth.PermContentEdit},
+	"site.frame.delivery_1":         {"the first short line in a product page's Delivery and returns tab, about how a piece is packed; no day counts or promises not in the shipping page", 40, false, false, auth.PermContentEdit},
+	"site.frame.delivery_2":         {"the second short line in a product page's Delivery and returns tab, about when pre-orders leave; no day counts, the page shows the real dates", 40, false, false, auth.PermContentEdit},
+	"site.frame.delivery_3":         {"the third short line in a product page's Delivery and returns tab, about tracking; never name a courier", 40, false, false, auth.PermContentEdit},
+	"site.frame.delivery_4":         {"the fourth short line in a product page's Delivery and returns tab, about refunds; no day counts or promises not in the refunds page", 40, false, false, auth.PermContentEdit},
+	"site.frame.delivery_read":      {"the two or three words before the links to the shipping and refunds pages in full, in a product page's Delivery and returns tab", 40, false, false, auth.PermContentEdit},
 	"site.frame.code_arrived":       {"the words after a redeem code, like WALK10, when a shopper arrives through a link that carries it, saying it is kept and comes off at checkout", 40, false, false, auth.PermContentEdit},
 }
 

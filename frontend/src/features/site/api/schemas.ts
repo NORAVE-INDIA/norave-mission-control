@@ -97,6 +97,12 @@ export const frameSchema = z.object({
   stock_low: z.string().default(""),
   stock_left: z.string().default(""),
   offer_ends: z.string().default(""),
+  // The new store's product page, its Delivery and returns tab (19f2): four lines, then the words before the links.
+  delivery_1: z.string().default(""),
+  delivery_2: z.string().default(""),
+  delivery_3: z.string().default(""),
+  delivery_4: z.string().default(""),
+  delivery_read: z.string().default(""),
 });
 export type Frame = z.infer<typeof frameSchema>;
 

@@ -7,7 +7,7 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 )
 
-// The new store's frame words (Phase 19c), read only by the new store: the spoken names of the dock's Home, Offers
+// The new store's frame words (Phase 19c), read only by the new store: the spoken names of the dock's Home, Deals
 // and bag buttons, the search button's spoken name (dock and header) and the search bar's placeholder. All plain text
 // and optional: the store has its defaults (store frontend src/lib/frame-words.ts, the same as SiteDefaults.Frame).
 // Phase 19d adds the promise row's three lines under the new store's opening; 7a (9 Dec 2026) the words after the code
@@ -32,21 +32,29 @@ type Frame struct {
 	StockLow  string `json:"stock_low"`
 	StockLeft string `json:"stock_left"`
 	OfferEnds string `json:"offer_ends"`
+	// The new store's product page, its Delivery and returns tab (19f2): four short lines, then the label before the
+	// links to the shipping and refunds pages in full. No day counts: the page shows the real dates from Delivery.
+	Delivery1    string `json:"delivery_1"`
+	Delivery2    string `json:"delivery_2"`
+	Delivery3    string `json:"delivery_3"`
+	Delivery4    string `json:"delivery_4"`
+	DeliveryRead string `json:"delivery_read"`
 }
 
 func (f Frame) values() []string {
 	return []string{f.DockHome, f.DockOffers, f.DockBag, f.SearchLabel, f.SearchPlaceholder, f.Promise1, f.Promise2, f.Promise3, f.CodeArrived,
-		f.StockLow, f.StockLeft, f.OfferEnds}
+		f.StockLow, f.StockLeft, f.OfferEnds, f.Delivery1, f.Delivery2, f.Delivery3, f.Delivery4, f.DeliveryRead}
 }
 
 // frameNames are the payload keys, in the order of values.
 var frameNames = []string{"dock_home", "dock_offers", "dock_bag", "search_label", "search_placeholder", "promise_1", "promise_2", "promise_3", "code_arrived",
-	"stock_low", "stock_left", "offer_ends"}
+	"stock_low", "stock_left", "offer_ends", "delivery_1", "delivery_2", "delivery_3", "delivery_4", "delivery_read"}
 
 // frameKeys are the readable fields of the frame words in the history and the diff.
 var frameKeys = []string{"frame_dock_home", "frame_dock_offers", "frame_dock_bag", "frame_search_label", "frame_search_placeholder",
 	"frame_promise_1", "frame_promise_2", "frame_promise_3", "frame_code_arrived",
-	"frame_stock_low", "frame_stock_left", "frame_offer_ends"}
+	"frame_stock_low", "frame_stock_left", "frame_offer_ends",
+	"frame_delivery_1", "frame_delivery_2", "frame_delivery_3", "frame_delivery_4", "frame_delivery_read"}
 
 // frameBlanks are the blanks the store fills in, which a person's words must keep, and what each one becomes.
 var (
@@ -85,7 +93,9 @@ func frameOf(payload map[string]any) Frame {
 	return Frame{DockHome: str(f["dock_home"]), DockOffers: str(f["dock_offers"]), DockBag: str(f["dock_bag"]),
 		SearchLabel: str(f["search_label"]), SearchPlaceholder: str(f["search_placeholder"]),
 		Promise1: str(f["promise_1"]), Promise2: str(f["promise_2"]), Promise3: str(f["promise_3"]), CodeArrived: str(f["code_arrived"]),
-		StockLow: str(f["stock_low"]), StockLeft: str(f["stock_left"]), OfferEnds: str(f["offer_ends"])}
+		StockLow: str(f["stock_low"]), StockLeft: str(f["stock_left"]), OfferEnds: str(f["offer_ends"]),
+		Delivery1: str(f["delivery_1"]), Delivery2: str(f["delivery_2"]), Delivery3: str(f["delivery_3"]), Delivery4: str(f["delivery_4"]),
+		DeliveryRead: str(f["delivery_read"])}
 }
 
 // frameFlat adds the words as readable fields for the history and the diff, in the order of frameKeys.
