@@ -71,11 +71,11 @@ export function creatorsOf(codes: DiscountCode[]): Creator[] {
 }
 
 /** Where a code stands now: off, not started, ended or on. */
-export function codeState(c: Pick<DiscountCode, "active" | "starts_at" | "ends_at">, now: Date): { label: string; on: boolean } {
-  if (!c.active) return { label: "Off", on: false };
-  if (c.starts_at && new Date(c.starts_at) > now) return { label: `Starts ${formatDateIst(new Date(c.starts_at))}`, on: false };
-  if (c.ends_at && new Date(c.ends_at) <= now) return { label: `Ended ${formatDateIst(new Date(c.ends_at))}`, on: false };
-  return { label: c.ends_at ? `On until ${formatDateIst(new Date(c.ends_at))}` : "On", on: true };
+export function codeState(c: Pick<DiscountCode, "active" | "starts_at" | "ends_at">, now: Date): { label: string; on: boolean; kind: "off" | "soon" | "ended" | "on" } {
+  if (!c.active) return { label: "Off", on: false, kind: "off" };
+  if (c.starts_at && new Date(c.starts_at) > now) return { label: `Starts ${formatDateIst(new Date(c.starts_at))}`, on: false, kind: "soon" };
+  if (c.ends_at && new Date(c.ends_at) <= now) return { label: `Ended ${formatDateIst(new Date(c.ends_at))}`, on: false, kind: "ended" };
+  return { label: c.ends_at ? `On until ${formatDateIst(new Date(c.ends_at))}` : "On", on: true, kind: "on" };
 }
 
 /**

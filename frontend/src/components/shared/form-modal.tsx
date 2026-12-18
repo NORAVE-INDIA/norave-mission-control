@@ -5,6 +5,8 @@ import { TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
+import { Reveal } from "./reveal";
+
 type FormModalProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -19,6 +21,8 @@ type FormModalProps = {
   /** An error that is not about one field. */
   error?: string | null;
   onSubmit: () => void;
+  /** A form in steps: the left button goes back a step instead of cancelling. */
+  onBack?: () => void;
   children?: React.ReactNode;
 };
 
@@ -38,6 +42,7 @@ export function FormModal({
   destructive = false,
   error,
   onSubmit,
+  onBack,
   children,
 }: FormModalProps) {
   return (
@@ -71,14 +76,14 @@ export function FormModal({
           }}
         >
           {children}
-          {error ? (
+          <Reveal show={!!error}>
             <p role="alert" className="text-sm text-danger">
               {error}
             </p>
-          ) : null}
+          </Reveal>
           <DialogFooter>
-            <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" disabled={pending} onClick={() => onOpenChange(false)}>
-              Cancel
+            <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" disabled={pending} onClick={onBack ?? (() => onOpenChange(false))}>
+              {onBack ? "Back" : "Cancel"}
             </Button>
             <Button type="submit" variant={destructive ? "destructive" : "default"} className="h-11 px-4 sm:h-9" disabled={pending || submitDisabled}>
               {pending ? savingLabel : submitLabel}

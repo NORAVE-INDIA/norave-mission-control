@@ -39,7 +39,7 @@ export function AccountView() {
 
   return (
     <>
-      <PageHeader title="Your account" description="Your details and how you sign in." />
+      <PageHeader title="Your account" icon={UserRound} description="Your details and how you sign in." />
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="You" icon={UserRound}>
           <dl className="divide-y divide-border">

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 )
 
@@ -157,4 +159,38 @@ func (h *handler) restoreCollection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpapi.JSON(w, http.StatusOK, c)
+}
+
+// productCategories answers GET /products/{id}/categories: every category with this product's place in it (E2b).
+func (h *handler) productCategories(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "product")
+	if !ok {
+		return
+	}
+	ctx, cancel := deadline(r)
+	defer cancel()
+	list, err := h.s.ProductCategories(ctx, id)
+	if err != nil {
+		httpapi.Fail(w, r, err)
+		return
+	}
+	httpapi.JSON(w, http.StatusOK, map[string]any{"items": list})
+}
+
+// setProductCategory answers PUT (in) and DELETE (out) /products/{id}/categories/{collectionId}.
+func (h *handler) setProductCategory(in bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := pathID(w, r, "product")
+		if !ok {
+			return
+		}
+		ctx, cancel := deadline(r)
+		defer cancel()
+		list, err := h.s.SetProductCategory(ctx, actorOf(r), id, chi.URLParam(r, "collectionId"), in)
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		httpapi.JSON(w, http.StatusOK, map[string]any{"items": list})
+	}
 }

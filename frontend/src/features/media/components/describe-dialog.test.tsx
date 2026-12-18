@@ -1,11 +1,17 @@
-import { render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render as rtlRender, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { stubApi } from "@/test/api-mock";
+
 import { summarise, uploadReducer, type UploadItem } from "../lib/upload-state";
 import { DescribeDialog } from "./describe-dialog";
 import { MediaTile } from "./media-grid";
+
+// The AI menu on each row needs the app's data client.
+const render = (ui: React.ReactElement) => rtlRender(<QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}>{ui}</QueryClientProvider>);
 
 const item = (key: string, over: Partial<UploadItem> = {}): UploadItem => ({
   key,
@@ -51,6 +57,19 @@ describe("DescribeDialog", () => {
     expect(add).toBeEnabled();
     await user.click(add);
     expect(onSave).toHaveBeenCalledOnce();
+  });
+
+  it("writes a description from the uploaded photo with one tap, unsaved, with Undo", async () => {
+    const user = userEvent.setup();
+    const { calls } = stubApi([(url) => (url.endsWith("/v1/ai/alt") ? [200, { text: "A tan leather belt coiled on linen.", problems: [] }] : undefined)]);
+    render(<Harness initial={[item("a"), item("b", { status: "uploading", progress: 0.5, assetId: null })]} />);
+    expect(screen.queryByRole("button", { name: "Write the description of b.jpg for me with AI" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Write the description of a.jpg for me with AI" }));
+    expect(await screen.findByDisplayValue("A tan leather belt coiled on linen.")).toBeInTheDocument();
+    expect(screen.getByText("Written from the photo. Read it, then save.")).toBeInTheDocument();
+    expect(JSON.parse(String(calls.find((c) => c.url.endsWith("/v1/ai/alt"))?.init.body))).toEqual({ media_id: "id-a" });
+    await user.click(screen.getByRole("button", { name: /^Undo/ }));
+    expect(screen.getByLabelText("Description of a.jpg")).toHaveValue("");
   });
 
   it("waits for uploads to finish and shows percent", () => {

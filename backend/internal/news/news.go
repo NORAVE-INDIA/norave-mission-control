@@ -436,6 +436,12 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// E1d: a link on the live site leads to a page no longer on the store. Owners, admins and editors, who can fix it;
+	// loud, as shoppers land on a missing page until it is fixed. Worked out on read.
+	{name: "site_link_broken", perm: auth.PermContentEdit, tab: "/site", part: "links", loud: true, read: siteLinkBroken},
+	// E3c: a live product in no category on the store. Owners, admins and editors, who put it in one; quiet, the
+	// piece still sells by search and links. On its Where it shows panel. Worked out on read.
+	{name: "live_no_category", perm: auth.PermCatalogManage, tab: "/products", part: "categories", read: liveNoCategory},
 	{name: "gst_due", perm: auth.PermInvoicesView, tab: "/invoices/gst-returns", part: "return", loud: true, read: gstDue},
 	// Phase 10: something in Razorpay's payouts needs a look (a row the store does not know, an amount that differs, a
 	// payment not paid out, a failed payout, an adjustment, Razorpay not answering). Loud: money may be missing.

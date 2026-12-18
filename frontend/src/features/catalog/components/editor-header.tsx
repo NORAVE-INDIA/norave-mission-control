@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
-import { SectionTabs } from "./section-nav";
+import { SectionMenu } from "./section-nav";
 import type { SECTIONS, SectionId } from "../lib/readiness";
 
 type Props = {
@@ -34,7 +34,7 @@ type Props = {
  */
 export function EditorHeader({ name, inTrash, statusBadge, publishButton, publishItems, star, indicator, canManage, active, sections, onDuplicate, onDelete }: Props) {
   return (
-    <div className="sticky top-14 z-20 -mx-4 border-b border-border bg-background/95 px-4 pt-3 backdrop-blur-md sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 lg:pb-3">
+    <div data-sticky-top className="sticky top-14 z-20 -mx-4 border-b border-border bg-background/95 px-4 pt-3 backdrop-blur-md sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 lg:pb-3">
       <Link href="/products" className="inline-flex min-h-8 items-center gap-1 text-xs text-muted-foreground hover:text-foreground focus-visible:text-foreground">
         <ArrowLeft aria-hidden strokeWidth={1.5} className="size-3.5" />
         Products
@@ -76,7 +76,7 @@ export function EditorHeader({ name, inTrash, statusBadge, publishButton, publis
         ) : null}
         </div>
       </div>
-      <SectionTabs active={active} sections={sections} />
+      <SectionMenu active={active} sections={sections} />
     </div>
   );
 }

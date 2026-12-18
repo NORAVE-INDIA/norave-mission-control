@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { apiGet, apiSend, noContent } from "@/lib/api/client";
 
 import { collectionKeys, productKeys } from "./keys";
-import { collectionListSchema, collectionSchema, type Collection, type CollectionSummary } from "./collection-schemas";
+import { collectionListSchema, collectionSchema, productCategoriesSchema, type Collection, type CollectionSummary } from "./collection-schemas";
 
 const enc = encodeURIComponent;
 
@@ -98,5 +98,29 @@ export function useReorderCollections(view: CollectionView, q: string) {
       if (ctx?.before) qc.setQueryData(key, ctx.before);
     },
     onSettled: () => qc.invalidateQueries({ queryKey: collectionKeys.lists() }),
+  });
+}
+
+/** Every category with this product's place in it (E2b). */
+export function useProductCategories(productId: string) {
+  return useQuery({
+    queryKey: productKeys.categories(productId),
+    queryFn: ({ signal }) => apiGet(`/v1/products/${enc(productId)}/categories`, productCategoriesSchema, signal),
+  });
+}
+
+/** Puts the product in a category (at its end) or takes it out, from the product page. */
+export function useSetProductCategory(productId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ collectionId, on }: { collectionId: string; on: boolean }) =>
+      apiSend(on ? "PUT" : "DELETE", `/v1/products/${enc(productId)}/categories/${enc(collectionId)}`, undefined, productCategoriesSchema),
+    onSuccess: (list) => {
+      qc.setQueryData(productKeys.categories(productId), list);
+      // The category's own page and the list show the new member too.
+      return qc.invalidateQueries({ queryKey: collectionKeys.all });
+    },
+    // A refused change may mean the category moved on elsewhere, so read it again.
+    onError: () => qc.invalidateQueries({ queryKey: productKeys.categories(productId) }),
   });
 }

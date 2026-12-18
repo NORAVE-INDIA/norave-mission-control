@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clockText, countOf, dayLabel, istDay, reservedText, scanArrival, sizeLabel, stateLabel } from "./batch";
+import { areReserved, clockText, countOf, dayLabel, istDay, reservedText, scanArrival, sizeLabel, stateLabel } from "./batch";
 
 describe("batch words", () => {
   it("names states and days", () => {
@@ -18,6 +18,8 @@ describe("batch words", () => {
   });
   it("says counts and sizes", () => {
     expect(reservedText(12, 30)).toBe("12 of 30 reserved");
+    expect(areReserved(1)).toBe("1 is reserved");
+    expect(areReserved(3)).toBe("3 are reserved");
     expect(sizeLabel("M", "")).toBe("M");
     expect(sizeLabel("", "")).toBe("One size");
     expect(sizeLabel("8", "Tan")).toBe("8, Tan");

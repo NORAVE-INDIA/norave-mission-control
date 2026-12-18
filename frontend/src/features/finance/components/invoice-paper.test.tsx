@@ -71,7 +71,11 @@ describe("InvoicePaper", () => {
       expect(within(a).getAllByText(text, { exact: false }).length).toBeGreaterThan(0);
     }
     expect(within(a).getByText(/GSTIN 27AAPFU0939F1ZV/)).toBeInTheDocument();
-    expect(within(a).getByText("Discount ₹100")).toBeInTheDocument();
+    expect(within(a).getAllByText("Discount ₹100").length).toBeGreaterThan(0);
+    // The phone list carries the same line, HSN and discount as the table.
+    const phone = within(a).getByRole("list", { name: "Lines" });
+    expect(within(phone).getByText("42033000")).toBeInTheDocument();
+    expect(within(phone).getByText("Discount ₹100")).toBeInTheDocument();
     expect(within(a).getByAltText("Signature")).toBeInTheDocument();
     expect(within(a).queryByText(/Draft, not issued yet/)).not.toBeInTheDocument();
   });
@@ -117,7 +121,7 @@ describe("InvoicePaper", () => {
 
   it("says when there are no lines yet", () => {
     const { a } = paper({ status: "draft", lines: [], hsn: [] });
-    expect(within(a).getByText("No lines yet")).toBeInTheDocument();
+    expect(within(within(a).getByRole("list", { name: "Lines" })).getByText("No lines yet")).toBeInTheDocument();
     expect(within(a).queryByText("Tax by HSN code")).not.toBeInTheDocument();
   });
 });

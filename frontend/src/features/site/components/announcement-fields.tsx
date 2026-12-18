@@ -3,10 +3,10 @@
 import { useId } from "react";
 
 import { FormField, fieldProps } from "@/components/shared/form-field";
+import { StoreLinkField } from "@/components/shared/store-link-field";
 import { aiFor } from "@/components/shared/ai-words";
 import { restoreFor } from "@/components/shared/restore-default";
 import { MarkdownEditor } from "@/components/shared/markdown-editor";
-import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { checkMarkdown } from "@/lib/markdown";
 
@@ -41,8 +41,8 @@ export function AnnouncementFields({ values, errors, disabled, onChange, default
       >
         <MarkdownEditor kind="line" name="announcement" field={fieldProps(ids.text, errors["announcement.text"], true)} dataField="announcement" value={values.text} disabled={disabled} placeholder={defaults?.text ?? "Made in small batches. Each piece is numbered."} onChange={(text) => onChange({ ...values, text })} />
       </FormField>
-      <FormField id={ids.href} label="Goes to" error={errors["announcement.href"]} hint="Optional. A page like /products/classic-leather-belt, or an address starting with https://">
-        <Input {...fieldProps(ids.href, errors["announcement.href"], true)} data-site-field="announcementHref" value={values.href} disabled={disabled} placeholder="/products/classic-leather-belt" onChange={(e) => onChange({ ...values, href: e.target.value })} autoComplete="off" inputMode="url" className="h-11 text-base sm:h-9 sm:text-sm" />
+      <FormField id={ids.href} label="Goes to" error={errors["announcement.href"]} hint="Optional. A page on the store, or an address outside it.">
+        <StoreLinkField field={fieldProps(ids.href, errors["announcement.href"], true)} dataField="announcementHref" value={values.href} disabled={disabled} optional outside onChange={(href) => onChange({ ...values, href })} />
       </FormField>
     </div>
   );

@@ -1,5 +1,7 @@
 "use client";
 
+import { Images, Trash2 } from "lucide-react";
+
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { PxSelect } from "@/components/shared/px-select";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
@@ -16,8 +18,14 @@ export function MediaToolbar({ filters, onChange }: Props) {
     <div className="mb-5 flex flex-col gap-3 sm:mb-6 lg:flex-row lg:items-end lg:justify-between">
       <Tabs value={filters.view} onValueChange={(v) => onChange({ view: v as MediaView })}>
         <TabsList aria-label="Library or trash">
-          <TabsTab value="library">Library</TabsTab>
-          <TabsTab value="trash">Trash</TabsTab>
+          <TabsTab value="library" className="gap-1.5">
+            <Images aria-hidden className="size-3.5" strokeWidth={1.5} />
+            Library
+          </TabsTab>
+          <TabsTab value="trash" className="gap-1.5">
+            <Trash2 aria-hidden className="size-3.5" strokeWidth={1.5} />
+            Trash
+          </TabsTab>
         </TabsList>
       </Tabs>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">

@@ -75,7 +75,7 @@ export function OptionsEditor({ product, disabled, onDone }: Props) {
 
   return (
     <FieldGroup disabled={disabled || generate.isPending}>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-2">
           <div className="flex min-h-11 items-center gap-2 sm:min-h-9">
             <Checkbox id={`${sizeId}-on`} checked={sizeOn} onCheckedChange={(c) => setSizeOn(c === true)} />

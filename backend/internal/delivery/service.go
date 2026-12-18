@@ -31,10 +31,13 @@ const (
 	// Long on the road (13b-3a): a parcel on its way this many days without a delivery needs a look.
 	MinRoadDays     = 3
 	DefaultRoadDays = 7
-	MaxCouriers     = 20
-	maxName         = 40
-	maxTrackURL     = 300
-	NumberMarker    = "{number}"
+	// Courier working days (19f3): the owner's figures given to Google Merchant Center, 3 Dec 2026.
+	DefaultCourierMin = 3
+	DefaultCourierMax = 7
+	MaxCouriers       = 20
+	maxName           = 40
+	maxTrackURL       = 300
+	NumberMarker      = "{number}"
 )
 
 // Courier is one courier a parcel can go with. TrackURL is empty or an https address with {number} where the
@@ -46,10 +49,13 @@ type Courier struct {
 
 // Input is the form as a person saves it.
 type Input struct {
-	ReadyMinDays int       `json:"ready_min_days"`
-	ReadyMaxDays int       `json:"ready_max_days"`
-	RoadDays     *int      `json:"road_days"` // nil when not sent: the saved line stays as it is
-	Couriers     []Courier `json:"couriers"`
+	ReadyMinDays int  `json:"ready_min_days"`
+	ReadyMaxDays int  `json:"ready_max_days"`
+	RoadDays     *int `json:"road_days"` // nil when not sent: the saved line stays as it is
+	// The courier's working days once a piece leaves us; nil when not sent, so the saved days stay.
+	CourierMinDays *int      `json:"courier_min_days"`
+	CourierMaxDays *int      `json:"courier_max_days"`
+	Couriers       []Courier `json:"couriers"`
 }
 
 // Version is one saved version in the history.
@@ -58,6 +64,8 @@ type Version struct {
 	ReadyMinDays  int       `json:"ready_min_days"`
 	ReadyMaxDays  int       `json:"ready_max_days"`
 	RoadDays      int       `json:"road_days"`
+	CourierMin    int       `json:"courier_min_days"`
+	CourierMax    int       `json:"courier_max_days"`
 	Couriers      int       `json:"couriers"`
 	CreatedByName string    `json:"created_by_name"`
 	CreatedAt     time.Time `json:"created_at"`
@@ -69,6 +77,8 @@ type Settings struct {
 	ReadyMinDays  int       `json:"ready_min_days"`
 	ReadyMaxDays  int       `json:"ready_max_days"`
 	RoadDays      int       `json:"road_days"`
+	CourierMin    int       `json:"courier_min_days"`
+	CourierMax    int       `json:"courier_max_days"`
 	Couriers      []Courier `json:"couriers"`
 	CreatedByName string    `json:"created_by_name"`
 	CreatedAt     time.Time `json:"created_at"`
@@ -105,7 +115,16 @@ func (in Input) Clean() (Input, map[string]string) {
 	if in.RoadDays != nil && (*in.RoadDays < MinRoadDays || *in.RoadDays > MaxDays) {
 		bad["road_days"] = "Use 3 to 30 days."
 	}
-	out := Input{ReadyMinDays: in.ReadyMinDays, ReadyMaxDays: in.ReadyMaxDays, RoadDays: in.RoadDays, Couriers: make([]Courier, 0, len(in.Couriers))}
+	for key, n := range map[string]*int{"courier_min_days": in.CourierMinDays, "courier_max_days": in.CourierMaxDays} {
+		if n != nil && (*n < 1 || *n > MaxDays) {
+			bad[key] = "Use 1 to 30 working days."
+		}
+	}
+	if in.CourierMinDays != nil && in.CourierMaxDays != nil && bad["courier_min_days"] == "" && bad["courier_max_days"] == "" && *in.CourierMaxDays < *in.CourierMinDays {
+		bad["courier_max_days"] = "Use the same number as the first one or more."
+	}
+	out := Input{ReadyMinDays: in.ReadyMinDays, ReadyMaxDays: in.ReadyMaxDays, RoadDays: in.RoadDays, CourierMinDays: in.CourierMinDays, CourierMaxDays: in.CourierMaxDays,
+		Couriers: make([]Courier, 0, len(in.Couriers))}
 	switch {
 	case len(in.Couriers) == 0:
 		bad["couriers"] = "Add at least one courier."
@@ -182,7 +201,7 @@ func (s *Service) Get(ctx context.Context) (Settings, error) {
 		return Settings{}, fmt.Errorf("read delivery settings: %w", err)
 	}
 	out := Settings{Version: int(row.Version), ReadyMinDays: int(row.ReadyMinDays), ReadyMaxDays: int(row.ReadyMaxDays), RoadDays: int(row.RoadDays),
-		CreatedByName: row.CreatedByName, CreatedAt: row.CreatedAt.UTC(), Couriers: []Courier{}, Versions: []Version{}}
+		CourierMin: int(row.CourierMinDays), CourierMax: int(row.CourierMaxDays), CreatedByName: row.CreatedByName, CreatedAt: row.CreatedAt.UTC(), Couriers: []Courier{}, Versions: []Version{}}
 	if err := json.Unmarshal(row.Couriers, &out.Couriers); err != nil {
 		return Settings{}, fmt.Errorf("read couriers: %w", err)
 	}
@@ -192,7 +211,7 @@ func (s *Service) Get(ctx context.Context) (Settings, error) {
 	}
 	for _, v := range vs {
 		out.Versions = append(out.Versions, Version{Version: int(v.Version), ReadyMinDays: int(v.ReadyMinDays), ReadyMaxDays: int(v.ReadyMaxDays), RoadDays: int(v.RoadDays),
-			Couriers: int(v.Couriers), CreatedByName: v.CreatedByName, CreatedAt: v.CreatedAt.UTC()})
+			CourierMin: int(v.CourierMinDays), CourierMax: int(v.CourierMaxDays), Couriers: int(v.Couriers), CreatedByName: v.CreatedByName, CreatedAt: v.CreatedAt.UTC()})
 	}
 	return out, nil
 }
@@ -207,7 +226,7 @@ func (s *Service) Save(ctx context.Context, actor Actor, in Input) (Settings, er
 	if err != nil {
 		return Settings{}, err
 	}
-	var version, road int
+	var version, road, cMin, cMax int
 	err = db.InTx(ctx, s.db, func(tx pgx.Tx) error {
 		q := dbq.New(tx)
 		if err := q.LockDeliverySettings(ctx); err != nil {
@@ -219,12 +238,22 @@ func (s *Service) Save(ctx context.Context, actor Actor, in Input) (Settings, er
 			return err
 		}
 		// A form that did not send the line keeps the saved one (the first version takes the default).
-		road = DefaultRoadDays
+		road, cMin, cMax = DefaultRoadDays, DefaultCourierMin, DefaultCourierMax
 		if hasBefore {
-			road = int(before.RoadDays)
+			road, cMin, cMax = int(before.RoadDays), int(before.CourierMinDays), int(before.CourierMaxDays)
 		}
 		if in.RoadDays != nil {
 			road = *in.RoadDays
+		}
+		if in.CourierMinDays != nil {
+			cMin = *in.CourierMinDays
+		}
+		if in.CourierMaxDays != nil {
+			cMax = *in.CourierMaxDays
+		}
+		// Checked again once the saved days fill what was not sent, so sending only one side is checked too.
+		if cMax < cMin {
+			return invalid(map[string]string{"courier_max_days": "Use the same number as the first one or more."})
 		}
 		var prev []Courier
 		if hasBefore {
@@ -232,7 +261,7 @@ func (s *Service) Save(ctx context.Context, actor Actor, in Input) (Settings, er
 				return err
 			}
 			if int(before.ReadyMinDays) == in.ReadyMinDays && int(before.ReadyMaxDays) == in.ReadyMaxDays && int(before.RoadDays) == road &&
-				sameCouriers(prev, in.Couriers) {
+				int(before.CourierMinDays) == cMin && int(before.CourierMaxDays) == cMax && sameCouriers(prev, in.Couriers) {
 				version = int(before.Version)
 				return nil
 			}
@@ -243,6 +272,7 @@ func (s *Service) Save(ctx context.Context, actor Actor, in Input) (Settings, er
 		}
 		row, err := q.InsertDeliverySettings(ctx, dbq.InsertDeliverySettingsParams{
 			ReadyMinDays: int32(in.ReadyMinDays), ReadyMaxDays: int32(in.ReadyMaxDays), RoadDays: int32(road), //nolint:gosec // 1 to 30, checked above
+			CourierMinDays: int32(cMin), CourierMaxDays: int32(cMax), //nolint:gosec // 1 to 30, checked above
 			Couriers: couriers, CreatedBy: by, CreatedByName: actor.Name,
 		})
 		if err != nil {
@@ -252,19 +282,19 @@ func (s *Service) Save(ctx context.Context, actor Actor, in Input) (Settings, er
 		var was map[string]any
 		if hasBefore {
 			was = map[string]any{"name": "Delivery settings", "version": before.Version, "ready_min_days": before.ReadyMinDays,
-				"ready_max_days": before.ReadyMaxDays, "road_days": before.RoadDays, "couriers": names(prev)}
+				"ready_max_days": before.ReadyMaxDays, "road_days": before.RoadDays, "courier_min_days": before.CourierMinDays, "courier_max_days": before.CourierMaxDays, "couriers": names(prev)}
 		}
 		return audit.Record(ctx, q, audit.Entry{
 			ActorID: actor.ID, ActorLabel: actor.Name, Action: audit.ActionDeliverySaved, Entity: audit.EntityDelivery, EntityID: row.ID, Before: was,
 			After: map[string]any{"name": "Delivery settings", "version": row.Version, "ready_min_days": in.ReadyMinDays,
-				"ready_max_days": in.ReadyMaxDays, "road_days": road, "couriers": names(in.Couriers)},
+				"ready_max_days": in.ReadyMaxDays, "road_days": road, "courier_min_days": cMin, "courier_max_days": cMax, "couriers": names(in.Couriers)},
 		})
 	})
 	if err != nil {
 		return Settings{}, err
 	}
 	slog.InfoContext(ctx, fmt.Sprintf("Delivery settings saved by %s, version %d", actor.Name, version),
-		"ready_min_days", in.ReadyMinDays, "ready_max_days", in.ReadyMaxDays, "road_days", road, "couriers", len(in.Couriers))
+		"ready_min_days", in.ReadyMinDays, "ready_max_days", in.ReadyMaxDays, "road_days", road, "courier_min_days", cMin, "courier_max_days", cMax, "couriers", len(in.Couriers))
 	return s.Get(ctx)
 }
 

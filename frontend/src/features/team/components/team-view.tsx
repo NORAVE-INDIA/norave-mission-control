@@ -107,7 +107,7 @@ export function TeamView() {
       </p>
       <Panel title="Members" icon={Users} description={team.data ? `${team.data.items.length} in the team` : undefined} className="[&>div]:p-0">
         {team.isPending ? (
-          <EntityTableSkeleton columns={5} />
+          <EntityTableSkeleton columns={5} wide />
         ) : team.isError ? (
           <EmptyState
             icon={Users}
@@ -124,6 +124,7 @@ export function TeamView() {
         ) : (
           <>
             <EntityTable
+              wide
               label="Team members"
               columns={columns}
               rows={rows}

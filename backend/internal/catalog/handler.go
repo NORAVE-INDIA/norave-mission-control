@@ -97,6 +97,9 @@ func Routes(r chi.Router, s *Service) {
 	view.Get("/collections/{id}", h.getCollection)
 	manage.Patch("/collections/{id}", h.patchCollection)
 	manage.Put("/collections/{id}/products", h.putCollectionProducts)
+	view.Get("/products/{id}/categories", h.productCategories)
+	manage.Put("/products/{id}/categories/{collectionId}", h.setProductCategory(true))
+	manage.Delete("/products/{id}/categories/{collectionId}", h.setProductCategory(false))
 	manage.Delete("/collections/{id}", h.deleteCollection)
 	manage.Post("/collections/{id}/restore", h.restoreCollection)
 
@@ -288,7 +291,9 @@ func parseProductList(r *http.Request) (ProductListQuery, *httpapi.Problem) {
 		bad["stock"] = "Choose all, ok, low or none."
 	}
 	for name, dst := range map[string]*string{"sub_brand": &q.SubBrand, "collection": &q.Collection} {
-		if s := v.Get(name); s != "" {
+		if s := v.Get(name); name == "collection" && s == "none" {
+			q.NoCategory = true
+		} else if s != "" {
 			if !auth.IsUUID(s) {
 				bad[name] = "Use an id from the list."
 			}

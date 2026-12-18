@@ -1,6 +1,6 @@
 "use client";
 
-import { Users } from "lucide-react";
+import { MonitorSmartphone, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { EmptyState } from "@/components/shared/empty-state";
@@ -8,14 +8,16 @@ import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shar
 import { FilterChips } from "@/components/shared/filter-chips";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
+import { Button } from "@/components/ui/button";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { formatClock, formatDateIst } from "@/lib/format";
 
 import { useVisits } from "../api/hooks";
 import type { Visit } from "../api/schemas";
-import { DEVICES, deviceLabel, lengthText, parseRange, pickOf, placeText, rangeError, SOURCES, visitsQuery } from "../lib/visits";
+import { DEVICES, lengthText, parseRange, pickOf, placeText, SOURCES, visitsQuery } from "../lib/visits";
 import { DateRangeField } from "./date-range-field";
-import { ReturningMark, SourceCell, VisitCard } from "./visit-parts";
+import { RangeFailed } from "./range-failed";
+import { DEVICE_ICONS, DeviceMark, PlaceMark, ReturningMark, SourceCell, sourceIcon, VisitCard } from "./visit-parts";
 import { VisitSheet } from "./visit-sheet";
 import { VisitorsCharts } from "./visitors-charts";
 
@@ -30,6 +32,9 @@ function When({ visit }: { visit: Visit }) {
 }
 
 /** The Visitors page: every visit in the days chosen, filtered by where from and which device. */
+const SOURCE_CHIPS = SOURCES.map((o) => ({ ...o, icon: sourceIcon(o.value) }));
+const DEVICE_CHIPS = DEVICES.map((o) => ({ ...o, icon: DEVICE_ICONS[o.value] }));
+
 export function VisitorsView() {
   const { params, page, size, go } = useListParams();
   const range = parseRange(params);
@@ -51,8 +56,8 @@ export function VisitorsView() {
         ),
       },
       { id: "source", header: "Came from", cell: (v) => <SourceCell visit={v} /> },
-      { id: "place", header: "Place", cell: (v) => <span className="text-sm">{placeText(v)}</span> },
-      { id: "device", header: "Device", cell: (v) => <span className="text-sm">{deviceLabel(v.device)}</span> },
+      { id: "place", header: "Place", cell: (v) => <PlaceMark place={placeText(v)} className="text-sm" /> },
+      { id: "device", header: "Device", cell: (v) => <DeviceMark device={v.device} className="text-sm" /> },
       { id: "first", header: "First page", className: "max-w-[14rem]", cell: (v) => <span className="block truncate text-sm">{v.landing_path || "/"}</span> },
       { id: "pages", header: "Pages", className: "tabular-nums", cell: (v) => <span className="text-sm">{v.pages}</span> },
       { id: "length", header: "Length", className: "whitespace-nowrap tabular-nums", cell: (v) => <span className="text-sm">{lengthText(v.seconds)}</span> },
@@ -69,22 +74,34 @@ export function VisitorsView() {
       </div>
       <VisitorsCharts range={range} />
       <div className="mb-4 grid min-w-0 gap-4">
-        <FilterChips label="Where they came from" allLabel="Any source" options={SOURCES} value={source} onChange={(v) => go({ source: v, page: "" })} />
-        <FilterChips label="Which device" allLabel="Any device" options={DEVICES} value={device} onChange={(v) => go({ device: v, page: "" })} />
+        <FilterChips label="Where they came from" allLabel="Any source" options={SOURCE_CHIPS} value={source} onChange={(v) => go({ source: v, page: "" })} />
+        <FilterChips label="Which device" allLabel="Any device" allIcon={MonitorSmartphone} options={DEVICE_CHIPS} value={device} onChange={(v) => go({ device: v, page: "" })} />
       </div>
       {list.isPending ? (
         <div className="border border-border">
-          <EntityTableSkeleton columns={7} />
+          <EntityTableSkeleton columns={7} wide />
         </div>
       ) : list.error ? (
-        <p role="alert" className="text-sm text-danger">{rangeError(list.error)}</p>
+        <RangeFailed icon={Users} title="The visits did not load" error={list.error} onRetry={() => void list.refetch()} onReset={() => go({ from: "", to: "", page: "" })} />
       ) : list.data.visits.length === 0 ? (
         <div className="border border-border">
-          <EmptyState icon={Users} title={filtered ? "No visit matches" : "No visits in these days"} text={filtered ? "Try another source or device, or other days." : "Pick other days, or share the store and check back."} />
+          <EmptyState
+            icon={Users}
+            title={filtered ? "No visit matches" : "No visits in these days"}
+            text={filtered ? "Try another source or device, or other days." : "Pick other days, or share the store and check back."}
+            action={
+              filtered ? (
+                <Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => go({ source: "", device: "", page: "" })}>
+                  Show every visit
+                </Button>
+              ) : undefined
+            }
+          />
         </div>
       ) : (
         <div className="border border-border">
           <EntityTable
+            wide
             label="Visits"
             columns={columns}
             rows={list.data.visits}

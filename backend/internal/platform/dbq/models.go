@@ -821,6 +821,20 @@ type CatalogPublicVariantsV2 struct {
 	LowStockThreshold int32  `json:"low_stock_threshold"`
 }
 
+type CatalogPublicVariantsV3 struct {
+	ID                string      `json:"id"`
+	ProductID         string      `json:"product_id"`
+	Sku               string      `json:"sku"`
+	Size              string      `json:"size"`
+	Colour            string      `json:"colour"`
+	PricePaise        int64       `json:"price_paise"`
+	MrpPaise          int64       `json:"mrp_paise"`
+	Position          int32       `json:"position"`
+	Available         int32       `json:"available"`
+	LowStockThreshold int32       `json:"low_stock_threshold"`
+	OfferEndsAt       interface{} `json:"offer_ends_at"`
+}
+
 type CatalogPublishVersion struct {
 	ID              string    `json:"id"`
 	Entity          string    `json:"entity"`
@@ -1470,9 +1484,11 @@ type ContentJourneyEmail struct {
 }
 
 type ContentPublicDeliveryV1 struct {
-	Version      int32 `json:"version"`
-	ReadyMinDays int32 `json:"ready_min_days"`
-	ReadyMaxDays int32 `json:"ready_max_days"`
+	Version        int32 `json:"version"`
+	ReadyMinDays   int32 `json:"ready_min_days"`
+	ReadyMaxDays   int32 `json:"ready_max_days"`
+	CourierMinDays int32 `json:"courier_min_days"`
+	CourierMaxDays int32 `json:"courier_max_days"`
 }
 
 type ContentPublicOrderInvoicesV1 struct {
@@ -2016,15 +2032,17 @@ type OpsCancelRequestAlert struct {
 }
 
 type OpsDeliverySetting struct {
-	ID            string    `json:"id"`
-	Version       int32     `json:"version"`
-	ReadyMinDays  int32     `json:"ready_min_days"`
-	ReadyMaxDays  int32     `json:"ready_max_days"`
-	Couriers      []byte    `json:"couriers"`
-	CreatedBy     *string   `json:"created_by"`
-	CreatedByName string    `json:"created_by_name"`
-	CreatedAt     time.Time `json:"created_at"`
-	RoadDays      int32     `json:"road_days"`
+	ID             string    `json:"id"`
+	Version        int32     `json:"version"`
+	ReadyMinDays   int32     `json:"ready_min_days"`
+	ReadyMaxDays   int32     `json:"ready_max_days"`
+	Couriers       []byte    `json:"couriers"`
+	CreatedBy      *string   `json:"created_by"`
+	CreatedByName  string    `json:"created_by_name"`
+	CreatedAt      time.Time `json:"created_at"`
+	RoadDays       int32     `json:"road_days"`
+	CourierMinDays int32     `json:"courier_min_days"`
+	CourierMaxDays int32     `json:"courier_max_days"`
 }
 
 type OpsLead struct {

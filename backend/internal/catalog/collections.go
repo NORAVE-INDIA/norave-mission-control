@@ -50,7 +50,7 @@ func (s *Service) ListCollections(ctx context.Context, trash bool, q string, pag
 		}
 		out.Total = r.TotalRows
 		out.Items = append(out.Items, CollectionSummary{
-			ID: r.ID, Name: r.Name, Slug: r.Slug, Status: r.Status, Position: int(r.Position), ProductCount: int(r.ProductCount),
+			ID: r.ID, Name: r.Name, Slug: r.Slug, Status: r.Status, Position: int(r.Position), ProductCount: int(r.ProductCount), LiveCount: int(r.LiveCount),
 			CoverThumbURL: s.imageURLPtr(r.CoverVariants, 320), UpdatedAt: r.UpdatedAt.UTC(), DeletedAt: utc(r.DeletedAt),
 		})
 	}
@@ -424,41 +424,47 @@ func (s *Service) SetCollectionProducts(ctx context.Context, actor Actor, id str
 		if err != nil {
 			return err
 		}
-		usable, err := q.UsableProductIDs(ctx, ids)
-		if err != nil {
-			return err
-		}
-		if !sameSet(usable, ids) {
-			return unprocessable("PRODUCT_UNUSABLE", "product_ids", "One of the products is deleted or does not exist.")
-		}
-		if col.Status == publish.Active {
-			return s.saveCollectionMembers(ctx, q, actor, col, ids)
-		}
-		if _, err := s.foldCollection(ctx, q, actor, col); err != nil {
-			return err
-		}
-		old, err := q.CollectionProductIDs(ctx, id)
-		if err != nil {
-			return err
-		}
-		if err := q.DeleteCollectionProducts(ctx, id); err != nil {
-			return err
-		}
-		for i, p := range ids {
-			if err := q.InsertCollectionProduct(ctx, dbq.InsertCollectionProductParams{CollectionID: id, ProductID: p, Position: int32(i)}); err != nil { //nolint:gosec // at most 500
-				return err
-			}
-		}
-		if err := q.TouchCollection(ctx, id); err != nil {
-			return err
-		}
-		return record(ctx, q, actor, audit.ActionCollectionProducts, audit.EntityCollection, id,
-			map[string]any{"name": col.Name, "product_ids": old}, map[string]any{"name": col.Name, "product_ids": ids})
+		return s.setMembers(ctx, q, actor, col, ids)
 	})
 	if err != nil {
 		return nil, err
 	}
 	return s.GetCollection(ctx, id)
+}
+
+// setMembers saves a locked collection's member list: into the working copy of a live one, or straight into a
+// draft. Every id must be a product that is not deleted.
+func (s *Service) setMembers(ctx context.Context, q *dbq.Queries, actor Actor, col dbq.CatalogCollection, ids []string) error {
+	usable, err := q.UsableProductIDs(ctx, ids)
+	if err != nil {
+		return err
+	}
+	if !sameSet(usable, ids) {
+		return unprocessable("PRODUCT_UNUSABLE", "product_ids", "One of the products is deleted or does not exist.")
+	}
+	if col.Status == publish.Active {
+		return s.saveCollectionMembers(ctx, q, actor, col, ids)
+	}
+	if _, err := s.foldCollection(ctx, q, actor, col); err != nil {
+		return err
+	}
+	old, err := q.CollectionProductIDs(ctx, col.ID)
+	if err != nil {
+		return err
+	}
+	if err := q.DeleteCollectionProducts(ctx, col.ID); err != nil {
+		return err
+	}
+	for i, p := range ids {
+		if err := q.InsertCollectionProduct(ctx, dbq.InsertCollectionProductParams{CollectionID: col.ID, ProductID: p, Position: int32(i)}); err != nil { //nolint:gosec // at most 500
+			return err
+		}
+	}
+	if err := q.TouchCollection(ctx, col.ID); err != nil {
+		return err
+	}
+	return record(ctx, q, actor, audit.ActionCollectionProducts, audit.EntityCollection, col.ID,
+		map[string]any{"name": col.Name, "product_ids": old}, map[string]any{"name": col.Name, "product_ids": ids})
 }
 
 // ReorderCollections sets the display order of every live collection. ids must be all of them.

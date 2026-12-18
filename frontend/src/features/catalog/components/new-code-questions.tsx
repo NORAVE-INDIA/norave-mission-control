@@ -2,7 +2,7 @@
 
 import { ArrowLeft, ArrowRight, Boxes, Check, IndianRupee, ListChecks, Pencil, Percent, Sparkles, Tickets, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { DetailSheet } from "@/components/shared/detail-sheet";
 import { type Answer, Answers, NumberQuestion, StepDots } from "@/components/shared/question-steps";
@@ -147,6 +147,11 @@ export function NewCodeQuestions({ open, onOpenChange, onSaved }: Props) {
     if (step === "story") suggest();
     go(at + 1);
   };
+  // A question sliding out keeps the props it last had; a quick second Next on it must move from where the person is now.
+  const latestNext = useRef(next);
+  useEffect(() => {
+    latestNext.current = next;
+  });
 
   // Who it is for decides the rest: a batch has no limit in all and is never kept for one shopper; a code for one
   // shopper is theirs alone, so a limit in all says nothing more than the uses for each person.
@@ -269,7 +274,7 @@ export function NewCodeQuestions({ open, onOpenChange, onSaved }: Props) {
       title="New code"
       description="A few questions, one at a time. Live as soon as it is made."
       footer={
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
           {at > 0 ? (
             <Button type="button" variant="outline" className="h-11 gap-2 px-4 sm:h-9" disabled={save.isPending} onClick={() => go(at - 1)}>
               <ArrowLeft aria-hidden strokeWidth={1.5} />
@@ -304,7 +309,7 @@ export function NewCodeQuestions({ open, onOpenChange, onSaved }: Props) {
             noValidate
             onSubmit={(e) => {
               e.preventDefault();
-              next();
+              latestNext.current();
             }}
             custom={dir}
             initial={reduce ? { opacity: 0 } : { opacity: 0, x: 16 * dir }}

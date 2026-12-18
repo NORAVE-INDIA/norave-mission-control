@@ -27,8 +27,8 @@ import { mapApiError } from "../lib/form-errors";
 import { FIELD_KEYS, formKeyOf, isDirty, toFormValues, toPatch, type FieldKey, type ProductFormValues } from "../lib/product-form";
 import { productFormSchema } from "../lib/product-form-schema";
 import { useUnsavedGuard } from "../lib/unsaved-guard";
-import { jumpToSection, useActiveSection } from "../lib/use-active-section";
-import { sectionFor, sectionsFor } from "../lib/readiness";
+import { jumpToItem, jumpToSection, useActiveSection } from "../lib/use-active-section";
+import { sectionsFor } from "../lib/readiness";
 import { AmazonSection } from "./amazon-section";
 import { BasicsSection } from "./basics-section";
 import { EditorHeader } from "./editor-header";
@@ -42,7 +42,8 @@ import { DeleteProductDialog } from "./product-actions";
 import { ReadinessPanel } from "./readiness-panel";
 import { RestoreDialog } from "./restore-dialog";
 import { SaveBar } from "./save-bar";
-import { SectionRail } from "./section-nav";
+import { GroupHeading, SectionRail } from "./section-nav";
+import { WhereItShows } from "./where-it-shows";
 import { FitSection } from "./fit-section";
 import { SeoSection } from "./seo-section";
 import { StorySection } from "./story-section";
@@ -182,7 +183,16 @@ export function ProductEditorBody({ product }: { product: Product }) {
         onDelete={() => setDeleting(true)}
       />
       <div className="mt-4 grid gap-4">
-        <ProductGlance product={product} />
+        <ProductGlance
+          product={product}
+          canPrice={can("price.change") && editable}
+          canStock={can("stock.adjust")}
+          sellState={now.sell_state}
+          onSellState={editable ? (v) => !update.isPending && form.setValue("sell_state", v, { shouldDirty: true }) : undefined}
+        />
+        <NewsPart row={product.id} part="categories">
+          <WhereItShows product={product} />
+        </NewsPart>
         {reason && product.status !== "archived" ? (
           <div role="status" className="flex flex-wrap items-center justify-between gap-3 border border-border bg-surface px-4 py-3 text-sm text-foreground">
             <span>{reason}</span>
@@ -208,22 +218,28 @@ export function ProductEditorBody({ product }: { product: Product }) {
       {/* The page arrives softly in place of its skeleton. Opacity only, so the sticky list and the anchors stay put. */}
       <motion.div initial={reduce ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: duration.base, ease }} className="mt-6 lg:grid lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-8">
         <SectionRail active={active} sections={sections} />
-        <div className="grid min-w-0 gap-6 pb-6">
+        <div className="grid min-w-0 grid-cols-1 gap-6 pb-6">
+          {/* Same order as SECTIONS: each heading, then its sections. */}
+          <GroupHeading group="essentials" sections={sections} />
           <BasicsSection product={product} disabled={sectionsOff} />
           <ImagesSection product={product} disabled={!editable} />
-          <ProductLooksSection productId={product.id} disabled={!editable} />
-          <ReviewsLink of="product" id={product.id} className="border border-border p-4 sm:px-5" />
           <NewsPart row={product.id} part="sizes">
             <VariantsSection product={product} disabled={!editable} />
           </NewsPart>
           <PricesSection product={product} canPrice={can("price.change")} editable={editable} />
           {can("costs.view") ? <CostsSection product={product} /> : null}
+          <GroupHeading group="stock" sections={sections} />
           <StockSection product={product} canAdjust={can("stock.adjust")} />
           <ProductBatchesSection productId={product.id} productName={product.name} live={product.status === "active"} deleted={!!product.deleted_at} />
-          <SeoSection productId={product.id} disabled={sectionsOff} />
+          <GroupHeading group="shopper" sections={sections} />
+          <ProductLooksSection productId={product.id} disabled={!editable} />
+          <ReviewsLink of="product" id={product.id} className="border border-border p-4 sm:px-5" />
           <StorySection product={product} disabled={sectionsOff} />
           <FitSection disabled={sectionsOff} />
+          <SeoSection productId={product.id} disabled={sectionsOff} />
+          <GroupHeading group="legal" sections={sections} />
           <LegalSection product={product} disabled={sectionsOff} />
+          <GroupHeading group="amazon" sections={sections} />
           <AmazonSection productId={product.id} disabled={sectionsOff} />
         </div>
       </motion.div>
@@ -235,7 +251,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
         facts={facts}
         ask={ask}
         onClose={() => setAsk(null)}
-        onJump={(item) => jumpToSection(sectionFor(item))}
+        onJump={jumpToItem}
         onDone={showNotice}
         onRestored={(r) => {
           void reload();

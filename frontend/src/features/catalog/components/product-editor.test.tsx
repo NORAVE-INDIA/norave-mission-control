@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -49,25 +49,44 @@ describe("product editor", () => {
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
 
-  it("chooses how the product is sold from three choices, each with its hint, and saves it with the other fields", async () => {
+  it("chooses how the product is sold from three cards, each saying what the shopper sees, and saves it with the other fields", async () => {
     granted = ["catalog.view", "catalog.manage"];
     const user = userEvent.setup();
     show(product({ sell_state: "notify" }));
-    const choice = screen.getByRole("combobox", { name: "How it is sold" });
-    expect(choice).toHaveTextContent("Notify me");
-    expect(screen.getByText("Shoppers leave their number or email to hear when it opens. They cannot buy yet.", { selector: "p" })).toBeInTheDocument();
-    await user.click(choice);
-    expect(await screen.findAllByRole("option")).toHaveLength(3);
-    await user.click(screen.getByRole("option", { name: /Pre-order/ }));
-    expect(screen.getByText("Shoppers reserve pieces of an open batch. With no batch open, they leave their details for the next one.", { selector: "p" })).toBeInTheDocument();
+    const cards = screen.getByRole("radiogroup", { name: "How it is sold" });
+    expect(within(cards).getAllByRole("radio")).toHaveLength(3);
+    expect(within(cards).getByRole("radio", { name: /Notify me/ })).toHaveAttribute("aria-checked", "true");
+    expect(within(cards).getByText("Shoppers leave their number or email to hear when it opens. They cannot buy yet.")).toBeInTheDocument();
+    await user.click(within(cards).getByRole("radio", { name: /Pre-order/ }));
+    expect(within(cards).getByRole("radio", { name: /Pre-order/ })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
   });
 
-  it("a viewer sees how it is sold but cannot change it", () => {
+  it("the Sold as tile changes the same choice in place, and says it is not saved yet", async () => {
+    granted = ["catalog.view", "catalog.manage"];
+    const user = userEvent.setup();
+    show(product({ sell_state: "notify" }));
+    const glance = screen.getByRole("group", { name: "At a glance" });
+    await user.click(within(glance).getByRole("button", { name: /Sold as/ }));
+    const panel = await screen.findByRole("dialog", { name: "How it is sold" });
+    await user.click(within(panel).getByRole("radio", { name: /Ready to ship/ }));
+    expect(within(glance).getByRole("button", { name: /Sold as/ })).toHaveTextContent("Ready to ship");
+    expect(within(glance).getByText("Not saved yet")).toBeInTheDocument();
+    // Basics shows the same choice, and the Save bar is up.
+    const basics = screen.getAllByRole("radiogroup", { name: "How it is sold" }).find((g) => !panel.contains(g))!;
+    expect(within(basics).getByRole("radio", { name: /Ready to ship/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "How it is sold" })).not.toBeInTheDocument();
+  });
+
+  it("a viewer sees how it is sold but cannot change it, and the tile only goes to Basics", () => {
     granted = ["catalog.view"];
     show(product({ sell_state: "ready" }));
-    expect(screen.getByRole("combobox", { name: "How it is sold" })).toBeDisabled();
-    expect(screen.getByRole("combobox", { name: "How it is sold" })).toHaveTextContent("Ready to ship");
+    const cards = screen.getByRole("radiogroup", { name: "How it is sold" });
+    expect(within(cards).getByRole("radio", { name: /Ready to ship/ })).toHaveAttribute("aria-checked", "true");
+    for (const r of within(cards).getAllByRole("radio")) expect(r).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Sold as/ })).toHaveTextContent("Go to Basics");
   });
 
   it("typing makes the changes unsaved, and Discard puts them back", async () => {

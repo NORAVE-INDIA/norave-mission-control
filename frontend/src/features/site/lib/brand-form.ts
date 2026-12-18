@@ -9,7 +9,7 @@ import { toModeState, validateMode, type ModeValues } from "./mode-form";
 
 /** The longest new store frame word, as the server and the store keep it (backend internal/site/frame.go). */
 export const FRAME_MAX = 40;
-export const FRAME_KEYS = ["dock_home", "dock_offers", "dock_bag", "search_label", "search_placeholder", "promise_1", "promise_2", "promise_3", "code_arrived", "stock_low", "stock_left", "offer_ends"] as const;
+export const FRAME_KEYS = ["dock_home", "dock_offers", "dock_bag", "search_label", "search_placeholder", "promise_1", "promise_2", "promise_3", "code_arrived", "stock_low", "stock_left", "offer_ends", "delivery_1", "delivery_2", "delivery_3", "delivery_4", "delivery_read"] as const;
 
 /** The note words' blanks the store fills in, and what goes there (backend internal/site/frame.go frameBlanks). */
 const FRAME_BLANKS = [

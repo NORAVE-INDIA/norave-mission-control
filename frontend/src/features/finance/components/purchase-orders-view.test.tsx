@@ -55,17 +55,33 @@ describe("Purchase orders", () => {
     expect(screen.getByText("Owners, admins and finance make purchase orders.")).toBeInTheDocument();
   });
 
-  it("starts a new line at the size's price, and asks for the ready day before ordering, sending nothing", async () => {
+  it("makes a new order one question at a time: maker, sizes at their last price, ready day, and asks for the day before ordering", async () => {
     perms = ["purchases.view", "purchases.manage"];
     const user = userEvent.setup();
     const { calls } = stubApi([() => [200, form]]);
     show(<POSheet po={null} onClose={vi.fn()} onDone={vi.fn()} />);
-    await user.click(await screen.findByRole("combobox", { name: "Add a size" }));
-    await user.click(await screen.findByRole("option", { name: /Ranch Hat, M/ }));
+    expect(await screen.findByRole("heading", { name: "Who makes it?" })).toBeInTheDocument();
+    expect(screen.getByText("Question 1 of 5")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Next/ })).toBeDisabled();
+    await user.click(screen.getByRole("radio", { name: /Agra Leather Works.*Made 1 of your sizes before/ }));
+    await user.click(screen.getByRole("button", { name: /Next/ }));
+    expect(await screen.findByRole("heading", { name: "Which sizes, and how many?" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add the size Agra Leather Works made" }));
     expect(screen.getByLabelText(/Price a piece/)).toHaveValue("450");
+    expect(screen.getByText("Give each size its pieces and price.")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Pieces"), "12");
+    await user.click(screen.getByRole("button", { name: /Next/ }));
+    expect(await screen.findByRole("heading", { name: "When will it be ready?" })).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: /Not known yet/ }));
+    await user.click(screen.getByRole("button", { name: /Next/ }));
+    await user.click(await screen.findByRole("button", { name: /Next/ }));
+    expect(await screen.findByRole("heading", { name: "Ready to send?" })).toBeInTheDocument();
+    expect(screen.getByText("1 size, 12 pieces, ₹5,400 before GST")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save and order" }));
     expect(await screen.findByText("Give the day the maker said it will be ready before ordering.")).toBeInTheDocument();
     expect(calls.some((c) => c.init.method === "POST")).toBe(false);
+    await user.click(screen.getByRole("button", { name: "Change ready by" }));
+    expect(await screen.findByRole("heading", { name: "When will it be ready?" })).toBeInTheDocument();
   });
 
   it("lets operations receive what is still to come, with one key, and shows what came in", async () => {
@@ -115,16 +131,18 @@ describe("Purchase orders", () => {
     expect(sent[1].lines).toEqual([{ variant_id: "s1", quantity: 10 }]);
   });
 
-  it("never saves a size with no price as ₹0 by accident", async () => {
+  it("never lets a size with no price go on as ₹0 by accident", async () => {
     perms = ["purchases.view", "purchases.manage"];
     const user = userEvent.setup();
-    const { calls } = stubApi([() => [200, { ...form, sizes: [{ ...form.sizes[0], start_price_paise: null }] }]]);
+    stubApi([() => [200, { ...form, sizes: [{ ...form.sizes[0], start_price_paise: null }] }]]);
     show(<POSheet po={null} onClose={vi.fn()} onDone={vi.fn()} />);
+    await user.click(await screen.findByRole("radio", { name: /Agra Leather Works/ }));
+    await user.click(screen.getByRole("button", { name: /Next/ }));
     await user.click(await screen.findByRole("combobox", { name: "Add a size" }));
     await user.click(await screen.findByRole("option", { name: /Ranch Hat, M/ }));
-    await user.click(screen.getByRole("button", { name: "Save draft" }));
-    expect(await screen.findByText("Give the price a piece before GST, or 0.")).toBeInTheDocument();
-    expect(calls.some((c) => c.init.method === "POST")).toBe(false);
+    await user.type(screen.getByLabelText("Pieces"), "5");
+    expect(screen.getByText("Give each size its pieces and price.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Next/ })).toBeDisabled();
   });
 });
 

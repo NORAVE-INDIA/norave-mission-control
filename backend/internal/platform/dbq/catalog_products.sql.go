@@ -357,13 +357,14 @@ func (q *Queries) InsertSubBrand(ctx context.Context, name string) (InsertSubBra
 
 const listProductCollections = `-- name: ListProductCollections :many
 
-SELECT c.id, c.name FROM catalog.collection_products cp JOIN catalog.collections c ON c.id = cp.collection_id
+SELECT c.id, c.name, c.status::text AS status FROM catalog.collection_products cp JOIN catalog.collections c ON c.id = cp.collection_id
 WHERE cp.product_id = $1 AND c.deleted_at IS NULL ORDER BY c.position, c.id
 `
 
 type ListProductCollectionsRow struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
 }
 
 // Reading a product ---------------------------------------------------------
@@ -376,7 +377,7 @@ func (q *Queries) ListProductCollections(ctx context.Context, productID string) 
 	items := []ListProductCollectionsRow{}
 	for rows.Next() {
 		var i ListProductCollectionsRow
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+		if err := rows.Scan(&i.ID, &i.Name, &i.Status); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -696,6 +697,53 @@ func (q *Queries) LookPieceNames(ctx context.Context, ids []string) ([]LookPiece
 	for rows.Next() {
 		var i LookPieceNamesRow
 		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const productCategories = `-- name: ProductCategories :many
+SELECT c.id, c.name, c.status::text AS status,
+       EXISTS (SELECT 1 FROM catalog.collection_products cp WHERE cp.collection_id = c.id AND cp.product_id = $1::uuid)::boolean AS live_in,
+       COALESCE(CASE WHEN jsonb_exists(d.payload, 'product_ids') THEN d.payload->'product_ids' @> to_jsonb($1::text) END,
+                EXISTS (SELECT 1 FROM catalog.collection_products cp WHERE cp.collection_id = c.id AND cp.product_id = $1::uuid))::boolean AS shown_in
+  FROM catalog.collections c
+  LEFT JOIN catalog.entity_drafts d ON d.entity = 'collection' AND d.entity_id = c.id
+ WHERE c.deleted_at IS NULL
+ ORDER BY c.position, c.id
+`
+
+type ProductCategoriesRow struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Status  string `json:"status"`
+	LiveIn  bool   `json:"live_in"`
+	ShownIn bool   `json:"shown_in"`
+}
+
+// Every category not in the trash, with whether this product is in it on the store (live_in) and in the list the
+// team sees now (shown_in: the unpublished list when the category has one), for the product page (E2b).
+func (q *Queries) ProductCategories(ctx context.Context, productID string) ([]ProductCategoriesRow, error) {
+	rows, err := q.db.Query(ctx, productCategories, productID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ProductCategoriesRow{}
+	for rows.Next() {
+		var i ProductCategoriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Status,
+			&i.LiveIn,
+			&i.ShownIn,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

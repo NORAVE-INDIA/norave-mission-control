@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { DetailSheet } from "@/components/shared/detail-sheet";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
@@ -152,13 +152,8 @@ export function VendorsView() {
       {list.isPending || pastEnd ? (
         <VendorsSkeleton />
       ) : list.error ? (
-        <div className="grid gap-3">
-          <p role="alert" className="text-sm text-danger">
-            {errorMessage(list.error)}
-          </p>
-          <Button variant="outline" className="h-11 w-fit sm:h-9" onClick={() => void list.refetch()}>
-            Try again
-          </Button>
+        <div className="border border-border">
+          <LoadFailed icon={Factory} title="The vendors did not load" error={list.error} onRetry={() => void list.refetch()} />
         </div>
       ) : list.data.items.length === 0 ? (
         <div className="border border-border">

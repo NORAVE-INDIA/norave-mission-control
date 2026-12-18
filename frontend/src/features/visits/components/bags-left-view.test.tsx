@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { CircleHelp, Globe, Keyboard } from "lucide-react";
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -6,7 +7,8 @@ import { sessionFor } from "@/features/catalog/test/fixtures";
 import { stubApi } from "@/test/api-mock";
 
 import type { LeftBag } from "../api/schemas";
-import { BagsLeftView, fromText, piecesText } from "./bags-left-view";
+import { BagsLeftView, piecesText } from "./bags-left-view";
+import { sourceIcon } from "./visit-parts";
 
 let granted: string[] = ["analytics.view"];
 vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor(...granted) }));
@@ -49,7 +51,8 @@ describe("Bags left behind", () => {
     expect(await screen.findAllByText("2 × Ranch Hat (M), A piece no longer on the store")).not.toHaveLength(0);
     expect(screen.getAllByText("₹6,998").length).toBeGreaterThan(0);
     expect(screen.getByText("Bags")).toBeInTheDocument();
-    expect(screen.getAllByText("Instagram, Pune, phone").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Instagram").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Pune").length).toBeGreaterThan(0);
     expect(screen.queryByText(/Showing the newest/)).toBeNull();
   });
 
@@ -68,8 +71,13 @@ describe("Bags left behind", () => {
 
   it("writes pieces and places in plain words", () => {
     expect(piecesText(bag({ lines: [{ name: "Belt", size: "32", colour: "Tan", quantity: 1, price_paise: 1 }] }))).toBe("Belt (32, Tan)");
-    expect(fromText(bag({ source: "", city: "", device: "" }))).toBe("Not known");
-    expect(fromText(bag({ source: "a typed address", city: "", device: "" }))).toBe("A typed address");
+  });
+
+  it("gives where a bag came from its icon, by code or by words (E10c)", () => {
+    expect(sourceIcon("a typed address")).toBe(Keyboard);
+    expect(sourceIcon("direct")).toBe(Keyboard);
+    expect(sourceIcon("Spring sale")).toBe(Globe);
+    expect(sourceIcon("")).toBe(CircleHelp);
   });
 
   it("marks an account's bag Signed in and opens the person for roles that may see People", async () => {

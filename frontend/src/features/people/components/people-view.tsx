@@ -1,19 +1,24 @@
 "use client";
 
-import { UserRound } from "lucide-react";
+import { Ban, BellRing, CalendarDays, CircleCheck, CircleMinus, CircleUserRound, Mail, UserRound } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { DebouncedSearch } from "@/components/shared/debounced-search";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
+import { IconWords } from "@/components/shared/icon-words";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { PxSelect } from "@/components/shared/px-select";
+import { StateMark } from "@/components/shared/state-mark";
+import { UserAvatar } from "@/components/shared/user-avatar";
+import { PlaceMark, SourceMark } from "@/features/visits/components/visit-parts";
+import { Button } from "@/components/ui/button";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useMarkSeen } from "@/features/news/api/hooks";
 import { MarkAllSeen, NewsElsewhere } from "@/features/news/components/news-bits";
-import { errorMessage } from "@/lib/api/client";
 import { formatClock, formatDateIst } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 import { useLists, usePeople } from "../api/hooks";
 import type { Person } from "../api/schemas";
@@ -24,28 +29,36 @@ function Contact({ person }: { person: Person }) {
   // An account has a name: it leads, and the contact goes under it.
   const under = person.name ? whoText(person) : person.phone && person.email ? person.email : "";
   return (
-    <span className="grid min-w-0">
-      <span className="truncate font-medium text-foreground tabular-nums">{person.name || whoText(person)}</span>
-      {under ? <span className="truncate text-xs text-muted-foreground">{under}</span> : null}
+    <span className="flex min-w-48 items-center gap-3">
+      <UserAvatar name={person.name || whoText(person)} src={null} className="size-8 shrink-0 text-[0.7rem]" />
+      <span className="grid min-w-0">
+        <span className="truncate font-medium text-foreground tabular-nums">{person.name || whoText(person)}</span>
+        {under ? <span className="truncate text-xs text-muted-foreground">{under}</span> : null}
+      </span>
     </span>
+  );
+}
+
+/** The account at a glance: an envelope, the Google mark, a stop sign when blocked, a bell for notify only. */
+function AccountMark({ person, className }: { person: Person; className?: string }) {
+  const a = accountText(person.account);
+  if (!a) return <IconWords icon={BellRing} className={cn("text-muted-foreground", className)}>Notify me only</IconWords>;
+  const icon = person.account?.blocked ? Ban : person.account?.google ? CircleUserRound : Mail;
+  return (
+    <IconWords icon={icon} className={cn(person.account?.blocked && "font-medium text-danger", className)}>
+      {a.label}
+    </IconWords>
   );
 }
 
 function AccountCell({ person }: { person: Person }) {
   const a = accountText(person.account);
-  if (!a) return <span className="text-sm text-muted-foreground">Notify me only</span>;
   return (
     <span className="grid">
-      <span className={person.account?.blocked ? "text-sm font-medium text-danger" : "text-sm"}>{a.label}</span>
-      <span className="text-xs whitespace-nowrap text-muted-foreground">Since {a.day}</span>
+      <AccountMark person={person} className="text-sm" />
+      {a ? <span className="pl-5.5 text-xs whitespace-nowrap text-muted-foreground">Since {a.day}</span> : null}
     </span>
   );
-}
-
-/** The account on a phone card: "Google account", "Blocked account" or "Notify me only". */
-function accountCardText(p: Person): string {
-  const a = accountText(p.account);
-  return a ? `${a.label} account` : "Notify me only";
 }
 
 function Lists({ person }: { person: Person }) {
@@ -91,10 +104,18 @@ export function PeopleView() {
     () => [
       { id: "who", header: "Person", className: "max-w-[16rem]", cell: (p) => <Contact person={p} /> },
       { id: "account", header: "Account", cell: (p) => <AccountCell person={p} /> },
-      { id: "agreed", header: "Agreed", cell: (p) => <span className="text-sm">{p.contact_ok ? "Yes" : "No"}</span> },
+      { id: "agreed", header: "Agreed", cell: (p) => (p.contact_ok ? <StateMark icon={CircleCheck} tone="good">Yes</StateMark> : <StateMark icon={CircleMinus} tone="off">No</StateMark>) },
       { id: "lists", header: "Lists", className: "max-w-[14rem]", cell: (p) => <Lists person={p} /> },
-      { id: "source", header: "First came from", cell: (p) => <span className="text-sm">{p.source || "Not known"}</span> },
-      { id: "city", header: "Place", cell: (p) => <span className="text-sm">{p.city || "Not known"}</span> },
+      {
+        id: "source",
+        header: "First came from",
+        cell: (p) => (
+          <span className="grid gap-0.5">
+            <SourceMark source={p.source} className="text-sm" />
+            {p.city ? <PlaceMark place={p.city} className="text-xs text-muted-foreground" /> : null}
+          </span>
+        ),
+      },
       { id: "joined", header: "Joined", cell: (p) => <Joined person={p} /> },
     ],
     [],
@@ -130,17 +151,26 @@ export function PeopleView() {
       </div>
       {people.isPending || pastEnd ? (
         <div className="border border-border">
-          <EntityTableSkeleton columns={COLUMNS} />
+          <EntityTableSkeleton columns={COLUMNS} wide />
         </div>
       ) : people.error ? (
-        <p role="alert" className="text-sm text-danger">{errorMessage(people.error)}</p>
+        <LoadFailed icon={UserRound} title="People did not load" error={people.error} onRetry={() => void people.refetch()} />
       ) : people.data.people.length === 0 ? (
         <div className="border border-border">
-          <EmptyState icon={UserRound} title={filtered ? "Nobody matches" : "Nobody is here yet"} text={filtered ? "Try another name, number, list or days." : "People appear here as soon as someone leaves their details on a product that is not open yet, or makes an account."} />
+          <EmptyState icon={UserRound} title={filtered ? "Nobody matches" : "Nobody is here yet"} text={filtered ? "Try another name, number, list or days." : "People appear here as soon as someone leaves their details on a product that is not open yet, or makes an account."}
+            action={
+              filtered ? (
+                <Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => go({ q: "", list: "", days: "", account: "", page: "" })}>
+                  Show everyone
+                </Button>
+              ) : undefined
+            }
+          />
         </div>
       ) : (
         <div className="border border-border">
           <EntityTable
+            wide
             label="People"
             columns={columns}
             rows={people.data.people}
@@ -150,8 +180,11 @@ export function PeopleView() {
               <button type="button" onClick={() => setOpen(p.id)} className="grid w-full gap-1 text-left">
                 <Contact person={p} />
                 <Lists person={p} />
-                <span className="text-xs text-muted-foreground">
-                  {[accountCardText(p), p.source || "Not known", p.contact_ok ? "Agreed to be contacted" : "Has not agreed", formatDateIst(new Date(p.joined_at))].join(", ")}
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                  <AccountMark person={p} />
+                  <SourceMark source={p.source} />
+                  {p.contact_ok ? <IconWords icon={CircleCheck} className="text-success">Agreed to contact</IconWords> : <IconWords icon={CircleMinus}>Not agreed</IconWords>}
+                  <IconWords icon={CalendarDays}>{formatDateIst(new Date(p.joined_at))}</IconWords>
                 </span>
               </button>
             )}

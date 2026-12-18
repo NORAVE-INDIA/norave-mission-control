@@ -32,6 +32,8 @@ export const productSummarySchema = z.object({
   has_unpublished_changes: z.boolean().default(false),
   /** How it is sold: notify, preorder or ready. */
   sell_state: z.string().default("notify"),
+  /** Names of the categories it is in, as the team sees them now. */
+  categories: z.array(z.string()).nullish(),
 });
 export type ProductSummary = z.infer<typeof productSummarySchema>;
 

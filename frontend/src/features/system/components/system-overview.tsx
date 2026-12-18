@@ -6,6 +6,7 @@ import { JobsCard } from "./jobs-card";
 import { PublishingQueueCard } from "./publishing-queue-card";
 import { ServicesCard } from "./services-card";
 import { ApiLatencyChart } from "./api-latency-chart";
+import { SystemReading } from "./system-reading";
 import { SystemStatusCard } from "./system-status-card";
 
 /**
@@ -21,6 +22,7 @@ export function SystemOverview({ full = false }: { full?: boolean }) {
       {full ? <ServicesCard className="lg:col-span-3" /> : null}
       <PublishingQueueCard className="lg:col-span-3" />
       {full ? <JobsCard className="lg:col-span-3" /> : null}
+      {full ? <SystemReading className="lg:col-span-3" /> : null}
     </div>
   );
 }

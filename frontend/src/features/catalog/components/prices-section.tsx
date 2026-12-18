@@ -121,7 +121,7 @@ export const PricesSection = memo(function PricesSection({ product, canPrice, ed
         </div>
       }
     >
-      <div className="grid gap-3">
+      <div className="grid grid-cols-1 gap-3">
         {!canPrice ? <p className="text-sm text-muted-foreground">{NO_RIGHTS}.</p> : null}
         <p role="status" aria-live="polite" className={notice ? "border border-border bg-surface px-4 py-3 text-sm text-foreground" : "sr-only"}>
           {notice}
@@ -130,7 +130,7 @@ export const PricesSection = memo(function PricesSection({ product, canPrice, ed
           <p className="py-4 text-sm text-muted-foreground">Create variants first. Prices belong to variants.</p>
         ) : (
           <div className="border border-border">
-            <EntityTable label="Prices by variant" columns={columns} rows={variants} rowKey={(v) => v.id} renderCard={cards} />
+            <EntityTable wide label="Prices by variant" columns={columns} rows={variants} rowKey={(v) => v.id} renderCard={cards} />
           </div>
         )}
       </div>

@@ -79,7 +79,7 @@ describe("QuickAddSheet", () => {
     await user.click(screen.getByRole("button", { name: "Amazon Web Services" }));
     expect(screen.getByLabelText("Who was paid")).toHaveValue("Amazon Web Services");
     expect(screen.getByRole("combobox", { name: "Category" })).toHaveTextContent("Software and tools");
-    expect(screen.getByRole("combobox", { name: "Paid with" })).toHaveTextContent("Card");
+    expect(screen.getByRole("radio", { name: "Card" })).toHaveAttribute("aria-checked", "true");
     await user.click(screen.getByRole("button", { name: "Add expense" }));
     const body = JSON.parse(String(calls.find((c) => c.init.method === "POST")!.init.body));
     expect(body).toMatchObject({ total_paise: 295000, vendor_name: "Amazon Web Services", category_id: "c-soft", paid_by: "partner", paid_by_partner: "p-a",

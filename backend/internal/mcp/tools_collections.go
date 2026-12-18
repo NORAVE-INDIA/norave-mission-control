@@ -147,6 +147,57 @@ var setCollectionProductsCard = Card{
 	},
 }
 
+var productCategoriesCard = Card{
+	Name: "product_categories", Title: "Read a product's categories", Part: "Catalog", Kind: Read, Perm: auth.PermCatalogView,
+	Does:    "Lists every category with whether this product is in it, whether it is in it on the store, and whether that waits for the category to be published.",
+	When:    "Use it to find a live product that is in no category, or before set_product_category.",
+	Returns: "every category with in, on_store and waiting.",
+	Screen:  "Products, open the product, Where it shows.",
+	Input:   object([]string{"id"}, map[string]any{"id": productIDInput}),
+	Covers:  []string{"GET /products/{id}/categories"},
+	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
+		id, err := idArg(args, "id", "product")
+		if err != nil {
+			return nil, err
+		}
+		return s.get(ctx, "/products/"+id+"/categories", nil)
+	},
+}
+
+var setProductCategoryCard = Card{
+	Name: "set_product_category", Title: "Put a product in a category", Part: "Catalog", Kind: Draft, Perm: auth.PermCatalogManage,
+	Does:    "Puts one product at the end of a category, or takes it out, without sending the category's whole list.",
+	When:    "A live category keeps the change in its draft: offer publish for the category to make it live.",
+	Returns: "every category with this product's place in it.",
+	Next:    "Offer publish for the category when waiting is true.",
+	Screen:  "Products, open the product, Where it shows.",
+	Input: object([]string{"id", "collection_id", "in"}, map[string]any{
+		"id":            productIDInput,
+		"collection_id": collectionIDInput,
+		"in":            map[string]any{"type": "boolean", "description": "true puts the product in the category, false takes it out."},
+	}),
+	Covers: []string{"PUT /products/{id}/categories/{collectionId}", "DELETE /products/{id}/categories/{collectionId}"},
+	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
+		id, err := idArg(args, "id", "product")
+		if err != nil {
+			return nil, err
+		}
+		col, err := idArg(args, "collection_id", "collection")
+		if err != nil {
+			return nil, err
+		}
+		in, ok := args["in"].(bool)
+		if !ok {
+			return nil, plainError("Send in: true to put the product in the category, or false to take it out.")
+		}
+		method := http.MethodDelete
+		if in {
+			method = http.MethodPut
+		}
+		return s.call(ctx, method, "/products/"+id+"/categories/"+col, nil, nil)
+	},
+}
+
 var getShareLinksCard = Card{
 	Name: "get_share_links", Title: "Read share links", Part: "Catalog", Kind: Read, Perm: auth.PermCatalogView,
 	Does:    "Lists the private links that share the lookbook or a collection: their key, whether they ask for an email, when they end and whether they work now. With an id and openings, who opened that link.",

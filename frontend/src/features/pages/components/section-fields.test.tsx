@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -13,7 +13,7 @@ import { sessionFor } from "@/features/catalog/test/fixtures";
 
 vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor("content.edit") }));
 
-const PRODUCTS = { items: [{ id: "x1", name: "Classic belt", slug: "classic-belt", status: "active", variant_count: 1, available_total: 3, stock_state: "ok", updated_at: "2026-11-01T10:00:00Z" }], total: 1, page: 1, size: 100 };
+const LINKS = { items: [{ kind: "product", label: "Classic belt", href: "/products/classic-belt" }] };
 
 /** Holds the section in state so typing shows, and reports the latest value. */
 function Harness({ start, errors = {}, seen }: { start: SectionValue; errors?: Record<string, string>; seen: (s: SectionValue) => void }) {
@@ -75,20 +75,18 @@ describe("section fields by type", () => {
     expect(screen.getByText("Fill in both.")).toBeInTheDocument();
   });
 
-  it("featured: picks a product by name from the store's products", async () => {
-    stubApi([(url) => (url.includes("/v1/products") ? ([200, PRODUCTS] as [number, unknown]) : undefined)]);
+  it("featured: picks a product by name and photo from the store's products", async () => {
+    stubApi([(url) => (url.includes("/v1/site/links") ? ([200, LINKS] as [number, unknown]) : undefined)]);
     const get = show("featured");
-    const trigger = screen.getByRole("combobox", { name: "Product" });
-    await waitFor(() => expect(trigger).toBeEnabled());
-    await userEvent.click(trigger);
-    await userEvent.click(await screen.findByRole("option", { name: /Classic belt/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Product/ }));
+    await userEvent.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: /Classic belt/ }));
     expect(get().productSlug).toBe("classic-belt");
   });
 
-  it("featured: keeps a product no longer on the store visible by its address", async () => {
-    stubApi([(url) => (url.includes("/v1/products") ? ([200, PRODUCTS] as [number, unknown]) : undefined)]);
+  it("featured: warns about a product no longer on the store", async () => {
+    stubApi([(url) => (url.includes("/v1/site/links") ? ([200, LINKS] as [number, unknown]) : undefined)]);
     show("featured", { productSlug: "old-boot" });
-    expect(await screen.findByText("Not in the list: old-boot")).toBeInTheDocument();
+    expect(await screen.findByText(/This piece is not on the store now/)).toBeInTheDocument();
   });
 
   it("products: one optional heading", () => {
@@ -103,6 +101,12 @@ describe("section fields by type", () => {
     show("band");
     expect(screen.getByText(/Nothing to write here/)).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+  });
+
+  it("trending: leads to Trending, where its pieces are chosen and ordered", () => {
+    stubApi([]);
+    show("trending");
+    expect(screen.getByRole("link", { name: /Choose and order its pieces in Trending/ })).toHaveAttribute("href", "/trending");
   });
 
   it("photo: the photograph with its focus steppers, a description and a caption", async () => {

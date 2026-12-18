@@ -7,12 +7,11 @@ import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { dayLabel } from "@/components/shared/date-field";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { DetailSheet } from "@/components/shared/detail-sheet";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { PxSelect } from "@/components/shared/px-select";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
@@ -24,7 +23,8 @@ import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 import { PO_STATES, type PO, type PORow, usePurchaseOrder, usePurchaseOrders } from "../api/purchase-orders";
-import { type Draft, PO_STATE_WORDS, POSheet } from "./po-sheet";
+import { PO_STATE_WORDS, POStateMarks } from "./po-marks";
+import { type Draft, POSheet } from "./po-sheet";
 import { RunningLowView } from "./running-low-view";
 
 // Running low (12c) sits beside the orders, for everyone who sees purchase orders.
@@ -34,15 +34,6 @@ const VIEWS = [
 ] as const;
 
 const STATE_ITEMS = [{ value: "", label: "Every state" }, ...PO_STATES.map((s) => ({ value: s, label: PO_STATE_WORDS[s] }))];
-
-function StateBadge({ r }: { r: Pick<PORow, "state" | "late"> }) {
-  return (
-    <span className="inline-flex flex-wrap gap-1">
-      <Badge variant={r.state === "ordered" ? "default" : r.state === "draft" ? "secondary" : "outline"}>{PO_STATE_WORDS[r.state]}</Badge>
-      {r.late ? <Badge variant="destructive">Late</Badge> : null}
-    </span>
-  );
-}
 
 function columnsFor(amounts: boolean): Column<PORow>[] {
   const cols: Column<PORow>[] = [
@@ -70,7 +61,7 @@ function columnsFor(amounts: boolean): Column<PORow>[] {
     { id: "pieces", header: "Pieces", className: "text-right", cell: (r) => <span className="text-sm tabular-nums">{r.pieces}</span> },
   ];
   if (amounts) cols.push({ id: "value", header: "Value", className: "text-right", cell: (r) => <span className="text-sm tabular-nums">{formatPaise(r.value_paise ?? 0)}</span> });
-  cols.push({ id: "state", header: "State", cell: (r) => <StateBadge r={r} /> });
+  cols.push({ id: "state", header: "State", cell: (r) => <POStateMarks r={r} /> });
   return cols;
 }
 
@@ -89,7 +80,7 @@ const POCard = memo(function POCard({ row, onOpen }: { row: PORow; onOpen: (id: 
       <span className="text-xs text-muted-foreground">
         {[row.batch_label, `${row.pieces} pieces`, row.expected_on ? `ready by ${dayLabel(row.expected_on)}` : ""].filter(Boolean).join(", ")}
       </span>
-      <StateBadge r={row} />
+      <POStateMarks r={row} />
     </button>
   );
 });
@@ -208,20 +199,25 @@ export function PurchaseOrdersView() {
           {list.isPending || pastEnd ? (
             <PurchaseOrdersSkeleton />
           ) : list.error ? (
-            <div className="grid gap-3">
-              <p role="alert" className="text-sm text-danger">
-                {errorMessage(list.error)}
-              </p>
-              <Button variant="outline" className="h-11 w-fit sm:h-9" onClick={() => void list.refetch()}>
-                Try again
-              </Button>
-            </div>
+            <LoadFailed icon={ClipboardList} title="The purchase orders did not load" error={list.error} onRetry={() => void list.refetch()} />
           ) : list.data.items.length === 0 ? (
             <div className="border border-border">
               <EmptyState
                 icon={ClipboardList}
                 title={filtered ? "No purchase order matches" : "No purchase orders yet"}
                 text={filtered ? "Try other words, or every state." : mayMake ? "Make the first with New purchase order." : "Purchase orders appear here once an owner, admin or finance makes one."}
+                action={
+                  filtered ? (
+                    <Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => go({ q: "", state: "", page: "" })}>
+                      Show every purchase order
+                    </Button>
+                  ) : mayMake ? (
+                    <Button className="h-11 gap-2 px-4 sm:h-9" onClick={() => { setOpen(null); setStart(undefined); setMaking((n) => n + 1); }}>
+                      <Plus aria-hidden strokeWidth={1.5} />
+                      New purchase order
+                    </Button>
+                  ) : undefined
+                }
               />
             </div>
           ) : (

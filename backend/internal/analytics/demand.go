@@ -2,12 +2,16 @@ package analytics
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
+	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
@@ -76,6 +80,16 @@ type DemandOption struct {
 	ThumbURL string `json:"thumb_url"`
 }
 
+// DemandFilter is one choice shoppers filtered a list by (19e): a price range, Deals, a sell state, a least discount,
+// in stock, a size or a colour, with how many visits set it. Query is that one choice as the store's own list address
+// takes it (store collection-query.ts queryString), so the team can open what shoppers saw.
+type DemandFilter struct {
+	Kind   string `json:"kind"`
+	Label  string `json:"label"`
+	Query  string `json:"query"`
+	Visits int    `json:"visits"`
+}
+
 // Demand is the answer of GET /analytics/demand.
 type Demand struct {
 	Threshold   int                `json:"threshold"`
@@ -83,6 +97,7 @@ type Demand struct {
 	Collections []DemandCollection `json:"collections"`
 	Products    []DemandProduct    `json:"products"`
 	Options     []DemandOption     `json:"options"`
+	Filters     []DemandFilter     `json:"filters"`
 }
 
 // TopProduct is the piece a group of visits opened most.
@@ -120,9 +135,14 @@ type Today struct {
 // audienceBy is every way the audience can be split.
 var audienceBy = map[string]bool{"source": true, "campaign": true, "city": true, "device": true, "hour": true, "weekday": true}
 
-// demandRange is the board's range: whole IST days, at most six months because raw events are kept that long.
+// demandRange is the range of Demand and the Funnel: whole IST days, at most six months because raw events are kept that long.
 func (s *Service) demandRange(from, to string) (time.Time, time.Time, error) {
 	f, t, err := s.dayRange(from, to)
+	var p *httpapi.Problem
+	if errors.As(err, &p) && p.Fields["to"] == overYear {
+		// These screens keep six months, so a range over a year is told their own limit.
+		return f, t, invalid(map[string]string{"to": tooLong})
+	}
 	if err != nil {
 		return f, t, err
 	}
@@ -162,11 +182,16 @@ func (s *Service) Demand(ctx context.Context, from, to string) (Demand, error) {
 	if err != nil {
 		return Demand{}, fmt.Errorf("rank options: %w", err)
 	}
+	filters, err := s.q.DemandFilters(ctx, dbq.DemandFiltersParams{FromAt: f, ToAt: t})
+	if err != nil {
+		return Demand{}, fmt.Errorf("rank filters: %w", err)
+	}
 	names, err := s.loadNames(ctx)
 	if err != nil {
 		return Demand{}, err
 	}
 	out := Demand{
+		Filters:     demandFilters(filters),
 		Threshold:   Threshold,
 		Totals:      DemandTotals{Visits: int(tot.Visits), ProductVisits: int(tot.ProductVisits), Joins: int(tot.Joins)},
 		Collections: make([]DemandCollection, 0, len(cols)),
@@ -331,4 +356,57 @@ func averageStars(n int64, avg float64) *float64 {
 	}
 	v := math.Round(avg*10) / 10
 	return &v
+}
+
+// demandFilters words each filter choice and gives its store address, leaving out any the store would not have sent.
+func demandFilters(rows []dbq.DemandFiltersRow) []DemandFilter {
+	out := make([]DemandFilter, 0, len(rows))
+	for _, r := range rows {
+		label, q := filterChoice(r.Kind, r.Value)
+		if label == "" {
+			continue
+		}
+		out = append(out, DemandFilter{Kind: r.Kind, Label: label, Query: q.Encode(), Visits: int(r.Visits)})
+	}
+	return out
+}
+
+// filterChoice is one filter choice in words, like the sentences on Live say it, and as the store's query string.
+func filterChoice(kind, value string) (string, url.Values) {
+	q := url.Values{}
+	switch kind {
+	case "size":
+		q.Set("size", value)
+		return "Size " + clip(value, 30), q
+	case "colour":
+		q.Set("colour", value)
+		return "Colour " + clip(value, 30), q
+	case "state":
+		if w := stateWords[value]; w != "" {
+			q.Set("state", value)
+			return upperFirst(w), q
+		}
+	case "offers":
+		q.Set("offers", "1")
+		return "Deals", q
+	case "available":
+		q.Set("available", "1")
+		return "In stock", q
+	case "discount":
+		if d, ok := num(value); ok && d >= 1 && d <= 100 {
+			q.Set("discount", strconv.Itoa(int(d)))
+			return fmt.Sprintf("At least %d%% off", int(d)), q
+		}
+	case "price":
+		lo, hi, _ := strings.Cut(value, "-")
+		if w := priceRange(lo, hi); w != "" {
+			for k, v := range map[string]string{"min_price": lo, "max_price": hi} {
+				if n, ok := num(v); ok && n > 0 && n <= maxFilterRupees {
+					q.Set(k, strconv.Itoa(int(n)))
+				}
+			}
+			return upperFirst(w), q
+		}
+	}
+	return "", nil
 }

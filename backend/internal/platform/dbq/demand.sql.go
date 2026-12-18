@@ -359,6 +359,73 @@ func (q *Queries) DemandCollections(ctx context.Context, arg DemandCollectionsPa
 	return items, nil
 }
 
+const demandFilters = `-- name: DemandFilters :many
+WITH f AS (
+  SELECT e.visit_id, e.props
+  FROM analytics.events e
+  JOIN analytics.visits v ON v.id = e.visit_id
+  WHERE v.started_at >= $1::timestamptz AND v.started_at < $2::timestamptz
+    AND e.name = 'filter'
+), picks AS (
+  SELECT visit_id, 'size'::text AS kind, btrim(x) AS value FROM f, regexp_split_to_table(COALESCE(props->>'size', ''), ',') AS x
+  UNION ALL
+  SELECT visit_id, 'colour', btrim(x) FROM f, regexp_split_to_table(COALESCE(props->>'colour', ''), ',') AS x
+  UNION ALL
+  SELECT visit_id, 'state', btrim(x) FROM f, regexp_split_to_table(COALESCE(props->>'state', ''), ',') AS x
+  UNION ALL
+  SELECT visit_id, 'offers', 'yes' FROM f WHERE props->>'offers' IN ('true', '1')
+  UNION ALL
+  SELECT visit_id, 'available', 'yes' FROM f WHERE props->>'available' IN ('true', '1')
+  UNION ALL
+  SELECT visit_id, 'discount', props->>'discount' FROM f WHERE props->>'discount' ~ '^[1-9][0-9]?$'
+  UNION ALL
+  -- A bound of 0 or an odd value is no bound, so "from ₹0 to ₹3,000" and "up to ₹3,000" count as one choice.
+  SELECT visit_id, 'price',
+         (CASE WHEN props->>'min_price' ~ '^[1-9][0-9]{0,6}$' THEN props->>'min_price' ELSE '' END) || '-' ||
+         (CASE WHEN props->>'max_price' ~ '^[1-9][0-9]{0,6}$' THEN props->>'max_price' ELSE '' END)
+  FROM f WHERE props->>'min_price' ~ '^[1-9][0-9]{0,6}$' OR props->>'max_price' ~ '^[1-9][0-9]{0,6}$'
+)
+SELECT kind::text AS kind, value::text AS value, count(DISTINCT visit_id)::bigint AS visits
+FROM picks
+WHERE value <> '' AND length(value) <= 60
+GROUP BY kind, value
+ORDER BY 3 DESC, kind, value
+LIMIT 40
+`
+
+type DemandFiltersParams struct {
+	FromAt time.Time `json:"from_at"`
+	ToAt   time.Time `json:"to_at"`
+}
+
+type DemandFiltersRow struct {
+	Kind   string `json:"kind"`
+	Value  string `json:"value"`
+	Visits int64  `json:"visits"`
+}
+
+// What shoppers filtered lists by (store collection-browser.tsx and the new search's Deals chip): each choice with how
+// many visits set it, most first. Sizes, colours and sell states arrive joined by commas; prices in whole rupees.
+func (q *Queries) DemandFilters(ctx context.Context, arg DemandFiltersParams) ([]DemandFiltersRow, error) {
+	rows, err := q.db.Query(ctx, demandFilters, arg.FromAt, arg.ToAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DemandFiltersRow{}
+	for rows.Next() {
+		var i DemandFiltersRow
+		if err := rows.Scan(&i.Kind, &i.Value, &i.Visits); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const demandOptions = `-- name: DemandOptions :many
 WITH picks AS (
   SELECT e.visit_id, e.props->>'slug' AS slug, 'size'::text AS kind, e.props->>'size' AS value

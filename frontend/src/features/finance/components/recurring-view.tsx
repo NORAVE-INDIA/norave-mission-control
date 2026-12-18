@@ -1,11 +1,11 @@
 "use client";
 
-import { CalendarSync, CircleStop, Pause, Pencil, Play, Plus, RefreshCw } from "lucide-react";
+import { CalendarSync, CircleStop, Pause, Pencil, Play, Plus } from "lucide-react";
 import { memo, useState } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { dayLabel } from "@/components/shared/date-field";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -150,18 +150,12 @@ export function RecurringView({ list, mayAdd, money }: Props) {
       {costs.isPending ? (
         <EntityTableSkeleton columns={6} rows={3} />
       ) : costs.error ? (
-        <div className="grid gap-3">
-          <p role="alert" className="text-sm text-danger">
-            {errorMessage(costs.error)}
-          </p>
-          <Button type="button" variant="outline" className="h-11 w-fit sm:h-9" onClick={() => void costs.refetch()}>
-            <RefreshCw aria-hidden strokeWidth={1.5} />
-            Try again
-          </Button>
+        <div className="border border-border">
+          <LoadFailed icon={CalendarSync} title="The recurring costs did not load" error={costs.error} onRetry={() => void costs.refetch()} />
         </div>
       ) : costs.data.items.length === 0 ? (
         <div className="border border-border">
-          <EmptyState icon={CalendarSync} title="No recurring costs yet" text={mayAdd ? "Add the domain, a tool or a subscription with New recurring cost." : "Recurring costs appear here once finance or a partner adds one."} />
+          <EmptyState icon={CalendarSync} title="No recurring costs yet" text={mayAdd ? "Add the domain, a tool or a subscription with New recurring cost." : "Recurring costs appear here once finance or a partner adds one."} action={mayAdd && !noPartners ? <Button className="h-11 px-4 sm:h-9" onClick={() => setEditing("new")}>New recurring cost</Button> : undefined} />
         </div>
       ) : (
         <EntityTable label="Recurring costs" columns={columns} rows={costs.data.items} rowKey={(r) => r.id} renderCard={card} />

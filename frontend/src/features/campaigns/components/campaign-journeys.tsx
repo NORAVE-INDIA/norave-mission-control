@@ -1,9 +1,11 @@
 "use client";
 
-import { memo, useMemo, useState } from "react";
+import { Hourglass, Mail, Power, PowerOff, UsersRound, Zap, type LucideIcon } from "lucide-react";
+import { createElement, memo, useMemo, useState } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { PxSelect } from "@/components/shared/px-select";
+import { StateMark } from "@/components/shared/state-mark";
 import { Button } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { NewsPart } from "@/features/news/components/news-bits";
@@ -50,13 +52,15 @@ export function journeyResults(j: Pick<Journey, "sent" | "waiting" | "unsubscrib
   return parts.join(" ");
 }
 
-/** A step of the flow: a dot on the line, its label and what happens. */
-function FlowStep({ label, children, last = false }: { label: string; children: React.ReactNode; last?: boolean }) {
+/** A step of the flow: its icon on the line, its label and what happens (E10c: the icon says which step at a glance). */
+function FlowStep({ icon, label, children, last = false }: { icon: LucideIcon; label: string; children: React.ReactNode; last?: boolean }) {
   return (
-    <li className="grid grid-cols-[1rem_1fr] gap-x-3 pb-3 last:pb-0">
-      <span aria-hidden className="relative flex justify-center pt-1.5">
-        <span className="size-2 rounded-full bg-foreground" />
-        {last ? null : <span className="absolute top-4 -bottom-3 w-px bg-border" />}
+    <li className="grid grid-cols-[1.75rem_1fr] gap-x-3 pb-3 last:pb-0">
+      <span aria-hidden className="relative flex justify-center">
+        <span className="relative z-10 grid size-7 place-items-center border border-border bg-background text-muted-foreground">
+          {createElement(icon, { className: "size-3.5", strokeWidth: 1.5 })}
+        </span>
+        {last ? null : <span className="absolute top-7 -bottom-3 w-px bg-border" />}
       </span>
       <span className="grid min-w-0 gap-0.5">
         <span className="text-xs tracking-label text-muted-foreground uppercase">{label}</span>
@@ -72,21 +76,25 @@ const JourneyCard = memo(function JourneyCard({ j, canEdit, canSwitch, busy, act
   const choices = useMemo(() => waitChoices(j).map((h) => ({ value: String(h), label: waitText({ ...j, wait_hours: h }) })), [j]);
   return (
     <li className="flex flex-col gap-4 border border-border p-4">
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <h3 className="font-display text-base leading-snug">{j.title}</h3>
-        <span className={cn("shrink-0 text-xs tracking-label uppercase", j.on ? "text-foreground" : "text-muted-foreground")}>{j.on ? "On" : "Off"}</span>
+        {j.on ? (
+          <StateMark icon={Power} tone="good" className="shrink-0">On</StateMark>
+        ) : (
+          <StateMark icon={PowerOff} tone="off" className="shrink-0">Off</StateMark>
+        )}
       </div>
       <ol aria-label={`How ${j.title} works`}>
-        <FlowStep label="When">{j.when}</FlowStep>
-        <FlowStep label="Wait">
+        <FlowStep icon={Zap} label="When">{j.when}</FlowStep>
+        <FlowStep icon={Hourglass} label="Wait">
           {j.max_wait > 0 && canEdit ? (
             <PxSelect label={`Wait before the ${j.title} email`} value={String(j.wait_hours)} items={choices} disabled={busy} onChange={(v) => acts.onWait(j, Number(v))} className="h-11 w-44 sm:h-9" />
           ) : (
             waitText(j)
           )}
         </FlowStep>
-        <FlowStep label="Only to">{j.who}</FlowStep>
-        <FlowStep label="Email" last>
+        <FlowStep icon={UsersRound} label="Only to">{j.who}</FlowStep>
+        <FlowStep icon={Mail} label="Email" last>
           <span className="font-medium break-words">
             <SubjectLine text={j.words.subject} />
           </span>

@@ -157,8 +157,8 @@ export function RecurringSheet({ cost, list, money, onClose, onSaved }: Props) {
           <FormField id="rec-day" label="Day of the month" error={fields.day_of_month}>
             <PxSelect id="rec-day" value={String(draft.day_of_month)} onChange={(v) => set("day_of_month", Number(v))} invalid={Boolean(fields.day_of_month)} items={DAYS} className="h-11 sm:h-9" />
           </FormField>
-          <FormField id="rec-mode" label="How it is paid" error={fields.payment_mode}>
-            <PxSelect id="rec-mode" value={draft.payment_mode} onChange={(v) => set("payment_mode", v)} items={PAY_MODES} className="h-11 sm:h-9" />
+          <FormField id="rec-mode" label="How it is paid" error={fields.payment_mode} className="sm:col-span-2">
+            <ChoiceToggle label="How it is paid" options={PAY_MODES} value={draft.payment_mode} onChange={(v) => set("payment_mode", v)} describedBy={fields.payment_mode ? "rec-mode-error" : undefined} className="grid-cols-2 sm:grid-cols-3" />
           </FormField>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">

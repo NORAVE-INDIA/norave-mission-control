@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -7,13 +7,15 @@ import { sessionFor } from "@/features/catalog/test/fixtures";
 import { stubApi } from "@/test/api-mock";
 
 import { siteSchema, type Site } from "../api/schemas";
+import { goTo } from "@/test/next-nav";
+
 import { SiteEditor } from "./site-editor";
 
 let granted: string[] = [];
 vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor(...granted) }));
 // The Blinking Dot on the design card reads the news feed; these tests count calls to the server, so it stays quiet.
 vi.mock("@/features/news/api/hooks", () => ({ useNews: () => ({ data: undefined }), useMarkSeen: () => ({ mutate: vi.fn() }) }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/site", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", async () => (await import("@/test/next-nav")).nav);
 
 const FRAME = { dock_home: "Home", dock_offers: "Offers", dock_bag: "Bag", search_label: "Search", search_placeholder: "Search the store", promise_1: "Free delivery on every order", promise_2: "One free size exchange", promise_3: "Full refund until it leaves us", code_arrived: "is with you, and comes off at checkout" };
 
@@ -32,6 +34,7 @@ function show(s: Site) {
 const saved = (calls: { url: string; init: RequestInit }[]) => JSON.parse(String(calls.find((c) => c.url.endsWith("/v1/site/draft"))?.init.body));
 
 beforeEach(() => {
+  goTo("/site?part=mode");
   granted = ["content.view", "content.edit", "publish.run", "store.design"];
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -62,7 +65,8 @@ describe("store design (Phase 19a)", () => {
     expect(within(card).getByRole("radio", { name: "New store" })).toBeChecked();
     expect(within(card).getByRole("radio", { name: "Everyone" })).toBeChecked();
     expect(within(card).getByText("Only owners and admins change the store design.")).toBeInTheDocument();
-    await user.type(within(screen.getByRole("region", { name: "New store words" })).getByRole("textbox", { name: /Bag button/ }), "Basket");
+    act(() => goTo("/site?part=words"));
+    await user.type(within(await screen.findByRole("region", { name: "New store words" })).getByRole("textbox", { name: /Bag button/ }), "Basket");
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await vi.waitFor(() => expect(calls.some((c) => c.url.endsWith("/v1/site/draft"))).toBe(true));
     expect(saved(calls)).not.toHaveProperty("design");
@@ -81,6 +85,7 @@ describe("store design (Phase 19a)", () => {
 });
 
 describe("new store words (Phase 19c)", () => {
+  beforeEach(() => goTo("/site?part=words"));
   it("shows the store's words faintly, saves a typed one trimmed and empty ones as empty", async () => {
     const user = userEvent.setup();
     const { calls } = stubApi([(url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? [200, site()] : undefined)]);
@@ -89,7 +94,7 @@ describe("new store words (Phase 19c)", () => {
     await user.type(within(card).getByRole("textbox", { name: /Search bar/ }), "  Find a piece ");
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await vi.waitFor(() => expect(calls.some((c) => c.url.endsWith("/v1/site/draft"))).toBe(true));
-    expect(saved(calls).frame).toEqual({ dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "Find a piece", promise_1: "", promise_2: "", promise_3: "", code_arrived: "", stock_low: "", stock_left: "", offer_ends: "" });
+    expect(saved(calls).frame).toEqual({ dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "Find a piece", promise_1: "", promise_2: "", promise_3: "", code_arrived: "", stock_low: "", stock_left: "", offer_ends: "", delivery_1: "", delivery_2: "", delivery_3: "", delivery_4: "", delivery_read: "" });
   });
 
   it("refuses words longer than the store keeps, before saving", async () => {
@@ -112,6 +117,7 @@ describe("new store words (Phase 19c)", () => {
 });
 
 describe("highlight (Phase 19b)", () => {
+  beforeEach(() => goTo("/site?part=look"));
   it("picks ink and saves it with the greys", async () => {
     const user = userEvent.setup();
     const { calls } = stubApi([(url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? [200, site({ theme: { greys: "neutral", accent: "ink" } })] : undefined)]);

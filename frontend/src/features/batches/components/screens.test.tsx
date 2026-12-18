@@ -17,7 +17,8 @@ vi.mock("@/features/auth/components/session-provider", () => ({
   }),
 }));
 const push = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn() }), usePathname: () => "/batches", useSearchParams: () => new URLSearchParams() }));
+let search = new URLSearchParams();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn() }), usePathname: () => "/batches", useSearchParams: () => search }));
 
 const batch = (over: Record<string, unknown> = {}) => ({
   id: "b1",
@@ -68,6 +69,7 @@ function show(ui: React.ReactNode) {
 beforeEach(() => {
   role = "owner";
   push.mockReset();
+  search = new URLSearchParams();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -96,6 +98,39 @@ describe("Batches", () => {
     stubApi([(url) => (url.includes("/v1/batches?") ? [200, { items: [], total: 0, page: 1, size: 20, totals: { open: 0, reserved: 0, due: 0 } }] : undefined)]);
     show(<BatchesView />);
     expect(await screen.findByText("No batches yet")).toBeInTheDocument();
+  });
+
+  it("opens each tile's own list, says when it is empty and goes back to every batch", async () => {
+    search = new URLSearchParams("show=due");
+    window.history.replaceState(null, "", "/batches?show=due");
+    const { calls } = stubApi([(url) => (url.includes("/v1/batches?") ? [200, { items: [], total: 0, page: 1, size: 20, show: "due", totals: { open: 2, reserved: 9, due: 0 } }] : undefined)]);
+    show(<BatchesView />);
+    expect(await screen.findByText("Nothing is due soon")).toBeInTheDocument();
+    expect(calls.some((c) => c.url.includes("show=due"))).toBe(true);
+    expect(screen.getByRole("link", { name: /Open now/ })).toHaveAttribute("href", "/batches?show=open");
+    expect(screen.getByRole("link", { name: /Pieces reserved/ })).toHaveAttribute("href", "/batches?show=moving");
+    expect(screen.getByRole("button", { name: "Due in 3 days or late" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(screen.getByRole("button", { name: "Show every batch" }));
+    expect(window.location.search).toBe("");
+  });
+
+  it("never shows a page of another list under the chosen chip, only its skeleton, while the tiles stay", async () => {
+    search = new URLSearchParams("show=open");
+    // The answer names the list it is (every batch here), as a page kept from before a tile was tapped would.
+    stubApi([(url) => (url.includes("/v1/batches?") ? [200, { items: [batch()], total: 1, page: 1, size: 20, show: "", totals: { open: 1, reserved: 12, due: 0 } }] : undefined)]);
+    show(<BatchesView />);
+    expect(await screen.findByText("12")).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Batches" })).toBeNull();
+    expect(screen.queryByText("Ranch Hat")).toBeNull();
+  });
+
+  it("lists every batch for a show it does not know, never sending it on", async () => {
+    search = new URLSearchParams("show=late");
+    const { calls } = stubApi([(url) => (url.includes("/v1/batches?") ? [200, { items: [batch()], total: 1, page: 1, size: 20, totals: { open: 1, reserved: 12, due: 0 } }] : undefined)]);
+    show(<BatchesView />);
+    expect(await screen.findByRole("table", { name: "Batches" })).toBeInTheDocument();
+    expect(calls.some((c) => c.url.includes("show="))).toBe(false);
+    expect(screen.getByRole("button", { name: "Every batch" })).toHaveAttribute("aria-pressed", "true");
   });
 });
 

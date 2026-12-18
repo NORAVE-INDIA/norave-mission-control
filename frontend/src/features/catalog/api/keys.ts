@@ -7,6 +7,8 @@ export const productKeys = {
   list: (filters: ProductFilters) => [...productKeys.lists(), filters] as const,
   details: () => [...productKeys.all, "detail"] as const,
   detail: (id: string) => [...productKeys.details(), id] as const,
+  /** The categories a product is in (E2b). Under products, so a category save or a publish refreshes it. */
+  categories: (id: string) => [...productKeys.all, "categories", id] as const,
 };
 
 export const collectionKeys = {

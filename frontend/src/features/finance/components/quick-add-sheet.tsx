@@ -4,6 +4,7 @@ import { Factory, History, Tag } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 
+import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { DateField, todayIst } from "@/components/shared/date-field";
 import { DetailSheet } from "@/components/shared/detail-sheet";
 import { FormField, fieldProps } from "@/components/shared/form-field";
@@ -288,8 +289,8 @@ export function QuickAddSheet({ list, onClose, onAdded, onMore, onOpenOther }: P
             <FormField id="qa-day" label="Day" error={fields.expense_date} hint={fromBillHint("day")}>
               <DateField id="qa-day" label="Day" value={day} max={todayIst()} onChange={(v) => { touched(); mine("day"); setDay(v); }} invalid={Boolean(fields.expense_date)} />
             </FormField>
-            <FormField id="qa-mode" label="Paid with" error={fields.payment_mode}>
-              <PxSelect id="qa-mode" value={payMode} onChange={(v) => { touched(); setPayMode(v); }} items={[...PAY_MODES]} className="h-11 sm:h-9" />
+            <FormField id="qa-mode" label="Paid with" error={fields.payment_mode} className="col-span-2">
+              <ChoiceToggle label="Paid with" options={PAY_MODES} value={payMode} onChange={(v) => { touched(); setPayMode(v); }} describedBy={fields.payment_mode ? "qa-mode-error" : undefined} className="grid-cols-2 sm:grid-cols-3" />
             </FormField>
           </div>
           {usual.length ? (

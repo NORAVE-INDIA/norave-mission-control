@@ -58,7 +58,7 @@ describe("the pages list", () => {
     stubApi([getSite([200, site({ pages: { home: { sections: [] }, list: [] } })])]);
     show();
     expect(await screen.findByText(/No other pages yet/)).toBeInTheDocument();
-    expect(screen.getByText(/Uses the home text from Site content/)).toBeInTheDocument();
+    expect(screen.getByText(/Uses the home text set in Site/)).toBeInTheDocument();
   });
 
   it("offers a retry when it did not load", async () => {
@@ -92,6 +92,23 @@ describe("the pages list", () => {
     expect(body.pages.list).toHaveLength(2);
     expect(body.pages.list[1]).toMatchObject({ slug: "shipping-and-returns", title: "Shipping and returns", hidden: true, sections: [] });
     expect(push).toHaveBeenCalledWith(`/pages/${body.pages.list[1].id}`);
+  });
+
+  it("starts a common page in one tap and hides the starts already made", async () => {
+    const user = userEvent.setup();
+    const { calls } = stubApi([getSite([200, site()]), (url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? ([200, site({ draft_revision: 4 })] as [number, unknown]) : undefined)]);
+    show();
+    await user.click(await screen.findByRole("button", { name: "New page" }));
+    const starts = screen.getByRole("group", { name: "Start from" });
+    expect(within(starts).queryByRole("button", { name: "Our story" })).not.toBeInTheDocument();
+    await user.click(within(starts).getByRole("button", { name: "Size guide" }));
+    expect(screen.getByLabelText("Title")).toHaveValue("Size guide");
+    expect(screen.getByLabelText("Web address")).toHaveValue("size-guide");
+    expect(within(starts).getByRole("button", { name: "Size guide" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "Create page" }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    const body = JSON.parse(String(calls.find((c) => c.init.method === "PUT")?.init.body));
+    expect(body.pages.list[1]).toMatchObject({ slug: "size-guide", title: "Size guide", hidden: true, sections: [] });
   });
 
   it("refuses a reserved or taken address without calling the server", async () => {

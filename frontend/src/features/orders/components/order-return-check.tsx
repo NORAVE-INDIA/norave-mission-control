@@ -1,9 +1,9 @@
 "use client";
 
-import { Camera, PackageCheck, PackageX, ScanLine, X } from "lucide-react";
+import { Camera, Footprints, MessageCircleQuestion, PackageCheck, PackageX, ScanLine, Tag, TriangleAlert, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
-import { ChoiceToggle } from "@/components/shared/choice-toggle";
+import { ChoiceToggle, type ChoiceOption } from "@/components/shared/choice-toggle";
 import { FormModal } from "@/components/shared/form-modal";
 import { PxSelect } from "@/components/shared/px-select";
 import { Button } from "@/components/ui/button";
@@ -31,11 +31,11 @@ type Outcome = "fine" | "not_fine";
 /** The steps of a request whose pieces may be checked in. */
 const COMING_BACK = new Set<Request["state"]>(["approved", "pickup_booked", "on_its_way", "arrived"]);
 
-const WHYS = [
-  { value: "worn", label: "Worn" },
-  { value: "tags_off", label: "Tags taken off" },
-  { value: "damaged", label: "Damaged" },
-  { value: "other", label: "Something else" },
+const WHYS: ChoiceOption<string>[] = [
+  { value: "worn", label: "Worn", icon: Footprints },
+  { value: "tags_off", label: "Tags taken off", icon: Tag },
+  { value: "damaged", label: "Damaged", icon: TriangleAlert },
+  { value: "other", label: "Something else", icon: MessageCircleQuestion },
 ];
 const whyWord = (why: string) => WHYS.find((w) => w.value === why)?.label.toLowerCase() ?? "not fine";
 const pieces = (n: number) => (n === 1 ? "1 piece" : `${n} pieces`);
@@ -137,12 +137,12 @@ function CheckForm({ order, request, piece, onClose, onDone }: { order: OrderDet
       {outcome === "not_fine" ? (
         <>
           <div className="grid gap-1.5">
-            <Label htmlFor={`${id}-w`}>What is wrong</Label>
-            <PxSelect id={`${id}-w`} label="What is wrong" value={why} items={WHYS} placeholder="Choose why" onChange={(v) => {
+            <span aria-hidden className="text-sm leading-none font-medium">What is wrong</span>
+            <ChoiceToggle label="What is wrong" options={WHYS} value={why} onChange={(v) => {
                 setWhy(v);
                 setErrors((e) => ({ ...e, why: "" }));
               }}
-              disabled={busy} invalid={!!errors.why} describedBy={`${id}-wn`} className="h-11 sm:h-9" />
+              disabled={busy} describedBy={`${id}-wn`} />
             <FieldNote id={`${id}-wn`} error={errors.why} />
           </div>
           <div className="grid gap-1.5">

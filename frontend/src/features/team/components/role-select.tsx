@@ -1,7 +1,11 @@
 "use client";
 
+import { Crown, Eye, PenLine, ReceiptText, ShieldCheck, Truck } from "lucide-react";
+
+import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { ROLE_HINT, ROLE_LABEL, ROLES, type Role } from "@/features/auth/api/schemas";
-import { PxSelect } from "@/components/shared/px-select";
+
+const ICONS = { owner: Crown, admin: ShieldCheck, editor: PenLine, operations: Truck, finance: ReceiptText, viewer: Eye } as const;
 
 type RoleSelectProps = {
   id: string;
@@ -10,19 +14,14 @@ type RoleSelectProps = {
   /** Roles the person choosing is allowed to give. */
   allowed: readonly Role[];
   disabled?: boolean;
+  /** Reads out the field's error (`<id>-error`) with the choice. */
   invalid?: boolean;
-  describedBy?: string;
 };
 
-/** The roles the person may give, each with a line saying what it is for. */
-export function RoleSelect({ id, value, onChange, allowed, disabled, invalid, describedBy }: RoleSelectProps) {
-  const items = ROLES.filter((r) => allowed.includes(r)).map((r) => ({ value: r, label: ROLE_LABEL[r], description: ROLE_HINT[r] }));
-  return (
-    <div className="flex flex-col gap-1.5">
-      <PxSelect id={id} value={value} items={items} disabled={disabled} invalid={invalid} describedBy={describedBy} onChange={(v) => onChange(v as Role)} />
-      <p className="text-xs text-muted-foreground">{ROLE_HINT[value]}</p>
-    </div>
-  );
+/** The roles the person may give as cards (E8f), each saying what it is for, so the choice is made with the reason in view. */
+export function RoleSelect({ id, value, onChange, allowed, disabled, invalid }: RoleSelectProps) {
+  const options = ROLES.filter((r) => allowed.includes(r)).map((r) => ({ value: r, label: ROLE_LABEL[r], description: ROLE_HINT[r], icon: ICONS[r] }));
+  return <ChoiceToggle label="Role" options={options} value={value} onChange={onChange} disabled={disabled} describedBy={invalid ? `${id}-error` : undefined} className="grid-cols-1 sm:grid-cols-2" />;
 }
 
 /** Owners can give any role. Everyone else cannot give the owner role. */
