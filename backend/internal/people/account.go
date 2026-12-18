@@ -61,8 +61,21 @@ type Account struct {
 	TermsAcceptedAt *time.Time  `json:"terms_accepted_at"`
 	ContactOKAt     *time.Time  `json:"contact_ok_at"`
 	PhotoURL        string      `json:"photo_url"`
+	About           About       `json:"about"`
 	Devices         []Device    `json:"devices"`
 	Bag             *AccountBag `json:"bag"`
+}
+
+// About is what the person told the store's welcome (onboarding), every part optional: a birthday as day and month
+// (0 when not given), an age range (18-24 to 55+), a gender (woman, man, another, rather_not_say) and their picture:
+// "set:<name>" for a NORAVÉ picture, "upload" for their own photo (GET /people/{id}/photo), "initial", or "" for
+// Google's photo when they have one.
+type About struct {
+	BirthDay   int    `json:"birth_day"`
+	BirthMonth int    `json:"birth_month"`
+	AgeRange   string `json:"age_range"`
+	Gender     string `json:"gender"`
+	Picture    string `json:"picture"`
 }
 
 // AccountCounts is the Accounts card on the dashboard.
@@ -115,6 +128,7 @@ func (s *Service) accountOf(ctx context.Context, r dbq.PeopleGetRow) (*Account, 
 		Google: r.HasGoogle, PasswordSetAt: timeOrNil(r.PasswordSetAt), BlockedAt: timeOrNil(r.SignInBlockedAt),
 		TermsAcceptedAt: timeOrNil(r.TermsAcceptedAt), ContactOKAt: timeOrNil(r.ContactOkAt),
 		PhotoURL: googlePhoto(r.PhotoUrl), Devices: []Device{},
+		About:    About{BirthDay: int(r.BirthDay), BirthMonth: int(r.BirthMonth), AgeRange: r.AgeRange, Gender: r.Gender, Picture: r.Picture},
 	}
 	devices, err := s.q.PeopleDevices(ctx, r.ID)
 	if err != nil {
@@ -139,6 +153,23 @@ func (s *Service) accountOf(ctx context.Context, r dbq.PeopleGetRow) (*Account, 
 		}
 	}
 	return a, nil
+}
+
+// Photo is the photo a person chose as their store account picture; PERSON_NOT_FOUND when there is none (they chose
+// another picture, never gave one, or are not here).
+func (s *Service) Photo(ctx context.Context, id string) ([]byte, error) {
+	missing := notFound("PERSON_NOT_FOUND", "That person has no photo.")
+	if !uuidRe.MatchString(id) {
+		return nil, missing
+	}
+	b, err := s.q.PeoplePhoto(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, missing
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the photo of the person: %w", err)
+	}
+	return b, nil
 }
 
 // needAccount checks, inside the transaction, that the person exists and has an account: 404 when there is no such

@@ -406,9 +406,14 @@ SELECT c.id::text AS id, COALESCE(c.phone, '')::text AS phone, COALESCE(c.email:
        -- review requests choice (8d, on until they say no).
        (c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c.contact_ok_at IS NOT NULL)))::boolean AS new_batches,
        COALESCE(c.signup_at, c.contact_ok_at) AS new_batches_at, c.offers_ok::boolean AS offers_ok, c.offers_ok_at,
-       c.reviews_ok::boolean AS reviews_ok, c.reviews_ok_at
+       c.reviews_ok::boolean AS reviews_ok, c.reviews_ok_at,
+       -- Onboarding (store O2, O3): what they told the store's welcome, every part optional. Never the photo itself.
+       COALESCE(pr.birth_day, 0)::int AS birth_day, COALESCE(pr.birth_month, 0)::int AS birth_month,
+       COALESCE(pr.age_range, '')::text AS age_range, COALESCE(pr.gender, '')::text AS gender,
+       COALESCE(pr.picture, '')::text AS picture
 FROM commerce.customers c
 LEFT JOIN analytics.visits v ON v.id = c.first_visit_id
+LEFT JOIN commerce.customer_profiles pr ON pr.customer_id = c.id
 WHERE c.id = $1::uuid AND c.anonymised_at IS NULL
 `
 
@@ -438,6 +443,11 @@ type PeopleGetRow struct {
 	OffersOkAt      pgtype.Timestamptz `json:"offers_ok_at"`
 	ReviewsOk       bool               `json:"reviews_ok"`
 	ReviewsOkAt     pgtype.Timestamptz `json:"reviews_ok_at"`
+	BirthDay        int32              `json:"birth_day"`
+	BirthMonth      int32              `json:"birth_month"`
+	AgeRange        string             `json:"age_range"`
+	Gender          string             `json:"gender"`
+	Picture         string             `json:"picture"`
 }
 
 // One person with their account (S8b-4): never a token, a password or Google's account number.
@@ -470,6 +480,11 @@ func (q *Queries) PeopleGet(ctx context.Context, id string) (PeopleGetRow, error
 		&i.OffersOkAt,
 		&i.ReviewsOk,
 		&i.ReviewsOkAt,
+		&i.BirthDay,
+		&i.BirthMonth,
+		&i.AgeRange,
+		&i.Gender,
+		&i.Picture,
 	)
 	return i, err
 }
@@ -958,6 +973,21 @@ func (q *Queries) PeopleOrders(ctx context.Context, id string) ([]PeopleOrdersRo
 		return nil, err
 	}
 	return items, nil
+}
+
+const peoplePhoto = `-- name: PeoplePhoto :one
+SELECT pr.photo
+FROM commerce.customer_profiles pr
+JOIN commerce.customers c ON c.id = pr.customer_id
+WHERE pr.customer_id = $1::uuid AND pr.picture = 'upload' AND pr.photo IS NOT NULL AND c.anonymised_at IS NULL
+`
+
+// The photo a person gave the store as their account picture (store O3), only while it is their chosen picture.
+func (q *Queries) PeoplePhoto(ctx context.Context, id string) ([]byte, error) {
+	row := q.db.QueryRow(ctx, peoplePhoto, id)
+	var photo []byte
+	err := row.Scan(&photo)
+	return photo, err
 }
 
 const peopleProductsViewed = `-- name: PeopleProductsViewed :many

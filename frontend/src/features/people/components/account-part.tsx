@@ -8,13 +8,13 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { useSession } from "@/features/auth/components/session-provider";
 import { useTransientMessage } from "@/hooks/use-transient-message";
-import { ApiError, errorMessage } from "@/lib/api/client";
+import { ApiError, apiUrl, errorMessage } from "@/lib/api/client";
 import { formatDateIst, formatDateTime } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 
 import { type AccountAction, useAccountAction } from "../api/hooks";
 import type { Account, BagLine, Device } from "../api/schemas";
-import { ACCOUNT_ACTIONS_REFUSED, methodText, piecesText, waysInText } from "../lib/people";
+import { aboutText, ACCOUNT_ACTIONS_REFUSED, methodText, piecesText, pictureOf, waysInText } from "../lib/people";
 import { Fact } from "./fact";
 
 const ASK: Record<AccountAction, { title: string; description: string; confirm: string; pending: string; done: string }> = {
@@ -44,13 +44,13 @@ const ASK: Record<AccountAction, { title: string; description: string; confirm: 
 /** Answers that mean the sheet was out of date, not that something broke. */
 const STALE = new Set(["ALREADY_BLOCKED", "NOT_BLOCKED", "NO_ACCOUNT"]);
 
-/** The Google photo, or the first letter of the name or email in a circle. The photo loads without telling Google
- * which page asked for it. */
-function Avatar({ photo, name }: { photo: string; name: string }) {
-  const [broken, setBroken] = useState(false);
-  if (photo && !broken) {
+/** The picture the account shows on the store (a NORAVÉ picture, their own photo or Google's), or the first letter of
+ * the name or email in a circle. A photo loads without telling Google which page asked for it. */
+function Avatar({ photo, name }: { photo: string | null; name: string }) {
+  const [broken, setBroken] = useState("");
+  if (photo && broken !== photo) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={photo} alt="" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="size-10 shrink-0 rounded-full border border-border object-cover" />;
+    return <img src={photo} alt="" referrerPolicy="no-referrer" onError={() => setBroken(photo)} className="size-10 shrink-0 rounded-full border border-border object-cover" />;
   }
   return (
     <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full border border-border bg-muted font-display text-base text-foreground uppercase">
@@ -96,11 +96,12 @@ export function AccountPart({ personId, name, account }: { personId: string; nam
   const blocked = account.blocked_at !== null;
   const last = account.last_sign_in_at ? `${formatDateTime(new Date(account.last_sign_in_at))} ${methodText(account.last_method)}`.trim() : "Not yet";
   const ask = asking ? ASK[asking] : null;
+  const about = aboutText(account.about);
 
   return (
     <section aria-labelledby="account-heading" className="border-b border-border p-4 sm:p-5">
       <div className="mb-4 flex items-center gap-3">
-        <Avatar photo={account.photo_url} name={name} />
+        <Avatar photo={pictureOf(account, apiUrl(`/v1/people/${encodeURIComponent(personId)}/photo`))} name={name} />
         <div className="grid min-w-0">
           <h3 id="account-heading" className="flex items-center gap-2 truncate text-sm font-medium text-foreground"><TitleIcon icon={UserRound} />{name || "Account"}</h3>
           <p className={blocked ? "text-xs font-medium text-danger" : "text-xs text-muted-foreground"}>
@@ -114,6 +115,9 @@ export function AccountPart({ personId, name, account }: { personId: string; nam
         <Fact label="Signs in with" value={waysInText(account)} />
         <Fact label="Bag now" value={account.bag ? `${piecesText(account.bag.pieces)}${account.bag.value_paise > 0 ? `, ${formatPaise(account.bag.value_paise)}` : ""}` : "Empty"} />
         {account.terms_accepted_at ? <Fact label="Terms accepted" value={formatDateIst(new Date(account.terms_accepted_at))} /> : null}
+        <Fact label="Birthday" value={about.birthday} />
+        <Fact label="Age" value={about.age} />
+        <Fact label="Gender" value={about.gender} />
       </dl>
       {account.bag && account.bag.lines.length > 0 ? (
         <>

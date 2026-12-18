@@ -79,6 +79,33 @@ export function piecesText(n: number): string {
 }
 
 /** The line beside the account buttons for someone who may look but not act. */
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const AGES: Record<string, string> = { "18-24": "18 to 24", "25-34": "25 to 34", "35-44": "35 to 44", "45-54": "45 to 54", "55+": "55 and over" };
+const GENDERS: Record<string, string> = { woman: "Woman", man: "Man", another: "Another", rather_not_say: "Rather not say" };
+const PICTURE_NAMES = new Set(["hat", "buckle", "spur", "saddle", "horizon", "lasso", "boot", "leather", "feather", "concho", "cactus", "diamond"]);
+
+/** What a person told the store's welcome, as words; "Not given" for each part they left out. */
+export function aboutText(a: Account["about"]): { birthday: string; age: string; gender: string } {
+  const month = MONTHS[a.birth_month - 1];
+  return {
+    birthday: a.birth_day > 0 && month ? `${a.birth_day} ${month}` : "Not given",
+    age: AGES[a.age_range] ?? "Not given",
+    gender: GENDERS[a.gender] ?? "Not given",
+  };
+}
+
+/**
+ * Which picture a person's account shows on the store: a NORAVÉ picture (Mission Control's own copy), their own photo
+ * (read through the people route), their Google photo, or their initial (null).
+ */
+export function pictureOf(a: Pick<Account, "about" | "photo_url">, ownPhoto: string): string | null {
+  const p = a.about.picture;
+  if (p.startsWith("set:") && PICTURE_NAMES.has(p.slice(4))) return `/avatars/${p.slice(4)}.webp`;
+  if (p === "upload") return ownPhoto;
+  if (p === "" && a.photo_url) return a.photo_url;
+  return null;
+}
+
 export const ACCOUNT_ACTIONS_REFUSED = "Only owners and admins sign a shopper out or block them.";
 
 /** The kind of list in a word. */
