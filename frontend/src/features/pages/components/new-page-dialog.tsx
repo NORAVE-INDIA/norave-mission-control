@@ -102,7 +102,7 @@ export function NewPageDialog({ open, onOpenChange, taken, pending, error, onCre
           }}
         />
       </FormField>
-      <FormField id={ids.slug} label="Web address" error={addressError} hint={`Shoppers see it as /${slug || "web-address"}`}>
+      <FormField id={ids.slug} label="Web address" error={addressError} hint={`Shoppers see it as /pages/${slug || "web-address"}`}>
         <Input
           {...fieldProps(ids.slug, addressError, true)}
           value={slug}
