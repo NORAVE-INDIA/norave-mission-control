@@ -15,11 +15,11 @@ const card = { id: "c1", title: "Call the maker", note: "", lane: "todo", for_id
 const assigned = { kind: "task_assigned", key: "c1", tab: "/board", row: "c1", part: "", line: "A card for you", loud: false, at: "2026-12-07T10:00:00Z" };
 
 /** The API as Needs you reads it; news answers when newsReply settles (or never, to stay loading). */
-function api(newsReply: Promise<Reply>, over: { today?: object; cards?: object[] } = {}) {
+function api(newsReply: Promise<Reply>, over: { today?: object; cards?: object[]; complaints?: object } = {}) {
   stubApi([
     (u) => (u.includes("/v1/news") ? newsReply : undefined),
     (u) => (u.includes("/v1/orders/today") ? [200, { ...quiet, ...over.today }] : undefined),
-    (u) => (u.includes("/v1/complaints/counts") ? [200, { open: 0, amber: 0, red: 0, closed: 0 }] : undefined),
+    (u) => (u.includes("/v1/complaints/counts") ? [200, { open: 0, amber: 0, red: 0, closed: 0, ...over.complaints }] : undefined),
     (u) => (u.includes("/v1/board") ? [200, { cards: over.cards ?? [], people: [], can_add: true, me: "me" }] : undefined),
   ]);
 }
@@ -40,7 +40,9 @@ describe("NeedsYou", () => {
     granted = ["orders.view", "board.view"];
     api(new Promise(() => {}), { today: { to_pack: 3, oldest_wait_days: 2 } });
     show();
-    expect(await screen.findByText(/3, the oldest paid 2 days ago/)).toBeInTheDocument();
+    const pack = await screen.findByRole("link", { name: /To pack/ });
+    expect(pack).toHaveTextContent("3To packThe oldest paid 2 days ago");
+    expect(pack).toHaveAttribute("href", "/orders?status=paid");
     expect(screen.getByLabelText("Loading your news")).toBeInTheDocument();
     expect(screen.queryByText(/All clear/)).toBeNull();
   });
@@ -57,7 +59,7 @@ describe("NeedsYou", () => {
     api(Promise.resolve([500, { error: { code: "X", message: "x" } }]), { today: { late: 2 } });
     show();
     expect(await screen.findByRole("alert")).toHaveTextContent("Your news could not load.");
-    expect(screen.getByText(/2 past their leave-by day/)).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /Late/ })).toHaveTextContent("2LatePast their leave-by day");
     expect(screen.queryByText(/All clear/)).toBeNull();
   });
 
@@ -66,9 +68,24 @@ describe("NeedsYou", () => {
     api(Promise.resolve([200, { items: [assigned], looked: {} }]), { cards: [card] });
     show();
     const line = await screen.findByRole("link", { name: /Your cards/ });
-    expect(line).toHaveTextContent("1 open, 1 late");
+    expect(line).toHaveTextContent("1Your cardsOpen, 1 late");
     expect(line.querySelector("[data-dot]")).not.toBeNull();
     expect(screen.getAllByRole("link", { name: /Board|Your cards/ })).toHaveLength(1);
+  });
+  it("shows open complaints to a role that cannot open them as a card with the reason, not a link", async () => {
+    granted = ["orders.view"];
+    api(Promise.resolve([200, { items: [], looked: {} }]), { complaints: { open: 4 } });
+    show();
+    expect(await screen.findByText("Open complaints")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Open complaints/ })).toBeNull();
+    expect(screen.getByText("Owners, admins, operations and finance open complaints.")).toBeInTheDocument();
+  });
+  it("opens the complaints for a role that may", async () => {
+    granted = ["orders.view", "support.view"];
+    api(Promise.resolve([200, { items: [], looked: {} }]), { complaints: { open: 4 } });
+    show();
+    expect(await screen.findByRole("link", { name: /Open complaints/ })).toHaveAttribute("href", "/complaints");
+    expect(screen.queryByText(/open complaints\./)).toBeNull();
   });
   it("shows the live products in no category to the people who can change categories, opening that list (E3c)", async () => {
     granted = ["catalog.manage"];
@@ -78,7 +95,7 @@ describe("NeedsYou", () => {
     ]);
     show();
     const line = await screen.findByRole("link", { name: /Live, in no category/ });
-    expect(line).toHaveTextContent("5 to put in a category");
+    expect(line).toHaveTextContent("5Live, in no categoryTo put in a category");
     expect(line).toHaveAttribute("href", "/products?collection=none&status=active");
     expect(calls.some((c) => c.url.includes("collection=none") && c.url.includes("status=active"))).toBe(true);
   });
