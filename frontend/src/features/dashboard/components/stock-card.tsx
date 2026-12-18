@@ -18,11 +18,14 @@ import { Section, Stat } from "./section";
 
 /** Batches someone is waiting on: taking pre-orders, closed, being made or ready to send. */
 const MOVING: readonly BatchState[] = ["open", "closed", "being_made", "ready"];
+/** Each figure in the batches line opens the list it counts. */
+const LINE_LINK =
+  "-my-3.5 inline py-3.5 underline decoration-border-strong underline-offset-4 transition-colors hover:text-foreground hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:my-0 sm:py-0";
 /** The most batches the card draws; the rest are one tap away on Batches. */
 const SHOWN = 4;
 const ON_THE_WAY = { state: "ordered", q: "", page: 1, size: 10 } as const;
 // shortcut: the newest 100 batches, moving ones first (planned among them), so past 100 planned or moving batches
-// some moving ones go unlisted; add a moving only filter to the batches route if NORAVÉ ever runs that many.
+// some moving ones go unlisted; ask the route for show=moving (planned included) if NORAVÉ ever runs that many.
 const BATCH_PAGE = 100;
 
 /**
@@ -65,8 +68,21 @@ export function StockCard() {
     >
       {t ? (
         <p className="text-sm text-muted-foreground">
-          {countText(t.open)} taking pre-orders, {countText(t.reserved)} {t.reserved === 1 ? "piece" : "pieces"} reserved
-          {t.due > 0 ? <span className="text-danger">, {countText(t.due)} due soon or late</span> : null}
+          <Link href="/batches?show=open" className={LINE_LINK}>
+            {countText(t.open)} taking pre-orders
+          </Link>
+          ,{" "}
+          <Link href="/batches?show=moving" className={LINE_LINK}>
+            {countText(t.reserved)} {t.reserved === 1 ? "piece" : "pieces"} reserved
+          </Link>
+          {t.due > 0 ? (
+            <>
+              ,{" "}
+              <Link href="/batches?show=due" className={cn(LINE_LINK, "text-danger hover:text-danger")}>
+                {countText(t.due)} due soon or late
+              </Link>
+            </>
+          ) : null}
         </p>
       ) : null}
       {moving ? (

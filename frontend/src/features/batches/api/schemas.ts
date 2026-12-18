@@ -6,6 +6,10 @@ export type BatchState = z.infer<typeof batchStateSchema>;
 export const batchActionSchema = z.enum(["edit", "open", "close", "go_ahead", "extend", "call_off", "arrive", "dispatch"]);
 export type BatchAction = z.infer<typeof batchActionSchema>;
 
+/** Which batches a list shows: every one (""), or those a total above it counts (the server's BatchShows). */
+export const BATCH_SHOWS = ["open", "moving", "due"] as const;
+export type BatchShow = (typeof BATCH_SHOWS)[number] | "";
+
 export const batchSchema = z.object({
   id: z.string(),
   product_id: z.string(),
@@ -87,6 +91,8 @@ export const batchListSchema = z.object({
   total: z.number(),
   page: z.number(),
   size: z.number(),
+  /** Which list this page is, so a page kept on screen while the next loads is never shown under another chip. */
+  show: z.enum(["", ...BATCH_SHOWS]).default(""),
   totals: z.object({ open: z.number(), reserved: z.number(), due: z.number() }),
 });
 

@@ -97,6 +97,7 @@ var getBatchesCard = Card{
 		"id":      text("One batch's id, to read it in full.", 36),
 		"orders":  map[string]any{"type": "boolean", "description": "With id: the batch's orders instead, a page at a time."},
 		"product": text("Only this product's batches, by its id.", 36),
+		"show":    map[string]any{"type": "string", "enum": []string{"open", "moving", "due"}, "description": "Only the batches a total counts: open, moving (not dispatched or called off) or due (dispatch in 3 days or late). Every batch when left out."},
 		"page":    map[string]any{"type": "integer", "minimum": 1, "description": "Which page, from 1."},
 		"size":    map[string]any{"type": "integer", "enum": []int{10, 20, 50, 100}, "description": "Batches per page."},
 	}),
@@ -107,6 +108,9 @@ var getBatchesCard = Card{
 			if n, ok := intArg(args, k); ok {
 				q.Set(k, strconv.Itoa(n))
 			}
+		}
+		if show := argString(args, "show"); show != "" {
+			q.Set("show", show)
 		}
 		if argString(args, "id") != "" {
 			id, err := idArg(args, "id", "batch")
