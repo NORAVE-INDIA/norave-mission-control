@@ -3,7 +3,7 @@ import { z } from "zod";
 export type StockMode = "add" | "remove" | "set";
 export type StockReason = "restock" | "adjustment";
 
-export const MODE_LABEL: Record<StockMode, string> = { add: "Add", remove: "Remove", set: "Set exact number" };
+export const MODE_LABEL: Record<StockMode, string> = { add: "Add", remove: "Remove", set: "Set to" };
 export const REASON_LABEL: Record<StockReason, string> = { restock: "Restock", adjustment: "Adjustment" };
 export const OPENING_NOTE = "Opening stock";
 
