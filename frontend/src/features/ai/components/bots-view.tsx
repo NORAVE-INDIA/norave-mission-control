@@ -4,6 +4,7 @@ import { Bot as BotIcon, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { memo } from "react";
 
+import { LoadFailed } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { formatDateIst } from "@/lib/format";
@@ -18,7 +19,7 @@ import { ModelsCard } from "./models-card";
  * links) are never here: they are in every call and cannot be switched off.
  */
 export function BotsView() {
-  const { data, isPending, error } = useBots();
+  const { data, isPending, error, refetch } = useBots();
   return (
     <>
       <PageHeader title="AI bots" description="The model and the words each AI job follows. The house rules always apply on top." />
@@ -33,10 +34,8 @@ export function BotsView() {
           </h2>
           <p className="text-sm text-muted-foreground">Open a bot to read its words, change them and test them before saving.</p>
         </header>
-        {error ? (
-          <p role="alert" className="p-4 text-sm text-danger sm:p-5">
-            The bots could not load. Please try again.
-          </p>
+        {error && !data ? (
+          <LoadFailed icon={BotIcon} title="The bots did not load" error={error} onRetry={() => void refetch()} />
         ) : isPending ? (
           <BotsSkeleton />
         ) : (

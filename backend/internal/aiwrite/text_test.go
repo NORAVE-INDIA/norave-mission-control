@@ -161,6 +161,12 @@ func TestFillRoute(t *testing.T) {
 	if rec := post("operations", `{"field":"lead.message","action":"fill","text":"Business: Agra Leather Works\nKind: Maker or supplier"}`); rec.Code != http.StatusOK || !strings.Contains(sent, "minimum order") {
 		t.Errorf("operations may have a first message to a lead written: %d %s", rec.Code, rec.Body.String())
 	}
+	if rec := post("admin", `{"field":"audit.read","action":"fill","text":"18 Dec 2026, 10:00 AM, Simran: changed a price"}`); rec.Code != http.StatusOK || !strings.Contains(sent, "a Vault reveal") {
+		t.Errorf("an admin may have the audit log read: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := post("viewer", `{"field":"audit.read","action":"fill","text":"18 Dec 2026, Simran: changed a price"}`); rec.Code != http.StatusForbidden {
+		t.Errorf("a viewer never sees the audit log, so cannot have it read: %d", rec.Code)
+	}
 	if rec := post("finance", `{"field":"lead.message","action":"fill","text":"Business: Agra Leather Works"}`); rec.Code != http.StatusForbidden {
 		t.Errorf("finance only reads leads, so cannot ask: %d", rec.Code)
 	}

@@ -1,4 +1,5 @@
 import { ROLE_LABEL, roleSchema } from "@/features/auth/api/schemas";
+import { formatDateTime } from "@/lib/format";
 
 import type { AuditItem } from "../api/schemas";
 import { CATALOG_ACTION_OPTIONS, describeCatalogAudit } from "./catalog-sentence";
@@ -246,4 +247,20 @@ export function describeAudit(item: AuditItem): string {
 /** True when there is something recorded to expand. */
 export function hasDetails(item: AuditItem): boolean {
   return item.before != null || item.after != null;
+}
+
+/** The most letters Read it for me sends; the server takes 4,000. */
+const MAX_FACTS = 3900;
+
+/** What Read it for me sends from the audit log (E8f): each entry's time, who and its plain sentence, never the recorded details. */
+export function auditFacts(items: readonly AuditItem[]): string {
+  const lines: string[] = [];
+  let size = 0;
+  for (const i of items) {
+    const line = `${formatDateTime(new Date(i.created_at))}, ${i.actor_label}: ${describeAudit(i)}${i.via ? ` through ${i.via}` : ""}`;
+    if (size + line.length + 1 > MAX_FACTS) break;
+    lines.push(line);
+    size += line.length + 1;
+  }
+  return lines.join("\n");
 }

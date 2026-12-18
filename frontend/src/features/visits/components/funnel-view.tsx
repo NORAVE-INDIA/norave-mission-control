@@ -4,6 +4,7 @@ import { Filter, LayoutGrid, Rows3 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { memo, useMemo } from "react";
 
+import { AiReading } from "@/components/shared/ai-reading";
 import { EmptyState } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
@@ -20,7 +21,6 @@ import { FunnelShape } from "./charts/funnel-shape";
 import { RankBars } from "./charts/rank-bars";
 import { CountUp } from "./count-up";
 import { DateRangeField } from "./date-range-field";
-import { FunnelReading } from "./funnel-reading";
 import { RangeFailed } from "./range-failed";
 
 const Step = memo(function Step({ row, index }: { row: FunnelRow; index: number }) {
@@ -105,7 +105,14 @@ export function FunnelView() {
                   ))}
                 </ol>
                 {/* While new days load the old numbers still show: nothing is read until they arrive. */}
-                <FunnelReading facts={funnel.isPlaceholderData ? "" : funnelFacts(range, rows, collections)} />
+                <div className="border-t border-border pt-6">
+                  <AiReading
+                    field="funnel.read"
+                    facts={funnel.isPlaceholderData ? "" : funnelFacts(range, rows, collections)}
+                    from="the numbers above"
+                    intro="AI can say where people stop and which step is most worth a look, from these numbers only."
+                  />
+                </div>
               </div>
             )}
           </Panel>

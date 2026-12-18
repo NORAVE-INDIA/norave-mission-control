@@ -3,28 +3,41 @@
 import { useMutation } from "@tanstack/react-query";
 import { Sparkles } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useId } from "react";
 
 import { answerSchema } from "@/components/shared/ai-words";
 import { Button } from "@/components/ui/button";
 import { apiSend, errorMessage } from "@/lib/api/client";
 import { duration, ease, easeInOut } from "@/lib/motion";
 
+type Props = {
+  /** The server's field for this reading, for example "funnel.read". */
+  field: string;
+  /** What is on the screen, as plain lines; empty while the screen is not ready to be read. */
+  facts: string;
+  /** What the words are written from, said under them, like "the numbers above". */
+  from: string;
+  /** What AI can say here, shown before it is asked. */
+  intro: string;
+};
+
 /**
- * Read it for me (E8d): the funnel in two or three plain sentences, written by AI from the numbers on the screen and
- * nothing else. Nothing is kept; other days need a new reading.
+ * Read it for me (E8d, shared since E8f): what is on a screen in two or three plain sentences, written by AI from it
+ * and nothing else. Nothing is kept; other facts need a new reading, and a reading is shown only under its own facts.
  */
-export function FunnelReading({ facts }: { facts: string }) {
+export function AiReading({ field, facts, from, intro }: Props) {
   const reduce = useReducedMotion();
+  const headingId = useId();
   const read = useMutation({
-    mutationFn: (f: string) => apiSend("POST", "/v1/ai/text", { field: "funnel.read", action: "fill", text: f }, answerSchema, { timeoutMs: 55_000 }),
+    mutationFn: (f: string) => apiSend("POST", "/v1/ai/text", { field, action: "fill", text: f }, answerSchema, { timeoutMs: 55_000 }),
   });
-  // A reading of other days is never shown under these numbers.
+  // A reading of other facts is never shown under these.
   const shown = read.data && read.variables === facts ? read.data : null;
   const failed = read.error && read.variables === facts ? read.error : null;
   return (
-    <section aria-labelledby="funnel-reading" className="grid gap-3 border-t border-border pt-6">
+    <section aria-labelledby={headingId} className="grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="funnel-reading" className="text-xs tracking-label text-muted-foreground uppercase">
+        <h3 id={headingId} className="text-xs tracking-label text-muted-foreground uppercase">
           In plain words
         </h3>
         <Button type="button" variant="outline" className="h-11 gap-2 px-4 sm:h-9" disabled={read.isPending || !facts} onClick={() => read.mutate(facts)}>
@@ -51,7 +64,7 @@ export function FunnelReading({ facts }: { facts: string }) {
           >
             <p className="text-sm text-pretty text-foreground">{shown.text}</p>
             <p className="text-xs text-muted-foreground">
-              {shown.problems.length ? `Check before acting on it: ${shown.problems.join(" ")}` : "Written by AI from the numbers above. Check them before acting on it."}
+              {shown.problems.length ? `Check before acting on it: ${shown.problems.join(" ")}` : `Written by AI from ${from}. Check them before acting on it.`}
             </p>
           </motion.div>
         ) : failed ? (
@@ -60,7 +73,7 @@ export function FunnelReading({ facts }: { facts: string }) {
           </motion.p>
         ) : (
           <motion.p key="ask" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="text-sm text-muted-foreground">
-            AI can say where people stop and which step is most worth a look, from these numbers only.
+            {intro}
           </motion.p>
         )}
       </AnimatePresence>

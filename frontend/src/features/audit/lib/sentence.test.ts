@@ -1,11 +1,23 @@
 import { describe, expect, it } from "vitest";
 
 import type { AuditItem } from "../api/schemas";
-import { ACTION_OPTIONS, describeAudit, hasDetails } from "./sentence";
+import { ACTION_OPTIONS, auditFacts, describeAudit, hasDetails } from "./sentence";
 
 function entry(action: string, before: unknown = null, after: unknown = null): AuditItem {
   return { id: "1", created_at: "2026-11-12T10:15:00Z", actor_label: "Simran Dhindsa", action, entity: "staff", entity_id: "x", before, after, ip: null };
 }
+
+describe("auditFacts", () => {
+  it("sends each entry's who and plain sentence, never the recorded details, and stays under the server's limit", () => {
+    const e = entry("team.role_changed", { role: "viewer", email: "a@example.invalid" }, { full_name: "Akash Boparai", role: "admin" });
+    const text = auditFacts([e]);
+    expect(text).toMatch(/Simran Dhindsa: Changed Akash Boparai's role to admin$/);
+    expect(text).not.toContain("a@example.invalid");
+    const many = auditFacts(Array.from({ length: 200 }, () => e));
+    expect(many.length).toBeLessThanOrEqual(3900);
+    expect(many.split("\n").every((l) => l.endsWith("role to admin"))).toBe(true);
+  });
+});
 
 describe("audit sentences", () => {
   it("names shared visiting-card edits and exposes their before and after values", () => {

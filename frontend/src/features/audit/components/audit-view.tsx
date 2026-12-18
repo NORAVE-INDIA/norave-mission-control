@@ -4,6 +4,7 @@ import { History, ScrollText } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 
+import { AiReading } from "@/components/shared/ai-reading";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
@@ -14,6 +15,7 @@ import { errorMessage } from "@/lib/api/client";
 
 import { useAuditLog } from "../api/hooks";
 import { DEFAULT_FILTERS, dateRangeBackwards, hasFilters, parseFilters, toSearch, type AuditFilters } from "../lib/filters";
+import { auditFacts } from "../lib/sentence";
 import { AuditFiltersBar } from "./audit-filters";
 import { AuditListSkeleton, AuditRow } from "./audit-row";
 
@@ -93,6 +95,10 @@ export function AuditView() {
               ))}
             </ul>
             <Pagination page={filters.page} size={filters.size} total={data.total} onPageChange={(page) => go({ ...filters, page })} onSizeChange={(size) => go({ ...filters, size, page: 1 })} />
+            <div className="border-t border-border p-4 sm:p-5">
+              {/* While another page loads the old entries still show: nothing is read until the new ones arrive. */}
+              <AiReading field="audit.read" facts={log.isPlaceholderData ? "" : auditFacts(data.items)} from="the entries above" intro="AI can say who did most and what changed on this page, from these entries only." />
+            </div>
           </>
         ) : null}
       </Panel>
