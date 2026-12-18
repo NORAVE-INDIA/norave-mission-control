@@ -11,10 +11,9 @@ import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useLinkTargets } from "@/features/site/api/hooks";
 import { duration, ease } from "@/lib/motion";
 import type { LinkTarget } from "@/features/site/api/schemas";
-import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
-import { EmptyState } from "./empty-state";
+import { EmptyState, LoadFailed } from "./empty-state";
 import type { fieldProps } from "./form-field";
 
 const GROUPS: { kind: LinkTarget["kind"]; label: string; icon: LucideIcon }[] = [
@@ -123,7 +122,7 @@ function PickerBody({ value, optional, outside, products, onPick }: BodyProps) {
         {list.isPending ? (
           <ListSkeleton />
         ) : list.isError ? (
-          <EmptyState icon={Link2} title="The store pages did not load" text={errorMessage(list.error)} action={<Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => void list.refetch()}>Try again</Button>} />
+          <LoadFailed icon={Link2} title="The store pages did not load" error={list.error} onRetry={() => void list.refetch()} />
         ) : groups.length === 0 ? (
           <EmptyState icon={Search} title="Nothing matches" text={`No ${products ? "product on the store" : "store page"} is called "${q.trim()}".`} />
         ) : (

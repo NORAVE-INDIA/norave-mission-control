@@ -8,17 +8,16 @@ import { memo, useId, useMemo } from "react";
 import { DateField } from "@/components/shared/date-field";
 import { SwipeRow } from "@/components/shared/swipe-row";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useSession } from "@/features/auth/components/session-provider";
-import { errorMessage } from "@/lib/api/client";
 import { formatDate } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -156,9 +155,9 @@ export function InvoicesView() {
           <EntityTableSkeleton columns={5} />
         </div>
       ) : list.error ? (
-        <p role="alert" className="text-sm text-danger">
-          {errorMessage(list.error)}
-        </p>
+        <div className="border border-border">
+          <LoadFailed icon={ReceiptText} title="The invoices did not load" error={list.error} onRetry={() => void list.refetch()} />
+        </div>
       ) : list.data.items.length === 0 ? (
         <div className="border border-border">
           <EmptyState
@@ -166,7 +165,11 @@ export function InvoicesView() {
             title={filtered ? "No invoice matches" : "No invoices yet"}
             text={filtered ? "Try other words, another tab or a wider date range." : "Create one for a sale on the store, on Amazon or by hand."}
             action={
-              !filtered && can("invoices.issue") ? (
+              filtered ? (
+                <Button variant="outline" className={BUTTON} onClick={() => go({ q: "", status: "", from: "", to: "", page: "" })}>
+                  Show every invoice
+                </Button>
+              ) : can("invoices.issue") ? (
                 <Link href="/invoices/new" className={cn(buttonVariants(), BUTTON)}>
                   Create an invoice
                 </Link>

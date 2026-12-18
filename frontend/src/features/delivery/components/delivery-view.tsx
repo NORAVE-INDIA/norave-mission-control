@@ -2,13 +2,11 @@
 
 import { Truck } from "lucide-react";
 
-import { EmptyState } from "@/components/shared/empty-state";
+import { LoadFailed } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
-import { Button } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useSession } from "@/features/auth/components/session-provider";
 import { useTransientMessage } from "@/hooks/use-transient-message";
-import { errorMessage } from "@/lib/api/client";
 import { formatStamp } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -74,7 +72,7 @@ export function DeliveryView() {
         <DeliverySkeleton />
       ) : delivery.isError && !data ? (
         <div className="border border-border">
-          <EmptyState icon={Truck} title="The delivery settings did not load" text={errorMessage(delivery.error)} action={<Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => void delivery.refetch()}>Try again</Button>} />
+          <LoadFailed icon={Truck} title="The delivery settings did not load" error={delivery.error} onRetry={() => void delivery.refetch()} />
         </div>
       ) : data ? (
         <div className="flex flex-col gap-8">

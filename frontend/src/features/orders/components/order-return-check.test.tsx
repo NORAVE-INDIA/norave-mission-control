@@ -62,8 +62,7 @@ describe("checking in a returned piece", () => {
     const dialog = screen.getByRole("dialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Save the check" }));
     fireEvent.click(within(dialog).getByRole("radio", { name: /Not fine/ }));
-    await user.click(within(dialog).getByRole("combobox", { name: "What is wrong" }));
-    await user.click(await screen.findByRole("option", { name: "Worn" }));
+    await user.click(within(dialog).getByRole("radio", { name: "Worn" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Save the check" }));
     expect(check).toHaveBeenCalledTimes(2);
     expect(check.mock.calls[1][0].body).toMatchObject({ outcome: "not_fine", why: "worn" });
@@ -80,8 +79,7 @@ describe("checking in a returned piece", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Save the check" }));
     expect(check).not.toHaveBeenCalled();
     expect(within(dialog).getByText("Choose what is wrong with it.")).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("combobox", { name: "What is wrong" }));
-    await user.click(await screen.findByRole("option", { name: "Damaged" }));
+    await user.click(within(dialog).getByRole("radio", { name: "Damaged" }));
     expect(within(dialog).queryByText("Choose what is wrong with it.")).toBeNull();
   });
 

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -174,12 +174,14 @@ export function DiscountsView() {
           <EntityTableSkeleton columns={COLUMNS.length} />
         </div>
       ) : codes.error ? (
-        <p role="alert" className="text-sm text-danger">{errorMessage(codes.error)}</p>
+        <div className="border border-border">
+          <LoadFailed icon={BadgePercent} title="The codes did not load" error={codes.error} onRetry={() => void codes.refetch()} />
+        </div>
       ) : view === "creators" ? (
         <CreatorsView codes={items} money={money} only={only} onOpen={setOpen} onShowAll={() => go({ creator: "" })} />
       ) : codes.data.items.length === 0 ? (
         <div className="border border-border">
-          <EmptyState icon={BadgePercent} title="No codes yet" text={editable ? "Make the first with New code: a percent or an amount off, for every product or chosen ones." : "Codes appear here once an owner or admin makes one."} />
+          <EmptyState icon={BadgePercent} title="No codes yet" text={editable ? "Make the first with New code: a percent or an amount off, for every product or chosen ones." : "Codes appear here once an owner or admin makes one."} action={editable ? <Button className="h-11 px-4 sm:h-9" onClick={() => setMaking((n) => n + 1)}>New code</Button> : undefined} />
         </div>
       ) : (
         <>

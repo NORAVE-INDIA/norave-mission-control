@@ -5,14 +5,13 @@ import { memo, useCallback, useState } from "react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { Pagination } from "@/components/shared/pagination";
 import { StockBadge } from "@/components/shared/stock-badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
-import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
 import { useProducts } from "../api/hooks";
@@ -96,7 +95,7 @@ function Body({ exclude, onPick, onClose, alreadyText, max, scope: startScope }:
             ))}
           </div>
         ) : list.isError && !data ? (
-          <EmptyState icon={Package} title="The products did not load" text={errorMessage(list.error)} action={<Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => void list.refetch()}>Try again</Button>} />
+          <LoadFailed icon={Package} title="The products did not load" error={list.error} onRetry={() => void list.refetch()} />
         ) : data && data.items.length === 0 ? (
           <EmptyState icon={Package} title={q ? "No products match" : scope === "homeless" ? "Every product is in a category" : "No products yet"} text={q ? `Nothing found for "${q}".` : scope === "homeless" ? "Switch to All products to add more." : "Make a product first, then add it here."} />
         ) : data ? (

@@ -5,14 +5,14 @@ import { useEffect, useState } from "react";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
+import { Button } from "@/components/ui/button";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { MarkAllSeen, NewsElsewhere, RowDot } from "@/features/news/components/news-bits";
 import { Pagination } from "@/components/shared/pagination";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { useSession } from "@/features/auth/components/session-provider";
-import { errorMessage } from "@/lib/api/client";
 import { formatClock, formatDateIst, formatDay } from "@/lib/format";
 import { formatPaise } from "@/lib/money";
 
@@ -125,7 +125,8 @@ export function OrdersView() {
   const counts = useOrderCounts().data;
   // An order can be opened from the address (a link from a batch), then from a click.
   const [clicked, setOpen] = useState<string | null>(null);
-  const urlOpen = params.get("open");
+  // An empty ?open= (an old or hand made link) opens nothing, never an empty panel.
+  const urlOpen = params.get("open") || null;
   // A link to another order from inside the panel (an exchange order and its first order, 5b5) opens that one.
   const [seenOpen, setSeenOpen] = useState(urlOpen);
   if (seenOpen !== urlOpen) {
@@ -217,10 +218,12 @@ export function OrdersView() {
           <EntityTableSkeleton columns={COLUMNS} wide />
         </div>
       ) : orders.error ? (
-        <p role="alert" className="text-sm text-danger">{errorMessage(orders.error)}</p>
+        <div className="border border-border">
+          <LoadFailed icon={ShoppingBag} title="The orders did not load" error={orders.error} onRetry={() => void orders.refetch()} />
+        </div>
       ) : orders.data.items.length === 0 ? (
         <div className="border border-border">
-          <EmptyState icon={ShoppingBag} title={filtered ? "No orders match" : "No orders yet"} text={filtered ? (contact ? "Try another number, name or status." : "Try another order number or status.") : "Orders appear here as soon as a shopper presses Pay on the store."} />
+          <EmptyState icon={ShoppingBag} title={filtered ? "No orders match" : "No orders yet"} text={filtered ? (contact ? "Try another number, name or status." : "Try another order number or status.") : "Orders appear here as soon as a shopper presses Pay on the store."} action={filtered ? <Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => go({ q: "", status: "", page: "" })}>Show every order</Button> : undefined} />
         </div>
       ) : (
         <div className="border border-border">

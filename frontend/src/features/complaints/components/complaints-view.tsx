@@ -3,7 +3,8 @@
 import { LifeBuoy } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-import { EmptyState } from "@/components/shared/empty-state";
+import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
+import { Button } from "@/components/ui/button";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { MarkAllSeen, NewsElsewhere, RowDot } from "@/features/news/components/news-bits";
@@ -11,7 +12,6 @@ import { Pagination } from "@/components/shared/pagination";
 import { PillGroup } from "@/components/shared/pill-group";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { TestMark } from "@/features/orders/components/order-parts";
-import { errorMessage } from "@/lib/api/client";
 import { formatDateIst } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -95,10 +95,12 @@ export function ComplaintsView() {
           <EntityTableSkeleton columns={columns.length} />
         </div>
       ) : tickets.error ? (
-        <p role="alert" className="text-sm text-danger">{errorMessage(tickets.error)}</p>
+        <div className="border border-border">
+          <LoadFailed icon={LifeBuoy} title="The complaints did not load" error={tickets.error} onRetry={() => void tickets.refetch()} />
+        </div>
       ) : tickets.data.items.length === 0 ? (
         <div className="border border-border">
-          <EmptyState icon={LifeBuoy} title={state === "open" ? "Nothing waiting" : "No complaints here"} text={state === "open" ? "When a shopper asks for help with an order, it appears here with its clock." : "Closed tickets stay here as the record."} />
+          <EmptyState icon={LifeBuoy} title={state === "open" ? "Nothing waiting" : "No complaints here"} text={state === "open" ? "When a shopper asks for help with an order, it appears here with its clock." : "Closed tickets stay here as the record."} action={state === "open" ? undefined : <Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => go({ state: "", page: "" })}>Show open complaints</Button>} />
         </div>
       ) : (
         <div className="border border-border">
