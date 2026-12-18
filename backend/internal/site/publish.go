@@ -144,7 +144,11 @@ func (s *Service) Publish(ctx context.Context, actor Actor, in PublishInput) (*V
 	if number > 0 {
 		slog.InfoContext(ctx, fmt.Sprintf("Site published by %s: version %d", actor.Name, number))
 	}
-	return s.Get(ctx)
+	// The publish is saved and the store told; the answer reads the site on its own clock, so a slow database or
+	// store call before it never reports a finished publish as failed (seen on 18 Dec 2026).
+	read, cancel := context.WithTimeout(context.WithoutCancel(ctx), dbTimeout)
+	defer cancel()
+	return s.Get(read)
 }
 
 // livePayload is the draft's document with the photograph in the shape the store reads, and the address of every
