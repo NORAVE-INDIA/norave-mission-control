@@ -167,6 +167,9 @@ func TestFillRoute(t *testing.T) {
 	if rec := post("viewer", `{"field":"audit.read","action":"fill","text":"18 Dec 2026, Simran: changed a price"}`); rec.Code != http.StatusForbidden {
 		t.Errorf("a viewer never sees the audit log, so cannot have it read: %d", rec.Code)
 	}
+	if rec := post("viewer", `{"field":"system.read","action":"fill","text":"Server: online\nEmail: not working"}`); rec.Code != http.StatusOK || !strings.Contains(sent, "never guess a cause") {
+		t.Errorf("everyone who sees System may have it read: %d %s", rec.Code, rec.Body.String())
+	}
 	if rec := post("finance", `{"field":"lead.message","action":"fill","text":"Business: Agra Leather Works"}`); rec.Code != http.StatusForbidden {
 		t.Errorf("finance only reads leads, so cannot ask: %d", rec.Code)
 	}

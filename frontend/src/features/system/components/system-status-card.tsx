@@ -14,7 +14,7 @@ import { useSystemStatus } from "../api/hooks";
 import { useOutboxSummary } from "../api/outbox";
 import type { SystemStatus } from "../api/schemas";
 
-const dbLabel: Record<SystemStatus["database"], { text: string; tone: "ok" | "warn" }> = {
+export const dbLabel: Record<SystemStatus["database"], { text: string; tone: "ok" | "warn" }> = {
   ok: { text: "Connected", tone: "ok" },
   unreachable: { text: "Not reachable", tone: "warn" },
   not_configured: { text: "Not set up", tone: "warn" },

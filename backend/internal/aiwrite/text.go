@@ -37,6 +37,7 @@ var fillable = map[string]string{
 	"support.reply": "acknowledge what happened in one sentence; only when they ask something, one calm sentence that answers it from the facts or says the team is looking into it",
 	"lead.message":  "greet them by the business's name, or by the person the notes say to ask for; say in one line that NORAVÉ makes western wear (cowboy hats, leather belts, boots and wallets); then ask one plain question that fits what they are: a maker or supplier, whether they make this kind of piece and their minimum order; a shop, whether they would like to see the pieces; never repeat their prices or anything private from the notes",
 	"audit.read":    "two or three sentences: who did most and what kind of change it was, grouped plainly (prices, products, orders, sign ins); name the people as written; anything unusual, like a refund, a role change or a Vault reveal, gets its own mention; use only the entries given",
+	"system.read":   "two or three sentences: say plainly whether everything is working; name each part that is not working or needs a look as written and what the team can do about it in plain words (try again later, check the service's settings, look at the failed store updates); never guess a cause that is not given; use only the lines given",
 	"funnel.read":   "two or three sentences: where most people stop, which is the step with the lowest share carried on (none carried on counts most), and say it is the step most worth a look; use only the numbers given, as given",
 }
 
@@ -84,6 +85,7 @@ var Fields = map[string]Field{
 	"media.alt":                {"a photo's description for someone who cannot see it: one plain sentence of what is in it as seen; never add a detail, place or claim", 250, false, false, auth.PermMediaManage},
 	"lead.message":             {"a short first WhatsApp message from NORAVÉ to a maker, supplier or shop the team found; polite and plain, in English, never a price, quantity, date or promise", 600, false, true, auth.PermLeadsManage},
 	"audit.read":               {"a plain reading of the audit log entries on the screen for the team, never shown to shoppers", 500, false, false, auth.PermAuditView},
+	"system.read":              {"a plain reading of Mission Control's health checks for the team, never shown to shoppers", 500, false, false, auth.PermSystemView},
 	"funnel.read":              {"a plain reading of the store's funnel numbers for the team, never shown to shoppers", 500, false, false, auth.PermAnalyticsView},
 	"review.reply":             {"NORAVÉ's short public reply under a shopper's review on the store; thank them warmly by what they said, answer a worry calmly, never argue, never offer money, a refund, a code or a promise", 600, false, false, auth.PermReviewsManage},
 	"support.reply":            {"a reply to a shopper's complaint, emailed to them; keep every fact, date and promise, warm and plain", 2000, false, true, auth.PermSupportReply},
