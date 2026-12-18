@@ -1,12 +1,13 @@
 "use client";
 
-import { FileSpreadsheet, ScanBarcode, Sparkles } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Building2, CircleDashed, FileSpreadsheet, Globe, Layers, Replace, ScanBarcode, Sparkles, type LucideIcon } from "lucide-react";
+import { createElement, useEffect, useState } from "react";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { SwipeRow } from "@/components/shared/swipe-row";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
+import { IconWords } from "@/components/shared/icon-words";
 import { type Column, EntityTable, EntityTableSkeleton } from "@/components/shared/entity-table";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
@@ -24,12 +25,14 @@ import { ImportSheetDialog } from "./import-sheet-dialog";
 import { SizeBarcodeSheet } from "./size-barcode-sheet";
 
 const TABS = [
-  { value: "", label: "All" },
-  { value: "none", label: "No barcode" },
-  { value: "inhouse", label: "In-house" },
-  { value: "gs1", label: "GS1" },
-  { value: "replaced", label: "Replaced" },
+  { value: "", label: "All", icon: Layers },
+  { value: "none", label: "No barcode", icon: CircleDashed },
+  { value: "inhouse", label: "In-house", icon: Building2 },
+  { value: "gs1", label: "GS1", icon: Globe },
+  { value: "replaced", label: "Replaced", icon: Replace },
 ] as const;
+// The same icons beside a barcode's kind in the list (E10e): made here, or registered with GS1.
+const KIND_ICONS: Record<string, LucideIcon> = { inhouse: Building2, gs1: Globe };
 type Tab = (typeof TABS)[number]["value"];
 const isTab = (v: string): v is Tab => TABS.some((t) => t.value === v);
 
@@ -47,11 +50,13 @@ function Piece({ row }: { row: BarcodeRow }) {
 }
 
 function Code({ row }: { row: BarcodeRow }) {
-  if (!row.code) return <span className="text-sm text-muted-foreground">No barcode yet</span>;
+  if (!row.code) return <IconWords icon={CircleDashed} className="text-sm text-muted-foreground">No barcode yet</IconWords>;
   return (
     <span className="flex flex-col">
       <span className="font-mono text-sm tabular-nums text-foreground">{groupedBarcode(row.code)}</span>
-      <span className="text-xs text-muted-foreground">{BARCODE_KIND_LABEL[row.kind] ?? row.kind}</span>
+      <IconWords icon={KIND_ICONS[row.kind] ?? ScanBarcode} className="text-xs text-muted-foreground">
+        {BARCODE_KIND_LABEL[row.kind] ?? row.kind}
+      </IconWords>
     </span>
   );
 }
@@ -137,7 +142,8 @@ export function BarcodesView() {
           <Tabs value={tab} onValueChange={(v) => go({ tab: String(v), page: "" })}>
             <TabsList aria-label="Barcodes by kind">
               {TABS.map((t) => (
-                <TabsTab key={t.value} value={t.value}>
+                <TabsTab key={t.value} value={t.value} className="gap-1.5">
+                  {createElement(t.icon, { "aria-hidden": true, className: "size-3.5", strokeWidth: 1.5 })}
                   {t.label}
                   {counts[t.value] !== undefined ? <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">{counts[t.value]}</span> : null}
                 </TabsTab>

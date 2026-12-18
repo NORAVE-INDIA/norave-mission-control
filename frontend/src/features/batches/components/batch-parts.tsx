@@ -1,29 +1,33 @@
 "use client";
 
+import { AlarmClock, CalendarClock, CalendarPlus, CircleX, DoorOpen, Hammer, Lock, PackageCheck, Truck, type LucideIcon } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
+
+import { StateMark, type Tone } from "@/components/shared/state-mark";
 
 import { duration, ease } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 import type { Batch, BatchState } from "../api/schemas";
-import { clockText, dayLabel, reservedText, stateLabel } from "../lib/batch";
+import { areReserved, clockText, dayLabel, reservedText, stateLabel } from "../lib/batch";
 
-const STATE_STYLE: Record<BatchState, string> = {
-  planned: "border-border text-muted-foreground",
-  open: "bg-foreground text-background",
-  closed: "border-border text-foreground",
-  being_made: "border-foreground text-foreground",
-  ready: "border-success text-success",
-  dispatched: "border-border text-muted-foreground",
-  called_off: "border-border text-muted-foreground line-through",
+// Open and ready are the good moments; closed and being made wait on the maker; the rest are quiet (E10e).
+const STATE_LOOK: Record<BatchState, { icon: LucideIcon; tone: Tone }> = {
+  planned: { icon: CalendarPlus, tone: "off" },
+  open: { icon: DoorOpen, tone: "good" },
+  closed: { icon: Lock, tone: "wait" },
+  being_made: { icon: Hammer, tone: "wait" },
+  ready: { icon: PackageCheck, tone: "good" },
+  dispatched: { icon: Truck, tone: "off" },
+  called_off: { icon: CircleX, tone: "off" },
 };
 
-/** A batch's state as a small mark, always in words. */
+/** A batch's state as a mark: its icon and words in a quiet colour. */
 export function BatchStateBadge({ state, className }: { state: BatchState; className?: string }) {
   return (
-    <span className={cn("inline-flex h-5 w-fit shrink-0 items-center rounded-4xl border border-transparent px-2 text-xs font-medium whitespace-nowrap", STATE_STYLE[state], className)}>
+    <StateMark icon={STATE_LOOK[state].icon} tone={STATE_LOOK[state].tone} className={cn("shrink-0", state === "called_off" && "line-through", className)}>
       {stateLabel(state)}
-    </span>
+    </StateMark>
   );
 }
 
@@ -36,7 +40,7 @@ export function ReservedBar({ batch: b, className, still: quiet }: { batch: Pick
     <div className={cn("flex min-w-32 flex-col gap-1.5", className)}>
       <div
         role="meter"
-        aria-label={`${reservedText(b.held, b.pieces)}. Made once ${b.go_ahead} are reserved.`}
+        aria-label={`${reservedText(b.held, b.pieces)}. Made once ${areReserved(b.go_ahead)}.`}
         aria-valuemin={0}
         aria-valuemax={b.pieces}
         aria-valuenow={b.held}
@@ -63,7 +67,10 @@ export function DispatchClock({ batch: b }: { batch: Pick<Batch, "dispatch_by" |
         {dayLabel(b.dispatch_by)}
         {b.first_dispatch_by ? <span className="ml-2 text-xs text-muted-foreground">New date</span> : null}
       </span>
-      <span className={cn("text-sm tabular-nums", b.clock_red ? "font-medium text-danger" : "text-muted-foreground")}>{clockText(b.days_to_dispatch, b.state)}</span>
+      <span className={cn("inline-flex items-center gap-1.5 text-sm tabular-nums", b.clock_red ? "font-medium text-danger" : "text-muted-foreground")}>
+        {b.clock_red ? <AlarmClock aria-hidden className="size-4 shrink-0" strokeWidth={1.75} /> : <CalendarClock aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />}
+        {clockText(b.days_to_dispatch, b.state)}
+      </span>
     </span>
   );
 }

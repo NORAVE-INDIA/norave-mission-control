@@ -12,7 +12,6 @@ import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shar
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
 import { PxSelect } from "@/components/shared/px-select";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
@@ -24,7 +23,8 @@ import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 import { PO_STATES, type PO, type PORow, usePurchaseOrder, usePurchaseOrders } from "../api/purchase-orders";
-import { type Draft, PO_STATE_WORDS, POSheet } from "./po-sheet";
+import { PO_STATE_WORDS, POStateMarks } from "./po-marks";
+import { type Draft, POSheet } from "./po-sheet";
 import { RunningLowView } from "./running-low-view";
 
 // Running low (12c) sits beside the orders, for everyone who sees purchase orders.
@@ -34,15 +34,6 @@ const VIEWS = [
 ] as const;
 
 const STATE_ITEMS = [{ value: "", label: "Every state" }, ...PO_STATES.map((s) => ({ value: s, label: PO_STATE_WORDS[s] }))];
-
-function StateBadge({ r }: { r: Pick<PORow, "state" | "late"> }) {
-  return (
-    <span className="inline-flex flex-wrap gap-1">
-      <Badge variant={r.state === "ordered" ? "default" : r.state === "draft" ? "secondary" : "outline"}>{PO_STATE_WORDS[r.state]}</Badge>
-      {r.late ? <Badge variant="destructive">Late</Badge> : null}
-    </span>
-  );
-}
 
 function columnsFor(amounts: boolean): Column<PORow>[] {
   const cols: Column<PORow>[] = [
@@ -70,7 +61,7 @@ function columnsFor(amounts: boolean): Column<PORow>[] {
     { id: "pieces", header: "Pieces", className: "text-right", cell: (r) => <span className="text-sm tabular-nums">{r.pieces}</span> },
   ];
   if (amounts) cols.push({ id: "value", header: "Value", className: "text-right", cell: (r) => <span className="text-sm tabular-nums">{formatPaise(r.value_paise ?? 0)}</span> });
-  cols.push({ id: "state", header: "State", cell: (r) => <StateBadge r={r} /> });
+  cols.push({ id: "state", header: "State", cell: (r) => <POStateMarks r={r} /> });
   return cols;
 }
 
@@ -89,7 +80,7 @@ const POCard = memo(function POCard({ row, onOpen }: { row: PORow; onOpen: (id: 
       <span className="text-xs text-muted-foreground">
         {[row.batch_label, `${row.pieces} pieces`, row.expected_on ? `ready by ${dayLabel(row.expected_on)}` : ""].filter(Boolean).join(", ")}
       </span>
-      <StateBadge r={row} />
+      <POStateMarks r={row} />
     </button>
   );
 });

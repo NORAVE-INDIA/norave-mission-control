@@ -38,6 +38,11 @@ export function reservedText(held: number, pieces: number): string {
   return `${held} of ${pieces} reserved`;
 }
 
+/** "1 is reserved", "3 are reserved". */
+export function areReserved(n: number): string {
+  return `${n} ${n === 1 ? "is" : "are"} reserved`;
+}
+
 /** The button words of each action. */
 export const ACTION_WORDS: Record<BatchAction, string> = {
   edit: "Edit",

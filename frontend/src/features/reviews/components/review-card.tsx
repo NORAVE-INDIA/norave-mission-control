@@ -1,9 +1,10 @@
 "use client";
 
-import { Star } from "lucide-react";
+import { Check, Clock, EyeOff, ImageOff, Star } from "lucide-react";
 import Link from "next/link";
 import { memo } from "react";
 
+import { StateMark } from "@/components/shared/state-mark";
 import { useSession } from "@/features/auth/components/session-provider";
 import { NewsPart } from "@/features/news/components/news-bits";
 import { TestMark } from "@/features/orders/components/order-parts";
@@ -15,6 +16,14 @@ import { buyerText, pieceText, type Review, reviewStateText } from "../api/schem
 import { ReviewActions } from "./review-actions";
 
 export type Done = (message: string) => void;
+
+/** Where a review stands as a mark, with the same icons as the tabs: waiting needs a look, shown is good, hidden is quiet (E10e). */
+function ReviewStateMark({ r }: { r: Review }) {
+  const text = reviewStateText(r);
+  if (r.state === "waiting") return <StateMark icon={Clock} tone="look">{text}</StateMark>;
+  if (r.state === "hidden") return <StateMark icon={EyeOff} tone="off">{text}</StateMark>;
+  return <StateMark icon={r.photos > 0 && !r.photos_shown ? ImageOff : Check} tone="good">{text}</StateMark>;
+}
 
 /** The stars, filled up to the review's own, with their count for screen readers. */
 export function Stars({ n }: { n: number }) {
@@ -66,7 +75,7 @@ export const ReviewCard = memo(function ReviewCard({ review: r, onDone }: { revi
       <article aria-label={`Review of ${r.piece || "a piece"}${r.number ? `, ${r.number}` : ""}`} className="grid gap-3 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pr-6">
           <Stars n={r.stars} />
-          <span className={cn("text-xs", r.state === "waiting" ? "text-foreground" : "text-muted-foreground")}>{reviewStateText(r)}</span>
+          <ReviewStateMark r={r} />
         </div>
         <p className="flex flex-wrap items-center gap-2 text-sm">
           {r.product_id ? (

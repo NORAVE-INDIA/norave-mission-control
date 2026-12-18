@@ -10,7 +10,6 @@ import { DetailSheet } from "@/components/shared/detail-sheet";
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { PxSelect } from "@/components/shared/px-select";
 import { StepFrame } from "@/components/shared/question-steps";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
@@ -24,15 +23,8 @@ import { type PO, type POForm, type POInput, usePOAction, usePOForm, useSavePO }
 import { type DraftLine, POLines, piecesOf, sizeName } from "./po-lines";
 import { OtherSizes, type PODraft, type POStep, POQuestion, poAnswered, poQuestion, poSteps } from "./po-questions";
 import { POReceive } from "./po-receive";
+import { LateMark, PO_STATE_WORDS } from "./po-marks";
 import { BISNote } from "./vendor-licences";
-
-export const PO_STATE_WORDS: Record<PO["state"], string> = {
-  draft: "Draft",
-  ordered: "Ordered",
-  received: "Received",
-  closed_short: "Closed short",
-  cancelled: "Cancelled",
-};
 
 export type Draft = PODraft;
 
@@ -73,7 +65,7 @@ function POSummary({ po }: { po: PO }) {
         <Fact label="Ready by">
           <span className="inline-flex flex-wrap items-center gap-2">
             {po.expected_on ? dayLabel(po.expected_on) : "Not given yet"}
-            {po.late ? <Badge variant="destructive">Late</Badge> : null}
+            {po.late ? <LateMark /> : null}
           </span>
         </Fact>
         {po.ordered_at ? <Fact label="Ordered">{`${formatDateIst(new Date(po.ordered_at))} by ${po.ordered_by_name}`}</Fact> : null}
