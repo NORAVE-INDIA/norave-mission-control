@@ -90,3 +90,23 @@ SELECT l.id, l.title, l.position, l.visible, a.alt_text, a.variants
 -- name: ListProductsForLooks :many
 -- Existing, not deleted products by id.
 SELECT id, name, slug FROM catalog.products WHERE id = ANY(sqlc.arg(ids)::uuid[]) AND deleted_at IS NULL;
+
+-- name: ListPairPicks :many
+-- The Wear it with picks of a product as the editor shows them: name, first photo and whether the store shows it.
+-- Deleted products are left out; the order is the service's.
+SELECT p.id, p.name, p.slug, p.status,
+       (SELECT a.variants FROM catalog.product_images i JOIN catalog.media_assets a ON a.id = i.asset_id
+         WHERE i.product_id = p.id AND a.deleted_at IS NULL ORDER BY i.position LIMIT 1) AS image_variants
+  FROM catalog.products p
+ WHERE p.id = ANY(sqlc.arg(ids)::uuid[]) AND p.deleted_at IS NULL;
+
+-- name: ListPairCandidates :many
+-- Live products other than this one, for the AI to choose Wear it with picks and look pieces from: name, what kind of
+-- piece it is (its first category) and its sub brand. Newest first, at most the limit.
+SELECT p.id, p.name, p.description,
+       COALESCE((SELECT c.name FROM catalog.collection_products cp JOIN catalog.collections c ON c.id = cp.collection_id
+          WHERE cp.product_id = p.id AND c.deleted_at IS NULL ORDER BY cp.position LIMIT 1), '')::text AS category
+  FROM catalog.products p
+ WHERE p.status = 'active' AND p.deleted_at IS NULL AND p.id <> sqlc.arg(skip)::uuid
+ ORDER BY p.created_at DESC
+ LIMIT sqlc.arg(max_rows);

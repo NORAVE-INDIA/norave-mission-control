@@ -296,6 +296,99 @@ func (q *Queries) ListLooksWithProduct(ctx context.Context, productID string) ([
 	return items, nil
 }
 
+const listPairCandidates = `-- name: ListPairCandidates :many
+SELECT p.id, p.name, p.description,
+       COALESCE((SELECT c.name FROM catalog.collection_products cp JOIN catalog.collections c ON c.id = cp.collection_id
+          WHERE cp.product_id = p.id AND c.deleted_at IS NULL ORDER BY cp.position LIMIT 1), '')::text AS category
+  FROM catalog.products p
+ WHERE p.status = 'active' AND p.deleted_at IS NULL AND p.id <> $1::uuid
+ ORDER BY p.created_at DESC
+ LIMIT $2
+`
+
+type ListPairCandidatesParams struct {
+	Skip    string `json:"skip"`
+	MaxRows int32  `json:"max_rows"`
+}
+
+type ListPairCandidatesRow struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Category    string `json:"category"`
+}
+
+// Live products other than this one, for the AI to choose Wear it with picks and look pieces from: name, what kind of
+// piece it is (its first category) and its sub brand. Newest first, at most the limit.
+func (q *Queries) ListPairCandidates(ctx context.Context, arg ListPairCandidatesParams) ([]ListPairCandidatesRow, error) {
+	rows, err := q.db.Query(ctx, listPairCandidates, arg.Skip, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPairCandidatesRow{}
+	for rows.Next() {
+		var i ListPairCandidatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Description,
+			&i.Category,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPairPicks = `-- name: ListPairPicks :many
+SELECT p.id, p.name, p.slug, p.status,
+       (SELECT a.variants FROM catalog.product_images i JOIN catalog.media_assets a ON a.id = i.asset_id
+         WHERE i.product_id = p.id AND a.deleted_at IS NULL ORDER BY i.position LIMIT 1) AS image_variants
+  FROM catalog.products p
+ WHERE p.id = ANY($1::uuid[]) AND p.deleted_at IS NULL
+`
+
+type ListPairPicksRow struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Slug          string `json:"slug"`
+	Status        string `json:"status"`
+	ImageVariants []byte `json:"image_variants"`
+}
+
+// The Wear it with picks of a product as the editor shows them: name, first photo and whether the store shows it.
+// Deleted products are left out; the order is the service's.
+func (q *Queries) ListPairPicks(ctx context.Context, ids []string) ([]ListPairPicksRow, error) {
+	rows, err := q.db.Query(ctx, listPairPicks, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPairPicksRow{}
+	for rows.Next() {
+		var i ListPairPicksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Slug,
+			&i.Status,
+			&i.ImageVariants,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProductsForLooks = `-- name: ListProductsForLooks :many
 SELECT id, name, slug FROM catalog.products WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
 `

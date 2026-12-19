@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/publish"
@@ -101,6 +102,15 @@ func (s *Service) contentSnapshot(ctx context.Context, id string, merge bool) (m
 		}
 		m["size_chart_name"] = c.Name // empty when the chart is gone
 	}
+	picks, err := s.pairPicks(ctx, listOf(edit.Pairs))
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(picks))
+	for _, p := range picks {
+		names = append(names, p.Name)
+	}
+	m["pairs_names"] = strings.Join(names, ", ") // the history names the picks, not their ids
 	return m, nil
 }
 
