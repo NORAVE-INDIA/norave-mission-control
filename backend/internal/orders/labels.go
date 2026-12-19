@@ -192,7 +192,7 @@ func (s *Service) brand(ctx context.Context) (string, error) {
 
 // GiftCard prints the card for a gift's box (U7): the brand as the store shows it and the shopper's note, no prices
 // and no order number. Refused for an order that is not a gift, has no note, is not paid, or whose note holds a sign
-// the card's typeface cannot print (an emoji), so the card is never printed with an empty box. Printing is a read.
+// the card's typeface cannot print (an emoji, or a script such as Punjabi or Japanese), so the card is never printed with an empty box. Printing is a read.
 func (s *Service) GiftCard(ctx context.Context, id string) (invoice.PDF, error) {
 	if !uuidRe.MatchString(id) {
 		return invoice.PDF{}, notFound()
@@ -228,7 +228,7 @@ func giftCardCan(gift bool, note, status string) error {
 	case !Labelled[status]:
 		return problem(http.StatusConflict, "NOT_LABELLED", "Gift cards print for paid orders that have not been cancelled.")
 	case !notePrintable(note):
-		return problem(http.StatusUnprocessableEntity, "NOTE_CANNOT_PRINT", "The note has a sign the card cannot print, an emoji perhaps. Write this card by hand.")
+		return problem(http.StatusUnprocessableEntity, "NOTE_CANNOT_PRINT", "The card prints English letters and their accents only. This note has an emoji or another script, such as Punjabi. Write this card by hand.")
 	}
 	return nil
 }

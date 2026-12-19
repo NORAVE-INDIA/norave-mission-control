@@ -108,14 +108,15 @@ describe("GiftPart", () => {
 
   it("says up front when the note cannot print, so the card is written by hand", () => {
     granted = ["orders.view", "orders.view_contact", "orders.fulfil"];
-    render(<GiftPart order={gift({ gift_note: "For you 🎁", gift_printable: false })} />);
-    expect(screen.getByText(/write this card by hand/)).toBeInTheDocument();
+    render(<GiftPart order={gift({ gift_note: "ਜਨਮਦਿਨ ਮੁਬਾਰਕ 🎁", gift_printable: false })} />);
+    expect(screen.getByText(/such as Punjabi, so write this card by hand/)).toBeInTheDocument();
+    expect(screen.getByText("ਜਨਮਦਿਨ ਮੁਬਾਰਕ 🎁")).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("shows the server's refusal in plain words", () => {
     granted = ["orders.view", "orders.view_contact", "orders.fulfil"];
-    state = { isPending: false, isError: true, error: new ApiError(422, "NOTE_CANNOT_PRINT", "The note has a sign the card cannot print, an emoji perhaps. Write this card by hand.") };
+    state = { isPending: false, isError: true, error: new ApiError(422, "NOTE_CANNOT_PRINT", "The card prints English letters and their accents only. This note has an emoji or another script, such as Punjabi. Write this card by hand.") };
     render(<GiftPart order={gift({})} />);
     expect(screen.getByRole("alert")).toHaveTextContent("Write this card by hand");
   });

@@ -91,6 +91,16 @@ func TestGiftCardCan(t *testing.T) {
 		{name: "a gift without a note", gift: true, note: "  ", status: "paid", code: "NO_GIFT_NOTE"},
 		{name: "a cancelled gift", gift: true, note: "For you", status: "cancelled", code: "NOT_LABELLED"},
 		{name: "a note with an emoji", gift: true, note: "For you 🎁", status: "paid", code: "NOTE_CANNOT_PRINT"},
+		// Every language a shopper might write (U7): the card's typeface prints Latin letters with their accents.
+		{name: "french", gift: true, note: "Joyeux anniversaire, Élodie !\nÇa te va à ravir.", status: "paid"},
+		{name: "french typed as letter plus accent", gift: true, note: "Rene\u0301e, ça va ?", status: "paid"},
+		{name: "german and spanish", gift: true, note: "Für dich, Jürgen. ¡Feliz cumpleaños, Íñigo!", status: "paid"},
+		{name: "japanese", gift: true, note: "お誕生日おめでとう", status: "paid", code: "NOTE_CANNOT_PRINT"},
+		{name: "punjabi", gift: true, note: "ਜਨਮਦਿਨ ਮੁਬਾਰਕ", status: "paid", code: "NOTE_CANNOT_PRINT"},
+		{name: "hindi", gift: true, note: "जन्मदिन मुबारक", status: "paid", code: "NOTE_CANNOT_PRINT"},
+		{name: "arabic", gift: true, note: "عيد ميلاد سعيد", status: "paid", code: "NOTE_CANNOT_PRINT"},
+		{name: "joined emoji", gift: true, note: "From us 👨\u200d👩\u200d👧", status: "paid", code: "NOTE_CANNOT_PRINT"},
+		{name: "a heart with its colour sign", gift: true, note: "With love ❤️", status: "paid", code: "NOTE_CANNOT_PRINT"},
 	} {
 		err := giftCardCan(tt.gift, tt.note, tt.status)
 		var p *httpapi.Problem

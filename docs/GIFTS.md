@@ -13,7 +13,7 @@ A shopper can send an order as a gift (the store's side: `../norave-store/docs/G
 | Blinking Dot, `order_paid` | "New order NRV-1042, a gift" | orders.view |
 | Team email for a new order | a **Gift: No prices in the box** line, never the note | who gets order alerts |
 
-The card is refused in plain words when the order is not a gift, has no note, is not paid, or the note holds a sign the card's typeface cannot print (an emoji): then the card is written by hand. The card uses the visiting card's size and faces (`invoicepdf/giftcard.go`), and the note shrinks from 10 to 7 points to fit.
+The card is refused in plain words when the order is not a gift, has no note, is not paid, or the note holds a sign the card's typeface cannot print: the faces carry English letters and their accents (French, German, Spanish print), not emoji or other scripts (Punjabi, Hindi, Japanese, Arabic), and the PDF cannot shape Indian scripts anyway. Then the order's page says so before anyone taps Print, and the card is written by hand. The card uses the visiting card's size and faces (`invoicepdf/giftcard.go`), and the note shrinks from 10 to 7 points to fit.
 
 ## Words
 

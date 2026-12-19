@@ -84,7 +84,7 @@ export function GiftPart({ order }: { order: OrderDetail }) {
       <div className="grid gap-3">
         <p className="text-sm text-muted-foreground">No prices go in the box, and the shopper&apos;s tracking page shows none.</p>
         {order.gift_note ? (
-          <blockquote className="border-l-2 border-foreground pl-3 font-display text-base whitespace-pre-line text-foreground italic">{order.gift_note}</blockquote>
+          <blockquote dir="auto" className="border-s-2 border-foreground ps-3 font-display text-base whitespace-pre-line text-foreground italic">{order.gift_note}</blockquote>
         ) : (
           <p className="text-sm text-muted-foreground">
             {order.gift_has_note
@@ -98,7 +98,7 @@ export function GiftPart({ order }: { order: OrderDetail }) {
           !can("orders.fulfil") || !can("orders.view_contact") ? (
             <p className="text-sm text-muted-foreground">Only owners, admins and operations print the gift card, as they pack the orders.</p>
           ) : !order.gift_printable ? (
-            <p className="text-sm text-foreground">The note has a sign the card cannot print, an emoji perhaps, so write this card by hand.</p>
+            <p className="text-sm text-foreground">The card prints English letters and their accents only. This note has an emoji or another script, such as Punjabi, so write this card by hand.</p>
           ) : (
             <Button variant="outline" className={`${BUTTON} ${PRESS} justify-self-start`} disabled={print.isPending} onClick={() => print.mutate()}>
               <Printer aria-hidden className="size-4" />

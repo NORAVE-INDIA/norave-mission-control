@@ -254,7 +254,7 @@ var papers = map[string]paper{
 		case !orders.Labelled[o.Status]:
 			return "Gift cards print for paid orders that have not been cancelled."
 		case !o.GiftPrintable:
-			return "The note has a sign the card cannot print, an emoji perhaps, so this card is written by hand."
+			return "The card prints English letters and their accents only. This note has an emoji or another script, such as Punjabi, so this card is written by hand."
 		}
 		return ""
 	}},
