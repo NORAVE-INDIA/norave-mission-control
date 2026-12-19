@@ -12,7 +12,7 @@ import { apiUrl } from "@/lib/api/client";
 import { formatStamp } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-import { buyerText, pieceText, type Review, reviewStateText } from "../api/schemas";
+import { buyerText, fitText, pieceText, type Review, reviewStateText } from "../api/schemas";
 import { ReviewActions } from "./review-actions";
 
 export type Done = (message: string) => void;
@@ -87,6 +87,7 @@ export const ReviewCard = memo(function ReviewCard({ review: r, onDone }: { revi
           )}
           {r.test ? <TestMark /> : null}
         </p>
+        {r.fit ? <p className="text-xs tracking-wide text-muted-foreground uppercase">{fitText(r)}</p> : null}
         {r.body ? <p className="text-sm whitespace-pre-line text-foreground">{r.body}</p> : <p className="text-sm text-muted-foreground">Stars only, no words.</p>}
         <Photos review={r} />
         <p className="text-xs text-muted-foreground">

@@ -63,6 +63,9 @@ type Props = {
   scope?: Scope;
 };
 
+/** Said when more are ticked than fit; the limit counts what is there already. */
+export const roomText = (room: number) => (room <= 0 ? "It is full. Remove one first." : room === 1 ? "Only 1 more fits here." : `Only ${room} more fit here.`);
+
 type BodyProps = Required<Pick<Props, "exclude" | "onPick" | "alreadyText" | "max">> & { onClose: () => void; scope?: Scope };
 
 function Body({ exclude, onPick, onClose, alreadyText, max, scope: startScope }: BodyProps) {
@@ -109,7 +112,7 @@ function Body({ exclude, onPick, onClose, alreadyText, max, scope: startScope }:
       {data && data.total > size ? <Pagination page={page} size={size} total={data.total} sizes={SIZES} onPageChange={setPage} onSizeChange={(s) => { setSize(s); setPage(1); }} /> : null}
       <footer className="flex flex-col gap-3 border-t border-border bg-background p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <p role="status" aria-live="polite" className={cn("text-xs tabular-nums", picked.length > room ? "text-danger" : "text-muted-foreground")}>
-          {picked.length > room ? `This holds at most ${max} products.` : `${picked.length} picked`}
+          {picked.length > room ? roomText(room) : `${picked.length} picked`}
         </p>
         <div className="flex flex-col-reverse gap-2 sm:flex-row">
           <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" onClick={onClose}>

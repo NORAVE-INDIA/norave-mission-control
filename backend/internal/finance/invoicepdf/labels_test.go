@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/signintech/gopdf"
 )
 
 func sampleLabel() PieceLabel {
@@ -105,5 +107,39 @@ func TestBoxLabelCarriesTheSizeBarcode(t *testing.T) {
 	start, m := eanLayout(0, barW)
 	if m < eanMinModule || start < eanQuietL*m {
 		t.Fatalf("box label bars %.3f mm, start %.1f pt", m/mm, start)
+	}
+}
+
+// The gift card is one page; the longest note the store takes wraps inside the card, and a word wider than the card
+// is broken rather than run off its edge.
+func TestRenderGiftCard(t *testing.T) {
+	long := strings.Repeat("A note that runs on ", 9) + "and on."
+	for _, note := range []string{"Happy birthday.\nWith love, A.", long, strings.Repeat("x", 200)} {
+		out, err := RenderGiftCard(GiftCard{Brand: "NORAVÉ", Note: note})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := len(pageRe.FindAll(out, -1)); got != 1 {
+			t.Errorf("%d pages, want 1", got)
+		}
+	}
+	pdf, err := startPDF(gopdf.Rect{W: cardW, H: cardH}, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &pdfPen{pdf: pdf}
+	f := cardFont{serif, 7, 0, false}
+	w := cardW - 2*cardMargin
+	lines := wrapNote(p, strings.Repeat("x", 200)+"\nend", f, w)
+	if len(lines) < 3 || lines[len(lines)-1] != "end" {
+		t.Fatalf("lines: %q", lines)
+	}
+	for _, l := range lines {
+		if p.width(l, f) > w {
+			t.Errorf("%q runs off the card", l)
+		}
+	}
+	if got := wrapNote(p, "One\nTwo", f, w); len(got) != 2 {
+		t.Errorf("the shopper's own line break was lost: %q", got)
 	}
 }

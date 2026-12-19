@@ -14,11 +14,11 @@ Loud news (it waits on us, often with a clock) is the danger colour with a ring,
 
 ## The kinds
 
-The registry is `kinds` in `backend/internal/news/news.go` (the kinds worked out on read, such as failed jobs, GST due and payouts, have their readers in `readers.go`); each kind reads facts that already exist (no event writers) through one query in `db/queries/news.sql`, newest first, 100 at most, within the person's window (the later of 30 days ago and the day they joined).
+The registry is `kinds` in `backend/internal/news/kinds.go` (the kinds worked out on read, such as failed jobs, GST due and payouts, have their readers in `readers.go`); each kind reads facts that already exist (no event writers) through one query in `db/queries/news.sql`, newest first, 100 at most, within the person's window (the later of 30 days ago and the day they joined).
 
 | Kind | When | Tab, part | Permission | Loud |
 |---|---|---|---|---|
-| `order_paid` | An order is paid ("New reservation" when it holds a batch piece) | Orders, the sheet itself | orders.view | |
+| `order_paid` | An order is paid ("New reservation" when it holds a batch piece, ", a gift" after either for a gift) | Orders, the sheet itself | orders.view | |
 | `cancel_requested` | A shopper asks to cancel | Orders, `cancel-request` | orders.view | Loud |
 | `return_asked` | A shopper asks to return or exchange pieces (5b2) | Orders, `return-request` | orders.fulfil | Loud |
 | `ticket_opened` | Help with an order | Complaints, `messages` | support.view | Loud |

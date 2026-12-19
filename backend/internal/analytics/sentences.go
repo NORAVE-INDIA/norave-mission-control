@@ -145,6 +145,10 @@ func (n Names) action(e Event) (string, bool) {
 		return "opened a lookbook look", true
 	case "rail_open":
 		return "opened " + n.product(str(p["slug"])) + " from the rail", true
+	case "recent_open":
+		return "opened " + n.product(str(p["slug"])) + " from Recently viewed", true
+	case "pair_open":
+		return "opened " + n.product(str(p["slug"])) + " from Wear it with", true
 	case "link_out":
 		if h := str(p["host"]); h != "" {
 			return "left for " + clip(h, 80), true

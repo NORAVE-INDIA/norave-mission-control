@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
@@ -144,6 +145,11 @@ func (s *Service) checkProductRules(ctx context.Context, q *dbq.Queries, row dbq
 			if noRows(err) {
 				return fieldProblem("size_chart_id", "That size chart does not exist.")
 			}
+			return err
+		}
+	}
+	if !slices.Equal(edit.Pairs, before.Pairs) {
+		if err := checkPairs(ctx, q, row.ID, edit.Pairs); err != nil {
 			return err
 		}
 	}

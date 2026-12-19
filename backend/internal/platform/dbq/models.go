@@ -605,6 +605,7 @@ type CatalogProduct struct {
 	Questions         []byte      `json:"questions"`
 	SizeChartID       *string     `json:"size_chart_id"`
 	FitNote           string      `json:"fit_note"`
+	Pairs             []string    `json:"pairs"`
 }
 
 type CatalogProductImage struct {
@@ -759,6 +760,12 @@ type CatalogPublicProductLooksV1 struct {
 	Height          *int32   `json:"height"`
 	Variants        []byte   `json:"variants"`
 	PieceProductIds []string `json:"piece_product_ids"`
+}
+
+type CatalogPublicProductPairsV1 struct {
+	ProductID string      `json:"product_id"`
+	PairID    interface{} `json:"pair_id"`
+	Position  int32       `json:"position"`
 }
 
 type CatalogPublicProductSeoV1 struct {
@@ -1068,6 +1075,17 @@ type CommerceCustomerPassword struct {
 	SetAt      pgtype.Timestamptz `json:"set_at"`
 }
 
+type CommerceCustomerProfile struct {
+	CustomerID *string            `json:"customer_id"`
+	BirthDay   *int16             `json:"birth_day"`
+	BirthMonth *int16             `json:"birth_month"`
+	AgeRange   *string            `json:"age_range"`
+	Gender     *string            `json:"gender"`
+	Picture    *string            `json:"picture"`
+	Photo      []byte             `json:"photo"`
+	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+}
+
 type CommerceCustomerVisitor struct {
 	VisitorID  *string            `json:"visitor_id"`
 	CustomerID *string            `json:"customer_id"`
@@ -1144,6 +1162,8 @@ type CommerceOrder struct {
 	TrackUrl       *string            `json:"track_url"`
 	CodeID         *string            `json:"code_id"`
 	Code           *string            `json:"code"`
+	Gift           *bool              `json:"gift"`
+	GiftNote       *string            `json:"gift_note"`
 }
 
 type CommerceOrderEmail struct {
@@ -1318,6 +1338,7 @@ type CommerceReview struct {
 	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
 	DecidedAt   pgtype.Timestamptz `json:"decided_at"`
 	DecidedBy   *string            `json:"decided_by"`
+	Fit         *string            `json:"fit"`
 }
 
 type CommerceReviewPhoto struct {

@@ -1,4 +1,4 @@
-import { CalendarRange, CircleDashed, CircleX, Clock, CreditCard, FlaskConical, Hourglass, IndianRupee, Landmark, Package, PackageCheck, RotateCcw, Smartphone, Truck, Undo2, Wallet, type LucideIcon } from "lucide-react";
+import { CalendarRange, CircleDashed, CircleX, Clock, CreditCard, FlaskConical, Gift, Hourglass, IndianRupee, Landmark, Package, PackageCheck, RotateCcw, Smartphone, Truck, Undo2, Wallet, type LucideIcon } from "lucide-react";
 
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
@@ -59,6 +59,16 @@ export function PaymentMark({ status, method }: { status: string; method: string
 /** A quiet mark on an order paid with the simulator or Razorpay's test mode, so it is never taken for real money. */
 export function TestMark() {
   return <span className="inline-flex h-5 w-fit shrink-0 items-center border border-dashed border-border px-1.5 text-[0.65rem] tracking-label uppercase text-muted-foreground">Test</span>;
+}
+
+/** A gift (U7): no prices go in its box. Words and icon, so colour is never the only signal. */
+export function GiftMark() {
+  return (
+    <span className="inline-flex h-5 w-fit shrink-0 items-center gap-1 rounded-4xl border border-foreground px-2 text-xs font-medium whitespace-nowrap text-foreground">
+      <Gift aria-hidden className="size-3 shrink-0" strokeWidth={2} />
+      Gift
+    </span>
+  );
 }
 
 /** Said where the shopper would be, for roles that may not see who ordered. */

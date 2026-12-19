@@ -133,6 +133,17 @@ CREATE TABLE commerce.customer_passwords (
   set_at timestamp with time zone
 );
 
+CREATE TABLE commerce.customer_profiles (
+  customer_id uuid,
+  birth_day smallint,
+  birth_month smallint,
+  age_range text,
+  gender text,
+  picture text,
+  photo bytea,
+  updated_at timestamp with time zone
+);
+
 CREATE TABLE commerce.customer_visitors (
   visitor_id text,
   customer_id uuid,
@@ -284,7 +295,9 @@ CREATE TABLE commerce.orders (
   hold_expires_at timestamp with time zone,
   track_url text,
   code_id uuid,
-  code text
+  code text,
+  gift boolean,
+  gift_note text
 );
 
 CREATE TABLE commerce.parcel_events (
@@ -420,7 +433,8 @@ CREATE TABLE commerce.reviews (
   written_at timestamp with time zone,
   updated_at timestamp with time zone,
   decided_at timestamp with time zone,
-  decided_by text
+  decided_by text,
+  fit text
 );
 
 CREATE TABLE commerce.saved_pieces (

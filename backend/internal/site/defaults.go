@@ -73,6 +73,7 @@ var SiteDefaults = Defaults{
 		Note3Title: "Full refund",
 		Note3Line:  "Cancel any time until your order leaves us. [How refunds work](/pages/refunds)",
 		PayLine:    "UPI, cards and netbanking, secured by Razorpay.",
+		GiftLine:   "We leave every price out of the parcel and print your note on a NORAVÉ card.",
 		Closing:    "Made in small batches. Each piece is numbered.",
 	},
 	// The new store's frame words (Phase 19c): the store's src/lib/frame-words.ts.
@@ -82,7 +83,9 @@ var SiteDefaults = Defaults{
 		StockLow:    "Only a few left", StockLeft: "Only {count} left", OfferEnds: "Offer ends {date}",
 		// The product page's Delivery and returns tab (19f2), from the shipping and refunds pages.
 		Delivery1: "Packed by hand, sent with care", Delivery2: "Pre-orders leave on the date shown",
-		Delivery3: "Tracked to your door, step by step", Delivery4: "Refunds return the way you paid", DeliveryRead: "Read in full"},
+		Delivery3: "Tracked to your door, step by step", Delivery4: "Refunds return the way you paid", DeliveryRead: "Read in full",
+		// The pre-order promise (U6): pre-orders are paid in full, and calling a batch off refunds every order first.
+		PreorderPromise: "Paid in full today. If the batch is not made, every rupee comes back to you."},
 	Home: HomeWords{
 		Eyebrow:  "ESTD 2026",
 		Headline: "Western wear, quietly made.",

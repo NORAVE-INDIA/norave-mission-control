@@ -53,6 +53,20 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 			Complaints: auth.Can(p.Role, auth.PermSupportView)}, chi.URLParam(r, "id"))
 		reply(w, r, out, err)
 	})
+	view.Get("/people/{id}/photo", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := ctx10(r)
+		defer cancel()
+		b, err := s.Photo(ctx, chi.URLParam(r, "id"))
+		if err != nil {
+			reply(w, r, nil, err)
+			return
+		}
+		// The store re-encoded it as a plain JPEG when it was given; private, never kept by a shared cache.
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(b) //nolint:gosec // a JPEG the store re-encoded, sent as image/jpeg with nosniff
+	})
 	view.Get("/people/of-visit/{id}", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := ctx10(r)
 		defer cancel()

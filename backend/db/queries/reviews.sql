@@ -7,7 +7,7 @@
 -- that is in a return not refused or called off: the store never shows its review. verified is a buyer's review, written
 -- from an order; one written from the piece's page by someone who did not buy it (store 00053) has no order, so its
 -- number, size and photo are empty and its name is the piece's.
-SELECT r.id, r.stars, r.body, r.state, r.hide_reason, r.photos_shown, r.reply, r.written_at, r.updated_at, r.decided_at,
+SELECT r.id, r.stars, r.body, r.fit, r.state, r.hide_reason, r.photos_shown, r.reply, r.written_at, r.updated_at, r.decided_at,
        r.decided_by, r.product_id, r.order_id, r.customer_id, o.number, o.is_test,
        split_part(btrim(coalesce(c.full_name, '')), ' ', 1)::text AS first_name,
        coalesce(l.product_name, pr.name, '')::text AS product_name, l.size, l.colour, l.image_key,

@@ -254,3 +254,35 @@ func TestSellStateNames(t *testing.T) {
 		t.Errorf("snapshot: %v %v", m["sell_state"], m["sell_state_name"])
 	}
 }
+
+// Wear it with (U4): the picks arrive as product ids, at most four, each once; null clears them; a change is audited.
+func TestApplyPatchPairs(t *testing.T) {
+	a, b := "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+	e := productEdit{Pairs: []string{}}
+	if bad := e.apply(decodePatch(t, `{"version":1,"pairs":["`+strings.ToUpper(a)+`"," `+b+`"]}`), time.Now()); len(bad) > 0 {
+		t.Fatalf("good picks refused: %v", bad)
+	}
+	if len(e.Pairs) != 2 || e.Pairs[0] != a || e.Pairs[1] != b {
+		t.Fatalf("picks kept in order and lower case: %v", e.Pairs)
+	}
+	_, after := diffEdits(productEdit{Pairs: []string{}}, e)
+	if _, ok := after["pairs"]; !ok {
+		t.Error("a change of picks must reach the audit row")
+	}
+	for _, body := range []string{
+		`{"version":1,"pairs":["` + a + `","` + a + `"]}`,
+		`{"version":1,"pairs":["not-an-id"]}`,
+		`{"version":1,"pairs":["` + a + `","` + b + `","33333333-3333-4333-8333-333333333333","44444444-4444-4444-8444-444444444444","55555555-5555-4555-8555-555555555555"]}`,
+	} {
+		f := productEdit{Pairs: []string{a}}
+		if bad := f.apply(decodePatch(t, body), time.Now()); bad["pairs"] == "" || len(f.Pairs) != 1 {
+			t.Errorf("%s must be refused and leave the picks: %v %v", body, bad, f.Pairs)
+		}
+	}
+	if bad := e.apply(decodePatch(t, `{"version":1,"pairs":null}`), time.Now()); len(bad) > 0 || e.Pairs == nil || len(e.Pairs) != 0 {
+		t.Errorf("null clears to an empty list: %v %v", bad, e.Pairs)
+	}
+	if p := e.params("x"); p.Pairs == nil {
+		t.Error("the saved list is never null, the column refuses null")
+	}
+}

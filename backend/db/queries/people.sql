@@ -58,10 +58,22 @@ SELECT c.id::text AS id, COALESCE(c.phone, '')::text AS phone, COALESCE(c.email:
        -- review requests choice (8d, on until they say no).
        (c.contact_ok AND (c.signup_page IS NOT NULL OR (c.signed_up_at IS NOT NULL AND c.contact_ok_at IS NOT NULL)))::boolean AS new_batches,
        COALESCE(c.signup_at, c.contact_ok_at) AS new_batches_at, c.offers_ok::boolean AS offers_ok, c.offers_ok_at,
-       c.reviews_ok::boolean AS reviews_ok, c.reviews_ok_at
+       c.reviews_ok::boolean AS reviews_ok, c.reviews_ok_at,
+       -- Onboarding (store O2, O3): what they told the store's welcome, every part optional. Never the photo itself.
+       COALESCE(pr.birth_day, 0)::int AS birth_day, COALESCE(pr.birth_month, 0)::int AS birth_month,
+       COALESCE(pr.age_range, '')::text AS age_range, COALESCE(pr.gender, '')::text AS gender,
+       COALESCE(pr.picture, '')::text AS picture
 FROM commerce.customers c
 LEFT JOIN analytics.visits v ON v.id = c.first_visit_id
+LEFT JOIN commerce.customer_profiles pr ON pr.customer_id = c.id
 WHERE c.id = sqlc.arg(id)::uuid AND c.anonymised_at IS NULL;
+
+-- name: PeoplePhoto :one
+-- The photo a person gave the store as their account picture (store O3), only while it is their chosen picture.
+SELECT pr.photo
+FROM commerce.customer_profiles pr
+JOIN commerce.customers c ON c.id = pr.customer_id
+WHERE pr.customer_id = sqlc.arg(id)::uuid AND pr.picture = 'upload' AND pr.photo IS NOT NULL AND c.anonymised_at IS NULL;
 
 -- name: PeopleChoices :many
 -- Phase 6a: a person's choice record, newest first: each yes and no with the words shown, where and when, and the

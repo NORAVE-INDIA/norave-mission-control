@@ -95,7 +95,7 @@ describe("site editor fields", () => {
       footer: { note: "", social: [], columns: [] },
       announcement: { text: "", href: "", on: false },
       notice: { text: "", allow: "", day: "" }, notify: { button: "", line: "", done: "" },
-      checkout: { lede: "", note1_title: "", note1_line: "", note2_title: "", note2_line: "", note3_title: "", note3_line: "", pay_line: "", closing: "" },
+      checkout: { lede: "", note1_title: "", note1_line: "", note2_title: "", note2_line: "", note3_title: "", note3_line: "", pay_line: "", gift_line: "", closing: "" },
       nav: [],
       brand: { name: "NORAVE", tagline: "" },
       fonts: { heading: "house", body: "inter" },
@@ -103,7 +103,7 @@ describe("site editor fields", () => {
       seo: { title: "NORAVE", title_template: "%s | NORAVE", description: "", ai_training_off: false, feed_off: false },
       mode: { state: "open", title: "", body: "" },
       // The new store's words travel with every save, unchanged here; the store design only when moved.
-      frame: { dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "", promise_1: "", promise_2: "", promise_3: "", code_arrived: "", stock_low: "", stock_left: "", offer_ends: "", delivery_1: "", delivery_2: "", delivery_3: "", delivery_4: "", delivery_read: "" },
+      frame: { dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "", promise_1: "", promise_2: "", promise_3: "", code_arrived: "", stock_low: "", stock_left: "", offer_ends: "", delivery_1: "", delivery_2: "", delivery_3: "", delivery_4: "", delivery_read: "", preorder_promise: "" },
       redirects: [],
       contact: { email: "", phone: "", hours: "", grievance: { name: "", designation: "", email: "", phone: "" } },
     });

@@ -67,6 +67,10 @@ export const accountSchema = z.object({
   terms_accepted_at: when,
   contact_ok_at: when,
   photo_url: text,
+  // What they told the store's welcome (onboarding), every part optional: 0 or "" when not given.
+  about: z
+    .object({ birth_day: z.number().int().catch(0), birth_month: z.number().int().catch(0), age_range: text, gender: text, picture: text })
+    .catch({ birth_day: 0, birth_month: 0, age_range: "", gender: "", picture: "" }),
   devices: z.array(deviceSchema).default([]),
   bag: z
     .object({

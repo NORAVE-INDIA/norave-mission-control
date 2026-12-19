@@ -2,7 +2,7 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
-import { BookOpen, Boxes, Check, ChevronDown, Coins, FileText, Images, IndianRupee, Layers, ListChecks, PackageOpen, Ruler, Scale, Search, ShoppingCart, type LucideIcon } from "lucide-react";
+import { BookOpen, Boxes, Check, ChevronDown, Coins, FileText, Images, IndianRupee, Layers, ListChecks, PackageOpen, Ruler, Scale, Search, Shirt, ShoppingCart, type LucideIcon } from "lucide-react";
 
 import { QuickEdit } from "@/components/shared/quick-edit";
 import { duration, ease } from "@/lib/motion";
@@ -24,6 +24,7 @@ export const SECTION_ICONS: Record<SectionId, LucideIcon> = {
   seo: Search,
   story: ListChecks,
   fit: Ruler,
+  pairs: Shirt,
   legal: Scale,
   amazon: ShoppingCart,
 };

@@ -137,6 +137,7 @@ type Product struct {
 	Questions          []Question        `json:"questions"`
 	SizeChartID        *string           `json:"size_chart_id"`
 	FitNote            string            `json:"fit_note"`
+	Pairs              []PairPick        `json:"pairs"` // Wear it with (U4), in the store's order
 	Version            int               `json:"version"`
 	FirstPublishedAt   *time.Time        `json:"first_published_at"`
 	PublishedVersion   int               `json:"published_version"`

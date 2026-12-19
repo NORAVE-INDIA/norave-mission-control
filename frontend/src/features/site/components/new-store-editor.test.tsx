@@ -94,7 +94,7 @@ describe("new store words (Phase 19c)", () => {
     await user.type(within(card).getByRole("textbox", { name: /Search bar/ }), "  Find a piece ");
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await vi.waitFor(() => expect(calls.some((c) => c.url.endsWith("/v1/site/draft"))).toBe(true));
-    expect(saved(calls).frame).toEqual({ dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "Find a piece", promise_1: "", promise_2: "", promise_3: "", code_arrived: "", stock_low: "", stock_left: "", offer_ends: "", delivery_1: "", delivery_2: "", delivery_3: "", delivery_4: "", delivery_read: "" });
+    expect(saved(calls).frame).toEqual({ dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "Find a piece", promise_1: "", promise_2: "", promise_3: "", code_arrived: "", stock_low: "", stock_left: "", offer_ends: "", delivery_1: "", delivery_2: "", delivery_3: "", delivery_4: "", delivery_read: "", preorder_promise: "" });
   });
 
   it("refuses words longer than the store keeps, before saving", async () => {
@@ -111,7 +111,7 @@ describe("new store words (Phase 19c)", () => {
 
   it("puts the defaults faintly inside the boxes", () => {
     stubApi([]);
-    show(site({ defaults: { brand: { name: "NORAVÉ", tagline: "" }, announcement: "", notice: { text: "", allow: "", day: "" }, notify: { button: "", line: "", done: "" }, checkout: { lede: "", note1_title: "", note1_line: "", note2_title: "", note2_line: "", note3_title: "", note3_line: "", pay_line: "", closing: "" }, home: { eyebrow: "", headline: "", body: "" }, footer: { note: "" }, seo: { title: "", title_template: "", description: "" }, frame: FRAME } }));
+    show(site({ defaults: { brand: { name: "NORAVÉ", tagline: "" }, announcement: "", notice: { text: "", allow: "", day: "" }, notify: { button: "", line: "", done: "" }, checkout: { lede: "", note1_title: "", note1_line: "", note2_title: "", note2_line: "", note3_title: "", note3_line: "", pay_line: "", gift_line: "", closing: "" }, home: { eyebrow: "", headline: "", body: "" }, footer: { note: "" }, seo: { title: "", title_template: "", description: "" }, frame: FRAME } }));
     expect(within(screen.getByRole("region", { name: "New store words" })).getByRole("textbox", { name: /Search bar/ })).toHaveAttribute("placeholder", "Search the store");
   });
 });
