@@ -1,6 +1,6 @@
 "use client";
 
-import { Aperture, Plus, Tag, Trash2, X } from "lucide-react";
+import { Aperture, Plus, Sparkles, Tag, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -19,9 +19,11 @@ import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 import { MAX_PINS, MAX_TITLE, useDeleteLook, useLook, useSetPins, useUpdateLook, type Look, type LookPin } from "../api/looks";
-import { toPinInput } from "../lib/look-pins";
+import { type PieceIdea, useAiReady, usePieceIdeas } from "../api/ai";
+import { round4, toPinInput } from "../lib/look-pins";
 import { AddProductsDialog } from "./add-products-dialog";
 import { LookCanvas } from "./look-canvas";
+import { PieceIdeasPanel } from "./piece-ideas";
 
 const BUTTON = "h-11 px-4 sm:h-9";
 const SAVE_DELAY = 400;
@@ -110,6 +112,8 @@ export function LookEditor({ id }: { id: string }) {
   const query = useLook(id);
   const setPins = useSetPins(id);
   const del = useDeleteLook();
+  const ready = useAiReady(canEdit).data?.ready ?? false;
+  const ask = usePieceIdeas(`/looks/${encodeURIComponent(id)}/pin-ideas`);
   const [local, setLocal] = useState<LookPin[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [pending, setPending] = useState<Place | null>(null);
@@ -172,6 +176,14 @@ export function LookEditor({ id }: { id: string }) {
       onSettled: () => setPending(null),
     });
   };
+  /** An AI idea lands where the AI saw the piece, selected so it can be dragged into place. */
+  const onIdea = (idea: PieceIdea) => {
+    setProblem(null);
+    mutate(toPinInput([...pins, { product_id: idea.product_id, x: round4(idea.x ?? 0.5), y: round4(idea.y ?? 0.5) }]), {
+      onSuccess: () => setSelected(idea.product_id),
+      onError: (e) => setProblem(`The product was not tagged. ${errorMessage(e)}`),
+    });
+  };
   const closePicker = (open: boolean) => {
     setAsking(open);
     if (!open && !setPins.isPending) setPending(null);
@@ -229,10 +241,29 @@ export function LookEditor({ id }: { id: string }) {
               </ul>
             )}
             {canEdit ? (
-              <Button type="button" variant="outline" className={cn(BUTTON, "self-start")} disabled={pins.length >= MAX_PINS || setPins.isPending} onClick={() => onAdd({ x: 0.5, y: 0.5 })}>
-                <Plus aria-hidden strokeWidth={1.5} />
-                Tag a product
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" className={BUTTON} disabled={pins.length >= MAX_PINS || setPins.isPending} onClick={() => onAdd({ x: 0.5, y: 0.5 })}>
+                  <Plus aria-hidden strokeWidth={1.5} />
+                  Tag a product
+                </Button>
+                {ready ? (
+                  <Button type="button" variant="outline" className={BUTTON} disabled={pins.length >= MAX_PINS || ask.isPending} onClick={() => ask.mutate(pins.map((p) => p.product_id))}>
+                    <Sparkles aria-hidden strokeWidth={1.5} />
+                    {ask.isPending ? "Finding" : ask.data ? "Find again" : "Find pieces"}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+            {canEdit ? (
+              <PieceIdeasPanel
+                pending={ask.isPending}
+                error={ask.error}
+                ideas={ask.data?.ideas.filter((i) => !pins.some((p) => p.product_id === i.product_id))}
+                full={pins.length >= MAX_PINS || setPins.isPending}
+                onAdd={onIdea}
+                onAgain={() => ask.mutate(pins.map((p) => p.product_id))}
+                note="Ideas from AI, read from the photo. Each lands where the piece is worn; drag it if it is off."
+              />
             ) : null}
           </section>
         </div>

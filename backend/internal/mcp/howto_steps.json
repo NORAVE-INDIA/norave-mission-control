@@ -238,7 +238,7 @@
     "perms": ["catalog.manage"],
     "fresh_code": false,
     "page": "/products",
-    "steps": ["For a product, open it in Products and press Suggest with AI under Wear it with. Add the ideas you like with a tap, then save.", "For a look, open it in Lookbook and press Find pieces. Each idea shows where its pin would go; add the ones that are right, then save."],
+    "steps": ["For a product, open it in Products and press Suggest with AI under Wear it with. Add the ideas you like with a tap, then save.", "For a look, open it in Lookbook and press Find pieces. Add the ones that are right: each pin lands where the piece is worn and saves at once; drag it if it is off."],
     "routes": ["POST /products/{id}/pair-ideas", "POST /looks/{id}/pin-ideas"]
   },
   {

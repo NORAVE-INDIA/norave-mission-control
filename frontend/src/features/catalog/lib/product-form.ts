@@ -39,11 +39,13 @@ export type ProductFormValues = {
   /** The linked size chart's id, "" for none (Phase 4). */
   size_chart_id: string;
   fit_note: string;
+  /** Wear it with (U4): the picked products' ids in order, joined by commas, "" for none. */
+  pairs: string;
 };
 
 export type FieldKey = keyof ProductFormValues;
 
-type Convert = "text" | "required" | "number" | "rupees" | "asin";
+type Convert = "text" | "required" | "number" | "rupees" | "asin" | "ids";
 
 type Field = {
   /** The name the API uses, when it is not the same. */
@@ -85,6 +87,7 @@ export const FIELDS: Record<FieldKey, Field> = {
   care_email: { convert: "text", from: text((p) => p.care_email) },
   size_chart_id: { convert: "text", from: text((p) => p.size_chart_id) },
   fit_note: { convert: "text", from: text((p) => p.fit_note) },
+  pairs: { convert: "ids", from: (p) => (p.pairs ?? []).map((x) => x.product_id).join(",") },
 };
 
 export const FIELD_KEYS = Object.keys(FIELDS) as FieldKey[];
@@ -107,6 +110,7 @@ export function formKeyOf(apiName: string): FieldKey | null {
 function convert(kind: Convert, value: string): unknown {
   const v = value.trim();
   if (kind === "required") return v;
+  if (kind === "ids") return v === "" ? [] : v.split(",");
   if (v === "") return null;
   if (kind === "number") return Number(v);
   if (kind === "rupees") return parseRupees(v);

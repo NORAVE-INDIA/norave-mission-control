@@ -45,6 +45,7 @@ import { SaveBar } from "./save-bar";
 import { GroupHeading, SectionRail } from "./section-nav";
 import { WhereItShows } from "./where-it-shows";
 import { FitSection } from "./fit-section";
+import { WearWithSection } from "./wear-with-section";
 import { SeoSection } from "./seo-section";
 import { StorySection } from "./story-section";
 import { StarButton } from "./star-button";
@@ -236,6 +237,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
           <ReviewsLink of="product" id={product.id} className="border border-border p-4 sm:px-5" />
           <StorySection product={product} disabled={sectionsOff} />
           <FitSection disabled={sectionsOff} />
+          <WearWithSection product={product} disabled={sectionsOff} />
           <SeoSection productId={product.id} disabled={sectionsOff} />
           <GroupHeading group="legal" sections={sections} />
           <LegalSection product={product} disabled={sectionsOff} />

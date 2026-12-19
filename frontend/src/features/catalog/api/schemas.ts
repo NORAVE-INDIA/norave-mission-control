@@ -107,6 +107,10 @@ export const readinessItemSchema = z.object({
 });
 export type ReadinessItem = z.infer<typeof readinessItemSchema>;
 
+/** One Wear it with pick as the editor shows it; on_store is false while the store cannot show it. */
+export const pairPickSchema = z.object({ product_id: z.string(), name: z.string(), slug: z.string(), status: z.string(), image_url: z.string().nullish(), on_store: z.boolean() });
+export type PairPick = z.infer<typeof pairPickSchema>;
+
 export const productSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -147,6 +151,8 @@ export const productSchema = z.object({
   /** The linked size chart and the fit line (Phase 4). */
   size_chart_id: z.string().nullish(),
   fit_note: z.string().default(""),
+  /** Wear it with (U4): up to four pieces shown under this one on the store, in order. */
+  pairs: z.array(pairPickSchema).default([]),
   images: z.array(productImageSchema).default([]),
   lookbook: lookbookSchema.default({ enabled: false, looks: [] }),
   options: z.object({ sizes: z.array(z.string()).default([]), colours: z.array(z.string()).default([]) }).default({ sizes: [], colours: [] }),
