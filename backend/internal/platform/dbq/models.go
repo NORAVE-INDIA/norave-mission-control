@@ -1336,6 +1336,7 @@ type CommerceReview struct {
 	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
 	DecidedAt   pgtype.Timestamptz `json:"decided_at"`
 	DecidedBy   *string            `json:"decided_by"`
+	Fit         *string            `json:"fit"`
 }
 
 type CommerceReviewPhoto struct {

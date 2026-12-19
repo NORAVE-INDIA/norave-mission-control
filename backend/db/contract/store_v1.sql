@@ -431,7 +431,8 @@ CREATE TABLE commerce.reviews (
   written_at timestamp with time zone,
   updated_at timestamp with time zone,
   decided_at timestamp with time zone,
-  decided_by text
+  decided_by text,
+  fit text
 );
 
 CREATE TABLE commerce.saved_pieces (

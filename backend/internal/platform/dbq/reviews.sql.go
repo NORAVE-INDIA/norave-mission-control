@@ -108,7 +108,7 @@ func (q *Queries) ReviewPhoto(ctx context.Context, arg ReviewPhotoParams) ([]byt
 
 const reviewsList = `-- name: ReviewsList :many
 
-SELECT r.id, r.stars, r.body, r.state, r.hide_reason, r.photos_shown, r.reply, r.written_at, r.updated_at, r.decided_at,
+SELECT r.id, r.stars, r.body, r.fit, r.state, r.hide_reason, r.photos_shown, r.reply, r.written_at, r.updated_at, r.decided_at,
        r.decided_by, r.product_id, r.order_id, r.customer_id, o.number, o.is_test,
        split_part(btrim(coalesce(c.full_name, '')), ' ', 1)::text AS first_name,
        coalesce(l.product_name, pr.name, '')::text AS product_name, l.size, l.colour, l.image_key,
@@ -141,6 +141,7 @@ type ReviewsListRow struct {
 	ID          *string            `json:"id"`
 	Stars       *int16             `json:"stars"`
 	Body        *string            `json:"body"`
+	Fit         *string            `json:"fit"`
 	State       *string            `json:"state"`
 	HideReason  *string            `json:"hide_reason"`
 	PhotosShown *bool              `json:"photos_shown"`
@@ -191,6 +192,7 @@ func (q *Queries) ReviewsList(ctx context.Context, arg ReviewsListParams) ([]Rev
 			&i.ID,
 			&i.Stars,
 			&i.Body,
+			&i.Fit,
 			&i.State,
 			&i.HideReason,
 			&i.PhotosShown,
