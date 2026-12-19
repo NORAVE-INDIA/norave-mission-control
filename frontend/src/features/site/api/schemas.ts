@@ -53,6 +53,7 @@ export const checkoutSchema = z.object({
   note3_title: word,
   note3_line: word,
   pay_line: word,
+  gift_line: word,
   closing: word,
 });
 export type Checkout = z.infer<typeof checkoutSchema>;
@@ -196,7 +197,7 @@ export const siteDefaultsSchema = z.object({
   notify: z.object({ button: z.string(), line: z.string(), done: z.string() }),
   checkout: z.object({
     lede: z.string(), note1_title: z.string(), note1_line: z.string(), note2_title: z.string(), note2_line: z.string(),
-    note3_title: z.string(), note3_line: z.string(), pay_line: z.string(), closing: z.string(),
+    note3_title: z.string(), note3_line: z.string(), pay_line: z.string(), gift_line: z.string(), closing: z.string(),
   }),
   home: z.object({ eyebrow: z.string(), headline: z.string(), body: z.string() }),
   frame: frameSchema.optional(),

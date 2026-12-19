@@ -4,7 +4,7 @@ import type { Site } from "../api/schemas";
 
 /**
  * The checkout words (checkout redesign): the line under the Checkout title, the three reassurances beside Pay (a
- * title and a line each), the line under Pay and the closing line under the order. Empty means the store's own words. The same limits as
+ * title and a line each), the line under Pay, the line under This is a gift and the closing line under the order. Empty means the store's own words. The same limits as
  * the server; errors are keyed by the server's field names.
  */
 
@@ -14,7 +14,7 @@ export const CHECKOUT_LINE_MAX = 160;
 export const CHECKOUT_CLOSING_MAX = 120;
 
 /** The checkout boxes in the order the card shows them. Their default words come from the server (site.defaults). */
-const KEYS = ["lede", "note1_title", "note1_line", "note2_title", "note2_line", "note3_title", "note3_line", "pay_line", "closing"] as const;
+const KEYS = ["lede", "note1_title", "note1_line", "note2_title", "note2_line", "note3_title", "note3_line", "pay_line", "gift_line", "closing"] as const;
 
 export type CheckoutKey = (typeof KEYS)[number];
 export type CheckoutValues = Record<CheckoutKey, string>;
@@ -25,7 +25,7 @@ const MARKDOWN: ReadonlySet<CheckoutKey> = new Set(["lede", "note1_line", "note2
 
 export function checkoutMax(k: CheckoutKey): number {
   if (k === "lede") return CHECKOUT_LEDE_MAX;
-  if (k === "closing" || k === "pay_line") return CHECKOUT_CLOSING_MAX;
+  if (k === "closing" || k === "pay_line" || k === "gift_line") return CHECKOUT_CLOSING_MAX;
   return k.endsWith("_title") ? CHECKOUT_TITLE_MAX : CHECKOUT_LINE_MAX;
 }
 
