@@ -6,7 +6,7 @@
 -- number (5a5), and the email
 -- or the name on the order only when contact is true (people who may see them), so a search never reveals them.
 SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name, '')::text AS ship_name,
-       o.status, o.total_paise, o.is_test, o.created_at, o.paid_at, o.version,
+       o.status, o.total_paise, o.is_test, o.created_at, o.paid_at, o.version, COALESCE(o.gift, false)::bool AS gift,
        COALESCE((SELECT sum(l.quantity) FROM commerce.order_lines l WHERE l.order_id = o.id), 0)::int AS pieces,
        COALESCE(lp.method, '')::text AS pay_method, COALESCE(lp.status, '')::text AS pay_status,
        d.leave_by::date AS leave_by, COALESCE(d.waiting, false)::bool AS waiting, COALESCE(d.waiting_batch, 0)::int AS waiting_batch,
@@ -91,7 +91,7 @@ SELECT 'returns'::text, count(*)::int FROM commerce.return_requests WHERE closed
 -- name: OrdersByBatch :many
 -- One page of the paid and later orders holding pieces of one batch, newest first.
 SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name, '')::text AS ship_name,
-       o.status, o.total_paise, o.is_test, o.created_at, o.paid_at,
+       o.status, o.total_paise, o.is_test, o.created_at, o.paid_at, COALESCE(o.gift, false)::bool AS gift,
        COALESCE(sum(l.quantity), 0)::int AS pieces,
        -- The piece numbers are gathered apart, so a line holding two numbers never counts its pieces twice.
        COALESCE((SELECT array_agg(n ORDER BY n) FROM commerce.order_lines l2 CROSS JOIN LATERAL unnest(l2.piece_nos) AS n

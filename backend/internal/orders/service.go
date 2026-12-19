@@ -78,6 +78,7 @@ type Row struct {
 	PayStatus  string     `json:"pay_status"`
 	PieceNos   []int32    `json:"piece_nos,omitempty"`
 	IsTest     bool       `json:"is_test"`
+	Gift       bool       `json:"gift"`
 	CreatedAt  time.Time  `json:"created_at"`
 	PaidAt     *time.Time `json:"paid_at"`
 	// LeaveBy is the day the order should leave us (YYYY-MM-DD), empty when no line has one. Waiting says a
@@ -371,7 +372,7 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 		out.Items = append(out.Items, Row{
 			ID: r.ID, Number: v(r.Number), Shopper: hide(r.ShipName, f.Contact), Email: hide(r.Email, f.Contact), Status: v(r.Status),
 			TotalPaise: v(r.TotalPaise), Pieces: r.Pieces, PayMethod: r.PayMethod, PayStatus: r.PayStatus,
-			IsTest: v(r.IsTest), CreatedAt: at(r.CreatedAt), PaidAt: atOrNil(r.PaidAt), Version: int(v(r.Version)),
+			IsTest: v(r.IsTest), Gift: r.Gift, CreatedAt: at(r.CreatedAt), PaidAt: atOrNil(r.PaidAt), Version: int(v(r.Version)),
 			LeaveBy: dayOf(r.LeaveBy), Waiting: r.Waiting, WaitingBatch: r.WaitingBatch, Courier: r.Courier, Tracking: r.Awb,
 			ShippedAt: atOrNil(r.ShippedAt), DeliveredAt: atOrNil(r.DeliveredAt), HoldReason: r.HoldReason,
 			CancelRequestedAt: atOrNil(r.CancelRequestedAt), RoadDays: r.RoadDays, LongOnRoad: r.LongOnRoad, CameBack: r.CameBack,
@@ -416,7 +417,7 @@ func (s *Service) ByBatch(ctx context.Context, batchID string, page, size int, c
 		out.Total = r.TotalRows
 		out.Items = append(out.Items, Row{
 			ID: r.ID, Number: v(r.Number), Shopper: hide(r.ShipName, contact), Email: hide(r.Email, contact), Status: v(r.Status),
-			TotalPaise: v(r.TotalPaise), Pieces: r.Pieces, PieceNos: r.PieceNos, IsTest: v(r.IsTest),
+			TotalPaise: v(r.TotalPaise), Pieces: r.Pieces, PieceNos: r.PieceNos, IsTest: v(r.IsTest), Gift: r.Gift,
 			CreatedAt: at(r.CreatedAt), PaidAt: atOrNil(r.PaidAt),
 		})
 	}

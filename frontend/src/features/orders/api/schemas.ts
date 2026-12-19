@@ -20,6 +20,8 @@ export const orderRowSchema = z.object({
   pay_status: text,
   piece_nos: nos,
   is_test: z.boolean(),
+  // A gift (U7): no prices go in its box.
+  gift: z.boolean().default(false),
   created_at: z.string(),
   paid_at: when,
   // When it should leave us (YYYY-MM-DD), and whether a pre-order piece waits for its batch to arrive (S10a1-1).

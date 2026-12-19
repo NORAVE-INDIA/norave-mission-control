@@ -21,7 +21,7 @@ import { useOrderCounts, useOrders } from "../api/hooks";
 import type { OrderRow, PackManyResult } from "../api/schemas";
 import { REFUNDS_LIST, isLate, ordersQuery, paymentText, returnRowText } from "../lib/orders";
 import { OrderSheet } from "./order-sheet";
-import { OrderStatus, PaymentMark, ShopperText, TestMark } from "./order-parts";
+import { GiftMark, OrderStatus, PaymentMark, ShopperText, TestMark } from "./order-parts";
 import { OrderTabs } from "./order-tabs";
 import { OrdersExport } from "./orders-export";
 import { BookOutcome, BookTogether, type Booked } from "./book-together";
@@ -46,6 +46,7 @@ function NumberCell({ order }: { order: OrderRow }) {
     <span className="flex items-center gap-2">
       <span className="font-medium whitespace-nowrap text-foreground tabular-nums">{order.number}</span>
       {order.is_test ? <TestMark /> : null}
+      {order.gift ? <GiftMark /> : null}
       <RowDot tab="/orders" row={order.id} />
     </span>
   );

@@ -1317,7 +1317,7 @@ func (q *Queries) OrderVouchers(ctx context.Context, orderID string) ([]OrderVou
 
 const ordersByBatch = `-- name: OrdersByBatch :many
 SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name, '')::text AS ship_name,
-       o.status, o.total_paise, o.is_test, o.created_at, o.paid_at,
+       o.status, o.total_paise, o.is_test, o.created_at, o.paid_at, COALESCE(o.gift, false)::bool AS gift,
        COALESCE(sum(l.quantity), 0)::int AS pieces,
        -- The piece numbers are gathered apart, so a line holding two numbers never counts its pieces twice.
        COALESCE((SELECT array_agg(n ORDER BY n) FROM commerce.order_lines l2 CROSS JOIN LATERAL unnest(l2.piece_nos) AS n
@@ -1347,6 +1347,7 @@ type OrdersByBatchRow struct {
 	IsTest     *bool              `json:"is_test"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	PaidAt     pgtype.Timestamptz `json:"paid_at"`
+	Gift       bool               `json:"gift"`
 	Pieces     int32              `json:"pieces"`
 	PieceNos   []int32            `json:"piece_nos"`
 	TotalRows  int64              `json:"total_rows"`
@@ -1372,6 +1373,7 @@ func (q *Queries) OrdersByBatch(ctx context.Context, arg OrdersByBatchParams) ([
 			&i.IsTest,
 			&i.CreatedAt,
 			&i.PaidAt,
+			&i.Gift,
 			&i.Pieces,
 			&i.PieceNos,
 			&i.TotalRows,
@@ -1588,7 +1590,7 @@ func (q *Queries) OrdersExport(ctx context.Context, arg OrdersExportParams) ([]O
 const ordersList = `-- name: OrdersList :many
 
 SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name, '')::text AS ship_name,
-       o.status, o.total_paise, o.is_test, o.created_at, o.paid_at, o.version,
+       o.status, o.total_paise, o.is_test, o.created_at, o.paid_at, o.version, COALESCE(o.gift, false)::bool AS gift,
        COALESCE((SELECT sum(l.quantity) FROM commerce.order_lines l WHERE l.order_id = o.id), 0)::int AS pieces,
        COALESCE(lp.method, '')::text AS pay_method, COALESCE(lp.status, '')::text AS pay_status,
        d.leave_by::date AS leave_by, COALESCE(d.waiting, false)::bool AS waiting, COALESCE(d.waiting_batch, 0)::int AS waiting_batch,
@@ -1665,6 +1667,7 @@ type OrdersListRow struct {
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	PaidAt            pgtype.Timestamptz `json:"paid_at"`
 	Version           *int32             `json:"version"`
+	Gift              bool               `json:"gift"`
 	Pieces            int32              `json:"pieces"`
 	PayMethod         string             `json:"pay_method"`
 	PayStatus         string             `json:"pay_status"`
@@ -1725,6 +1728,7 @@ func (q *Queries) OrdersList(ctx context.Context, arg OrdersListParams) ([]Order
 			&i.CreatedAt,
 			&i.PaidAt,
 			&i.Version,
+			&i.Gift,
 			&i.Pieces,
 			&i.PayMethod,
 			&i.PayStatus,
