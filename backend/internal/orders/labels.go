@@ -46,7 +46,7 @@ func (s *Service) orderLabels(ctx context.Context, id string) ([]invoicepdf.Piec
 	if err != nil {
 		return nil, "", false, fmt.Errorf("read order: %w", err)
 	}
-	if !labelled[v(o.Status)] {
+	if !Labelled[v(o.Status)] {
 		return nil, "", false, problem(http.StatusConflict, "NOT_LABELLED", "Piece labels print for paid orders that have not been cancelled.")
 	}
 	rows, err := s.q.OrderPieceLabels(ctx, id)
@@ -77,8 +77,9 @@ func (s *Service) renderLabels(ctx context.Context, labels []invoicepdf.PieceLab
 	return out, nil
 }
 
-// labelled are the statuses whose pieces get box labels, the same as the order page shows the button for.
-var labelled = map[string]bool{"paid": true, "packed": true, "shipped": true, "delivered": true}
+// Labelled are the statuses whose pieces get box labels and a gift its card, the same as the order page shows the
+// buttons for (and the app's paper_link checks).
+var Labelled = map[string]bool{"paid": true, "packed": true, "shipped": true, "delivered": true}
 
 // pieceLabels is one label per piece, or what to fill in first.
 func pieceLabels(rows []dbq.OrderPieceLabelsRow) ([]invoicepdf.PieceLabel, error) {
@@ -187,4 +188,52 @@ func (s *Service) brand(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("read the brand name: %w", err)
 	}
 	return site.BrandName(published.Payload), nil
+}
+
+// GiftCard prints the card for a gift's box (U7): the brand as the store shows it and the shopper's note, no prices
+// and no order number. Refused for an order that is not a gift, has no note, is not paid, or whose note holds a sign
+// the card's typeface cannot print (an emoji, or a script such as Punjabi or Japanese), so the card is never printed with an empty box. Printing is a read.
+func (s *Service) GiftCard(ctx context.Context, id string) (invoice.PDF, error) {
+	if !uuidRe.MatchString(id) {
+		return invoice.PDF{}, notFound()
+	}
+	o, err := s.q.OrderGet(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && o.Number == nil) {
+		return invoice.PDF{}, notFound()
+	}
+	if err != nil {
+		return invoice.PDF{}, fmt.Errorf("read order: %w", err)
+	}
+	if err := giftCardCan(o.Gift, o.GiftNote, v(o.Status)); err != nil {
+		return invoice.PDF{}, err
+	}
+	brand, err := s.brand(ctx)
+	if err != nil {
+		return invoice.PDF{}, err
+	}
+	out, err := invoicepdf.RenderGiftCard(invoicepdf.GiftCard{Brand: brand, Note: o.GiftNote})
+	if err != nil {
+		return invoice.PDF{}, fmt.Errorf("print gift card: %w", err)
+	}
+	return invoice.PDF{Number: v(o.Number), FileName: "Gift-card-" + v(o.Number) + ".pdf", Bytes: out}, nil
+}
+
+// giftCardCan says why a gift card cannot print, or nil when it can.
+func giftCardCan(gift bool, note, status string) error {
+	switch {
+	case !gift:
+		return problem(http.StatusConflict, "NOT_A_GIFT", "This order is not a gift, so it has no card.")
+	case strings.TrimSpace(note) == "":
+		return problem(http.StatusConflict, "NO_GIFT_NOTE", "This gift came without a note, so there is no card to print.")
+	case !Labelled[status]:
+		return problem(http.StatusConflict, "NOT_LABELLED", "Gift cards print for paid orders that have not been cancelled.")
+	case !notePrintable(note):
+		return problem(http.StatusUnprocessableEntity, "NOTE_CANNOT_PRINT", "The card prints English letters and their accents only. This note has an emoji or another script, such as Punjabi. Write this card by hand.")
+	}
+	return nil
+}
+
+// notePrintable says every sign of a gift note is in the card's typeface, so the card never prints an empty box.
+func notePrintable(note string) bool {
+	return strings.TrimSpace(note) != "" && invoicepdf.CardCanPrint(strings.ReplaceAll(note, "\n", " "), true)
 }

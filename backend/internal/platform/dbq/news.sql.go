@@ -1002,7 +1002,8 @@ func (q *Queries) NewsLooked(ctx context.Context, staffID string) ([]NewsLookedR
 const newsOrdersPaid = `-- name: NewsOrdersPaid :many
 
 SELECT o.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, o.paid_at::timestamptz AS at,
-       EXISTS (SELECT 1 FROM commerce.order_lines l WHERE l.order_id = o.id AND l.batch_id IS NOT NULL)::bool AS reserved
+       EXISTS (SELECT 1 FROM commerce.order_lines l WHERE l.order_id = o.id AND l.batch_id IS NOT NULL)::bool AS reserved,
+       COALESCE(o.gift, false)::bool AS gift
 FROM commerce.orders o
 WHERE o.created_at >= $1::timestamptz AND o.paid_at IS NOT NULL
   AND ($2::bool OR NOT o.is_test)
@@ -1024,12 +1025,13 @@ type NewsOrdersPaidRow struct {
 	Number   string    `json:"number"`
 	At       time.Time `json:"at"`
 	Reserved bool      `json:"reserved"`
+	Gift     bool      `json:"gift"`
 }
 
 // Blinking Dot (S10a1-4): the news each team member has not seen yet, one query per kind, read from the facts the
 // store already keeps. Each takes the person (staff_id), the start of their window (since: the later of 30 days ago and
 // the day they joined) and whether test orders count (with_test: everywhere but production). Newest first, 100 at most.
-// A paid order. reserved says it holds a pre-order piece (a batch line).
+// A paid order. reserved says it holds a pre-order piece (a batch line); gift that it goes as a gift (U7).
 func (q *Queries) NewsOrdersPaid(ctx context.Context, arg NewsOrdersPaidParams) ([]NewsOrdersPaidRow, error) {
 	rows, err := q.db.Query(ctx, newsOrdersPaid, arg.Since, arg.WithTest, arg.StaffID)
 	if err != nil {
@@ -1045,6 +1047,7 @@ func (q *Queries) NewsOrdersPaid(ctx context.Context, arg NewsOrdersPaidParams) 
 			&i.Number,
 			&i.At,
 			&i.Reserved,
+			&i.Gift,
 		); err != nil {
 			return nil, err
 		}

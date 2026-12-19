@@ -33,9 +33,14 @@ func TestAlertMessage(t *testing.T) {
 			t.Errorf("html has no %q", want)
 		}
 	}
-	if m.Subject != "New order NRV-1101" || strings.Contains(m.Text, "TEST ORDER") {
+	if m.Subject != "New order NRV-1101" || strings.Contains(m.Text, "TEST ORDER") || strings.Contains(m.Text, "Gift") {
 		t.Errorf("subject %q", m.Subject)
 	}
+	o.Gift = true
+	if m = AlertMessage(o, "", true, "https://mc.example"); !strings.Contains(m.Text, "Gift: No prices in the box") {
+		t.Errorf("a gift is not said:\n%s", m.Text)
+	}
+	o.Gift = false
 
 	o.Test = true
 	m = AlertMessage(o, "", false, "https://mc.example")

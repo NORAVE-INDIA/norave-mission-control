@@ -103,6 +103,8 @@ type AlertOrder struct {
 	// The sums, the code and how it was paid, and who it goes to: the first name and the town only.
 	SubtotalPaise, ShippingPaise, DiscountPaise int64
 	Code, PayMethod, Shopper, City              string
+	// Gift (U7): no prices go in the box. The note itself stays on the order page, for those who may read it.
+	Gift bool
 }
 
 // AlertPiece is one line of the order in the alert.
@@ -148,7 +150,7 @@ func (s *Service) SendAlerts(ctx context.Context, sender mail.Sender, from, base
 		}
 		o := AlertOrder{ID: r.ID, Number: v(r.Number), Test: v(r.IsTest), TotalPaise: v(r.TotalPaise), PaidAt: r.PaidAt.Time, LeaveBy: r.LeaveBy,
 			SubtotalPaise: v(r.SubtotalPaise), ShippingPaise: v(r.ShippingPaise), DiscountPaise: v(r.DiscountPaise),
-			Code: r.Code, PayMethod: r.PayMethod, Shopper: firstName(r.ShipName), City: r.ShipCity}
+			Code: r.Code, PayMethod: r.PayMethod, Shopper: firstName(r.ShipName), City: r.ShipCity, Gift: r.Gift}
 		if n, err := s.q.ClaimOrderAlert(ctx, o.ID); err != nil || n == 0 {
 			if err != nil {
 				errs = append(errs, fmt.Errorf("claim the alert of %s: %w", o.Number, err))
@@ -317,6 +319,9 @@ func AlertMessage(o AlertOrder, name string, money bool, base string) mail.Messa
 	}
 	if err == nil {
 		b.Facts = append(b.Facts, mail.Fact{Label: "Leaves us by", Value: leaveBy.Format("2 Jan 2006")})
+	}
+	if o.Gift {
+		b.Facts = append(b.Facts, mail.Fact{Label: "Gift", Value: "No prices in the box"})
 	}
 	if o.Test {
 		b.Badge = "Test order"

@@ -474,7 +474,7 @@ export function SiteEditor({ site }: { site: Site }) {
                     <section id="checkout" aria-labelledby="checkout-title" className="scroll-mt-20 border border-border bg-background">
                       <header className="border-b border-border px-4 py-3 sm:px-5">
                         <h2 id="checkout-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={CreditCard} />Checkout words</h2>
-                        <p className="mt-0.5 text-sm text-muted-foreground">Shown on the checkout page: the line under the title, the three short reassurances beside Pay and the line under the order.</p>
+                        <p className="mt-0.5 text-sm text-muted-foreground">Shown on the checkout page: the line under the title, the three short reassurances beside Pay, the line under This is a gift and the line under the order.</p>
                       </header>
                       <div className="p-4 sm:p-5">
                         <CheckoutFields defaults={site.defaults?.checkout} canRestore={canEdit} values={checkoutWords} errors={shownNotice} disabled={!canEdit || save.isPending} onChange={changeCheckout} />

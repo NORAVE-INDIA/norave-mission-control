@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { CHECKOUT_TITLE_MAX, sameCheckout, toCheckoutBody, validateCheckout, type CheckoutValues } from "./checkout-form";
 
-const KEYS = ["lede", "note1_title", "note1_line", "note2_title", "note2_line", "note3_title", "note3_line", "pay_line", "closing"];
+const KEYS = ["lede", "note1_title", "note1_line", "note2_title", "note2_line", "note3_title", "note3_line", "pay_line", "gift_line", "closing"];
 const empty = Object.fromEntries(KEYS.map((k) => [k, ""])) as CheckoutValues;
 
 describe("checkout words", () => {

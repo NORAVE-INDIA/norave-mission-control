@@ -19,7 +19,7 @@ const (
 )
 
 // Checkout is the checkout words as the editor shows them and saves them. Lede and the three lines are Markdown
-// (bold, italic, links); the titles, the line under Pay and the closing line are plain text.
+// (bold, italic, links); the titles, the line under Pay, the line under This is a gift and the closing line are plain text.
 type Checkout struct {
 	Lede       string `json:"lede"`
 	Note1Title string `json:"note1_title"`
@@ -29,6 +29,7 @@ type Checkout struct {
 	Note3Title string `json:"note3_title"`
 	Note3Line  string `json:"note3_line"`
 	PayLine    string `json:"pay_line"`
+	GiftLine   string `json:"gift_line"`
 	Closing    string `json:"closing"`
 }
 
@@ -70,6 +71,7 @@ func checkCheckout(in Checkout) (any, map[string]string) {
 	plain("note3_title", in.Note3Title, maxCheckoutTitle)
 	md("note3_line", in.Note3Line, maxCheckoutLine)
 	plain("pay_line", in.PayLine, maxCheckoutClosing)
+	plain("gift_line", in.GiftLine, maxCheckoutClosing)
 	plain("closing", in.Closing, maxCheckoutClosing)
 	if len(bad) > 0 || len(out) == 0 {
 		return nil, bad
@@ -85,16 +87,16 @@ func checkoutOf(payload map[string]any) Checkout {
 	}
 	return Checkout{Lede: str(c["lede"]), Note1Title: str(c["note1_title"]), Note1Line: str(c["note1_line"]),
 		Note2Title: str(c["note2_title"]), Note2Line: str(c["note2_line"]), Note3Title: str(c["note3_title"]),
-		Note3Line: str(c["note3_line"]), PayLine: str(c["pay_line"]), Closing: str(c["closing"])}
+		Note3Line: str(c["note3_line"]), PayLine: str(c["pay_line"]), GiftLine: str(c["gift_line"]), Closing: str(c["closing"])}
 }
 
 // checkoutKeys are the readable fields of the checkout words in the history and the diff.
 var checkoutKeys = []string{"checkout_lede", "checkout_note1_title", "checkout_note1_line", "checkout_note2_title",
-	"checkout_note2_line", "checkout_note3_title", "checkout_note3_line", "checkout_pay_line", "checkout_closing"}
+	"checkout_note2_line", "checkout_note3_title", "checkout_note3_line", "checkout_pay_line", "checkout_gift_line", "checkout_closing"}
 
 // checkoutFlat adds the words as readable fields for the history and the diff, in the order of checkoutKeys.
 func checkoutFlat(c Checkout, out map[string]any) {
-	for i, v := range []string{c.Lede, c.Note1Title, c.Note1Line, c.Note2Title, c.Note2Line, c.Note3Title, c.Note3Line, c.PayLine, c.Closing} {
+	for i, v := range []string{c.Lede, c.Note1Title, c.Note1Line, c.Note2Title, c.Note2Line, c.Note3Title, c.Note3Line, c.PayLine, c.GiftLine, c.Closing} {
 		out[checkoutKeys[i]] = v
 	}
 }

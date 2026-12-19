@@ -19,6 +19,15 @@ const row = (id: string, number: string, version: number) =>
 const orders = [row("o1", "NRV-1001", 3), row("o2", "NRV-1002", 5)];
 
 describe("packing together (13b-4)", () => {
+  it("names the gifts among the chosen, so no prices go in their boxes (U7)", () => {
+    const { unmount } = render(<PackTogether orders={[{ ...orders[0], gift: true }, orders[1]]} onClose={() => {}} onDone={() => {}} />);
+    expect(screen.getByText(/One is a gift: no prices go in its box/)).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /NRV-1001\s*Gift/ })).toBeInTheDocument();
+    unmount();
+    render(<PackTogether orders={orders} onClose={() => {}} onDone={() => {}} />);
+    expect(screen.queryByText(/a gift/)).toBeNull();
+  });
+
   it("opens Mark packed only once every order is ticked and the box is given, then sends each with its version", async () => {
     const user = userEvent.setup({ delay: null });
     render(

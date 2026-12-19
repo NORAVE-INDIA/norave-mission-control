@@ -295,7 +295,9 @@ CREATE TABLE commerce.orders (
   hold_expires_at timestamp with time zone,
   track_url text,
   code_id uuid,
-  code text
+  code text,
+  gift boolean,
+  gift_note text
 );
 
 CREATE TABLE commerce.parcel_events (

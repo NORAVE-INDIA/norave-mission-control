@@ -12,7 +12,7 @@ import { errorMessage } from "@/lib/api/client";
 import { usePackMany, usePrintTogether, useShiprocketFile } from "../api/hooks";
 import type { OrderRow, PackManyResult } from "../api/schemas";
 import { BoxFields, boxBody, type BoxDraft, EMPTY_BOX } from "./order-box";
-import { type Errors, errorsOf } from "./order-parts";
+import { type Errors, errorsOf, GiftMark } from "./order-parts";
 
 /** Batch day (13b-4): many orders chosen in To pack and packed at once into the same kind of box, then their papers
  * printed together; in Packed, the chosen ones downloaded as Shiprocket's bulk order file. Each order is packed on its
@@ -82,6 +82,7 @@ export function PackTogether({ orders, onClose, onDone }: { orders: OrderRow[]; 
   const pack = usePackMany();
   const all = orders.length > 0 && orders.every((o) => ticked.has(o.id));
   const boxFilled = Object.values(box).every((s) => s.trim() !== "");
+  const gifts = orders.filter((o) => o.gift).length;
   const tick = (oid: string, on: boolean) =>
     setTicked((cur) => {
       const next = new Set(cur);
@@ -114,13 +115,21 @@ export function PackTogether({ orders, onClose, onDone }: { orders: OrderRow[]; 
               <label htmlFor={`${id}-${o.id}`} className="flex min-h-11 cursor-pointer items-center gap-3 border-b border-border py-2 last:border-b-0">
                 <Checkbox id={`${id}-${o.id}`} checked={ticked.has(o.id)} disabled={pack.isPending} onCheckedChange={(v) => tick(o.id, v === true)} />
                 <span className="grid min-w-0">
-                  <span className="text-sm text-foreground tabular-nums">{o.number}</span>
+                  <span className="flex items-center gap-2 text-sm text-foreground tabular-nums">
+                    {o.number}
+                    {o.gift ? <GiftMark /> : null}
+                  </span>
                   <span className="truncate text-xs text-muted-foreground">{[o.shopper, pieces(o.pieces)].filter(Boolean).join(", ")}</span>
                 </span>
               </label>
             </li>
           ))}
         </ul>
+        {gifts > 0 ? (
+          <p className="border-l-2 border-foreground pl-3 text-sm text-foreground">
+            {gifts === 1 ? "One is a gift" : `${gifts} are gifts`}: no prices go in {gifts === 1 ? "its box" : "their boxes"}, the invoice travels in a sleeve outside, and a gift card prints from the order&apos;s page.
+          </p>
+        ) : null}
         {!all ? <p className="text-xs text-muted-foreground">Mark packed opens when every order is ticked.</p> : null}
       </fieldset>
       <BoxFields value={box} onChange={setBox} errors={errors} disabled={pack.isPending} />

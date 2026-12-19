@@ -683,7 +683,9 @@ SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.customer_i
        COALESCE(o.track_url, '')::text AS track_url, o.shipped_at, o.delivered_at,
        (SELECT p.charge_paise FROM ops.order_parcels p WHERE p.order_id = o.id) AS charge_paise,
        -- An exchange order (5b5): the order whose return it settles, by id and number; "" for any other order.
-       COALESCE(xf.id::text, '')::text AS exchange_of_id, COALESCE(xf.number, '')::text AS exchange_of
+       COALESCE(xf.id::text, '')::text AS exchange_of_id, COALESCE(xf.number, '')::text AS exchange_of,
+       -- A gift (U7): the parcel carries no prices and the note goes on a card.
+       COALESCE(o.gift, false)::bool AS gift, COALESCE(o.gift_note, '')::text AS gift_note
 FROM commerce.orders o
 LEFT JOIN LATERAL (SELECT f.id, f.number FROM commerce.return_requests rr JOIN commerce.orders f ON f.id = rr.order_id
                    WHERE rr.exchange_order_id = o.id LIMIT 1) xf ON true
@@ -727,6 +729,8 @@ type OrderGetRow struct {
 	ChargePaise   *int64             `json:"charge_paise"`
 	ExchangeOfID  string             `json:"exchange_of_id"`
 	ExchangeOf    string             `json:"exchange_of"`
+	Gift          bool               `json:"gift"`
+	GiftNote      string             `json:"gift_note"`
 }
 
 func (q *Queries) OrderGet(ctx context.Context, id string) (OrderGetRow, error) {
@@ -769,6 +773,8 @@ func (q *Queries) OrderGet(ctx context.Context, id string) (OrderGetRow, error) 
 		&i.ChargePaise,
 		&i.ExchangeOfID,
 		&i.ExchangeOf,
+		&i.Gift,
+		&i.GiftNote,
 	)
 	return i, err
 }
@@ -1311,7 +1317,7 @@ func (q *Queries) OrderVouchers(ctx context.Context, orderID string) ([]OrderVou
 
 const ordersByBatch = `-- name: OrdersByBatch :many
 SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name, '')::text AS ship_name,
-       o.status, o.total_paise, o.is_test, o.created_at, o.paid_at,
+       o.status, o.total_paise, o.is_test, o.created_at, o.paid_at, COALESCE(o.gift, false)::bool AS gift,
        COALESCE(sum(l.quantity), 0)::int AS pieces,
        -- The piece numbers are gathered apart, so a line holding two numbers never counts its pieces twice.
        COALESCE((SELECT array_agg(n ORDER BY n) FROM commerce.order_lines l2 CROSS JOIN LATERAL unnest(l2.piece_nos) AS n
@@ -1341,6 +1347,7 @@ type OrdersByBatchRow struct {
 	IsTest     *bool              `json:"is_test"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	PaidAt     pgtype.Timestamptz `json:"paid_at"`
+	Gift       bool               `json:"gift"`
 	Pieces     int32              `json:"pieces"`
 	PieceNos   []int32            `json:"piece_nos"`
 	TotalRows  int64              `json:"total_rows"`
@@ -1366,6 +1373,7 @@ func (q *Queries) OrdersByBatch(ctx context.Context, arg OrdersByBatchParams) ([
 			&i.IsTest,
 			&i.CreatedAt,
 			&i.PaidAt,
+			&i.Gift,
 			&i.Pieces,
 			&i.PieceNos,
 			&i.TotalRows,
@@ -1582,7 +1590,7 @@ func (q *Queries) OrdersExport(ctx context.Context, arg OrdersExportParams) ([]O
 const ordersList = `-- name: OrdersList :many
 
 SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.ship_name, '')::text AS ship_name,
-       o.status, o.total_paise, o.is_test, o.created_at, o.paid_at, o.version,
+       o.status, o.total_paise, o.is_test, o.created_at, o.paid_at, o.version, COALESCE(o.gift, false)::bool AS gift,
        COALESCE((SELECT sum(l.quantity) FROM commerce.order_lines l WHERE l.order_id = o.id), 0)::int AS pieces,
        COALESCE(lp.method, '')::text AS pay_method, COALESCE(lp.status, '')::text AS pay_status,
        d.leave_by::date AS leave_by, COALESCE(d.waiting, false)::bool AS waiting, COALESCE(d.waiting_batch, 0)::int AS waiting_batch,
@@ -1659,6 +1667,7 @@ type OrdersListRow struct {
 	CreatedAt         pgtype.Timestamptz `json:"created_at"`
 	PaidAt            pgtype.Timestamptz `json:"paid_at"`
 	Version           *int32             `json:"version"`
+	Gift              bool               `json:"gift"`
 	Pieces            int32              `json:"pieces"`
 	PayMethod         string             `json:"pay_method"`
 	PayStatus         string             `json:"pay_status"`
@@ -1719,6 +1728,7 @@ func (q *Queries) OrdersList(ctx context.Context, arg OrdersListParams) ([]Order
 			&i.CreatedAt,
 			&i.PaidAt,
 			&i.Version,
+			&i.Gift,
 			&i.Pieces,
 			&i.PayMethod,
 			&i.PayStatus,

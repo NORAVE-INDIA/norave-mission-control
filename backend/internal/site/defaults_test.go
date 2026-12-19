@@ -55,7 +55,7 @@ func TestDefaultsPass(t *testing.T) {
 
 	words := []string{d.Brand.Name, d.Brand.Tagline, d.Announcement, d.Notice.Text, d.Notice.Allow, d.Notice.Day, d.Notify.Button, d.Notify.Line,
 		d.Notify.Done, d.Checkout.Lede, d.Checkout.Note1Title, d.Checkout.Note1Line, d.Checkout.Note2Title, d.Checkout.Note2Line,
-		d.Checkout.Note3Title, d.Checkout.Note3Line, d.Checkout.PayLine, d.Checkout.Closing, d.Frame.DockHome, d.Frame.DockOffers, d.Frame.DockBag, d.Frame.SearchLabel, d.Frame.SearchPlaceholder, d.Frame.Promise1, d.Frame.Promise2, d.Frame.Promise3, d.Home.Eyebrow, d.Home.Headline, d.Home.Body,
+		d.Checkout.Note3Title, d.Checkout.Note3Line, d.Checkout.PayLine, d.Checkout.GiftLine, d.Checkout.Closing, d.Frame.DockHome, d.Frame.DockOffers, d.Frame.DockBag, d.Frame.SearchLabel, d.Frame.SearchPlaceholder, d.Frame.Promise1, d.Frame.Promise2, d.Frame.Promise3, d.Home.Eyebrow, d.Home.Headline, d.Home.Body,
 		d.Footer.Note, d.SEO.Title, d.SEO.TitleTemplate, d.SEO.Description}
 	for _, w := range words {
 		if strings.TrimSpace(w) == "" {
@@ -107,7 +107,7 @@ func TestDefaultsMatchTheStore(t *testing.T) {
 	d := SiteDefaults
 	same("checkout", read("checkout-words.ts", "CHECKOUT_WORDS"), map[string]string{"lede": d.Checkout.Lede, "note1_title": d.Checkout.Note1Title,
 		"note1_line": d.Checkout.Note1Line, "note2_title": d.Checkout.Note2Title, "note2_line": d.Checkout.Note2Line, "note3_title": d.Checkout.Note3Title,
-		"note3_line": d.Checkout.Note3Line, "pay_line": d.Checkout.PayLine, "closing": d.Checkout.Closing})
+		"note3_line": d.Checkout.Note3Line, "pay_line": d.Checkout.PayLine, "gift_line": d.Checkout.GiftLine, "closing": d.Checkout.Closing})
 	same("notify", read("notify-defaults.ts", "NOTIFY_DEFAULTS"), map[string]string{"button": d.Notify.Button, "line": d.Notify.Line, "done": d.Notify.Done})
 	same("notice", read("analytics/notice-defaults.ts", "NOTICE_DEFAULTS"), map[string]string{"text": d.Notice.Text, "allow": d.Notice.Allow, "day": d.Notice.Day})
 }

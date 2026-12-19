@@ -305,6 +305,11 @@ export function usePieceLabels(orderId: string) {
   });
 }
 
+/** Saves a gift's card (U7): the shopper's note under the NORAVÉ lockup, no prices, to print and put in the box. */
+export function useGiftCard(orderId: string) {
+  return useMutation({ mutationFn: async () => saveDownload(await apiDownload(`/v1/orders/${encodeURIComponent(orderId)}/gift-card`)) });
+}
+
 export type OrdersExportAsk = { from: string; to: string; withTest: boolean; format: DownloadFormat };
 
 /** Saves the orders paid in the days for the CA (S9a-4e) as a spreadsheet, a PDF or Markdown. Asks for a fresh code first (the dialog opens by itself). */

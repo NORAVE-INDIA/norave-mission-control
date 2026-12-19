@@ -78,3 +78,37 @@ func TestNetQuantity(t *testing.T) {
 		}
 	}
 }
+
+// A gift card prints only for a paid gift with a note its typeface can print; each refusal names why.
+func TestGiftCardCan(t *testing.T) {
+	for _, tt := range []struct {
+		name, note, status, code string
+		gift                     bool
+	}{
+		{name: "a paid gift with a note", gift: true, note: "Happy birthday,\nwith love", status: "paid"},
+		{name: "a packed gift", gift: true, note: "For you", status: "packed"},
+		{name: "not a gift", note: "", status: "paid", code: "NOT_A_GIFT"},
+		{name: "a gift without a note", gift: true, note: "  ", status: "paid", code: "NO_GIFT_NOTE"},
+		{name: "a cancelled gift", gift: true, note: "For you", status: "cancelled", code: "NOT_LABELLED"},
+		{name: "a note with an emoji", gift: true, note: "For you 🎁", status: "paid", code: "NOTE_CANNOT_PRINT"},
+		// Every language a shopper might write (U7): the card's typeface prints Latin letters with their accents.
+		{name: "french", gift: true, note: "Joyeux anniversaire, Élodie !\nÇa te va à ravir.", status: "paid"},
+		{name: "french typed as letter plus accent", gift: true, note: "Rene\u0301e, ça va ?", status: "paid"},
+		{name: "german and spanish", gift: true, note: "Für dich, Jürgen. ¡Feliz cumpleaños, Íñigo!", status: "paid"},
+		{name: "japanese", gift: true, note: "お誕生日おめでとう", status: "paid", code: "NOTE_CANNOT_PRINT"},
+		{name: "punjabi", gift: true, note: "ਜਨਮਦਿਨ ਮੁਬਾਰਕ", status: "paid", code: "NOTE_CANNOT_PRINT"},
+		{name: "hindi", gift: true, note: "जन्मदिन मुबारक", status: "paid", code: "NOTE_CANNOT_PRINT"},
+		{name: "arabic", gift: true, note: "عيد ميلاد سعيد", status: "paid", code: "NOTE_CANNOT_PRINT"},
+		{name: "joined emoji", gift: true, note: "From us 👨\u200d👩\u200d👧", status: "paid", code: "NOTE_CANNOT_PRINT"},
+		{name: "a heart with its colour sign", gift: true, note: "With love ❤️", status: "paid", code: "NOTE_CANNOT_PRINT"},
+	} {
+		err := giftCardCan(tt.gift, tt.note, tt.status)
+		var p *httpapi.Problem
+		switch {
+		case tt.code == "" && err != nil:
+			t.Errorf("%s: refused, %v", tt.name, err)
+		case tt.code != "" && (!errors.As(err, &p) || p.Code != tt.code):
+			t.Errorf("%s: %v, want %s", tt.name, err, tt.code)
+		}
+	}
+}

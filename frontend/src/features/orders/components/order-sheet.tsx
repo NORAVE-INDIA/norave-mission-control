@@ -27,12 +27,12 @@ import { AddressCheckNote } from "./order-address-check";
 import { CameBackPart } from "./order-came-back";
 import { FulfilPart } from "./order-fulfil";
 import { InvoicePart } from "./order-invoice";
-import { LabelsPart } from "./order-labels";
+import { GiftPart, LabelsPart } from "./order-labels";
 import { NotesPart } from "./order-hold";
 import { RequestPart, TicketsPart } from "./order-request";
 import { ReturnPart } from "./order-return";
 import { ReviewsLink } from "@/features/reviews/components/reviews-link";
-import { OrderStatus, STATUS_ICONS, TestMark } from "./order-parts";
+import { GiftMark, OrderStatus, STATUS_ICONS, TestMark } from "./order-parts";
 
 function Part({ title, icon: Icon, children }: { title: string; icon: LucideIcon; children: React.ReactNode }) {
   return (
@@ -226,6 +226,7 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
               <div className="flex flex-wrap items-center gap-2 border-b border-border p-4 sm:p-5">
                 <OrderStatus status={o.status} />
                 {o.is_test ? <TestMark /> : null}
+                {o.gift ? <GiftMark /> : null}
                 <span className="text-sm text-muted-foreground">{[o.shopper, o.email].filter(Boolean).join(", ")}</span>
               </div>
             </NewsPart>
@@ -248,6 +249,7 @@ export function OrderSheet({ id, onClose }: { id: string | null; onClose: () => 
             </NewsPart>
             <InvoicePart order={o} />
             <LabelsPart order={o} />
+            <GiftPart order={o} />
             {/* Reviews are written once a piece is delivered (Phase 8). */}
             {o.delivered_at ? <ReviewsLink of="order" id={o.id} /> : null}
             <NotesPart order={o} onDone={showDone} />
