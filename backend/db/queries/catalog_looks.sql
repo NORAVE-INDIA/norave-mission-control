@@ -102,7 +102,7 @@ SELECT p.id, p.name, p.slug, p.status,
 
 -- name: ListPairCandidates :many
 -- Live products other than this one, for the AI to choose Wear it with picks and look pieces from: name, what kind of
--- piece it is (its first category) and its sub brand. Newest first, at most the limit.
+-- piece it is (its first collection) and its description. Newest first, at most the limit.
 SELECT p.id, p.name, p.description,
        COALESCE((SELECT c.name FROM catalog.collection_products cp JOIN catalog.collections c ON c.id = cp.collection_id
           WHERE cp.product_id = p.id AND c.deleted_at IS NULL ORDER BY cp.position LIMIT 1), '')::text AS category

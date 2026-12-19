@@ -231,6 +231,17 @@
     "routes": ["POST /discounts/code-ideas", "POST /ai/transcribe"]
   },
   {
+    "id": "piece_ideas",
+    "title": "Get Wear it with ideas or a look's pieces from AI",
+    "keywords": ["wear it with", "pairs", "goes with", "suggest pieces", "find pieces", "look pieces", "pin ideas"],
+    "why": "The app can choose pieces itself from the product list and save them with update_product (pairs) or set_look_pins; the screen's ideas stay on the screen.",
+    "perms": ["catalog.manage"],
+    "fresh_code": false,
+    "page": "/products",
+    "steps": ["For a product, open it in Products and press Suggest with AI under Wear it with. Add the ideas you like with a tap, then save.", "For a look, open it in Lookbook and press Find pieces. Each idea shows where its pin would go; add the ones that are right, then save."],
+    "routes": ["POST /products/{id}/pair-ideas", "POST /looks/{id}/pin-ideas"]
+  },
+  {
     "id": "product_photos",
     "title": "Choose a product's lookbook pictures",
     "keywords": ["lookbook", "lookbook pictures", "reorder lookbook"],

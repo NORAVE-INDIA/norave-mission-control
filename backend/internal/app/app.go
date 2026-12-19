@@ -436,6 +436,26 @@ func Wire(deps *httpapi.Deps, p Params) {
 		aiwrite.AltRoutes(r, p.Media, billReader(p.Pool, cfg))
 		// New discount codes (owner, 9 Dec 2026): code ideas from what a code is for, said or typed.
 		aiwrite.CodeRoutes(r, words)
+		// A product's facts for the AI, refused once it can no longer be changed.
+		editableProduct := func(ctx context.Context, id string) (aiwrite.Facts, error) {
+			pr, err := catalogSvc.GetProduct(ctx, id)
+			if err != nil {
+				return aiwrite.Facts{}, err
+			}
+			if !pr.CanEdit {
+				return aiwrite.Facts{}, &httpapi.Problem{Status: http.StatusConflict, Code: "NOT_EDITABLE", Message: "This product can no longer be changed."}
+			}
+			return productFacts(pr), nil
+		}
+		// Piece ideas (U4): Wear it with picks from a product's words, and the pieces in a look's photo.
+		aiwrite.PieceRoutes(r, aiwrite.PieceIdeas{
+			Words: words, Eyes: billReader(p.Pool, cfg), Pictures: p.Media, Candidates: aiwrite.DBCandidates(p.Pool),
+			Product: editableProduct,
+			LookPhoto: func(ctx context.Context, id string) (string, error) {
+				l, err := catalogSvc.Look(ctx, id)
+				return l.AssetID, err
+			},
+		})
 		aiwrite.SpeechRoutes(r, words)
 		// Campaigns (Phase 15b): the Campaign image bot reads each piece as the SEO bots do.
 		campaignSvc := campaigns.NewService(p.Pool, mediaBase, p.Now, words, func(ctx context.Context, id string) (aiwrite.Facts, error) {
@@ -476,16 +496,7 @@ func Wire(deps *httpapi.Deps, p Params) {
 			models.ListURL, models.Writer.URL, models.Reader.URL = p.GroqURL+"/models", p.GroqURL+"/chat/completions", p.GroqURL+"/chat/completions"
 		}
 		aiwrite.ModelRoutes(r, models)
-		aiwrite.Routes(r, aiWriter(p.Pool, cfg), func(ctx context.Context, id string) (aiwrite.Facts, error) {
-			pr, err := catalogSvc.GetProduct(ctx, id)
-			if err != nil {
-				return aiwrite.Facts{}, err
-			}
-			if !pr.CanEdit {
-				return aiwrite.Facts{}, &httpapi.Problem{Status: http.StatusConflict, Code: "NOT_EDITABLE", Message: "This product can no longer be changed."}
-			}
-			return productFacts(pr), nil
-		}, func(ctx context.Context, id string) (aiwrite.Facts, error) {
+		aiwrite.Routes(r, aiWriter(p.Pool, cfg), editableProduct, func(ctx context.Context, id string) (aiwrite.Facts, error) {
 			c, err := catalogSvc.GetCollection(ctx, id)
 			if err != nil {
 				return aiwrite.Facts{}, err

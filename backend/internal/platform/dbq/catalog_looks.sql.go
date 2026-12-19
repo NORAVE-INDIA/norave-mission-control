@@ -319,7 +319,7 @@ type ListPairCandidatesRow struct {
 }
 
 // Live products other than this one, for the AI to choose Wear it with picks and look pieces from: name, what kind of
-// piece it is (its first category) and its sub brand. Newest first, at most the limit.
+// piece it is (its first collection) and its description. Newest first, at most the limit.
 func (q *Queries) ListPairCandidates(ctx context.Context, arg ListPairCandidatesParams) ([]ListPairCandidatesRow, error) {
 	rows, err := q.db.Query(ctx, listPairCandidates, arg.Skip, arg.MaxRows)
 	if err != nil {
