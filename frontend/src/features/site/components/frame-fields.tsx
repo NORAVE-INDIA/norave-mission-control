@@ -1,16 +1,17 @@
 "use client";
 
-import { Package, PanelBottom, Store, Tag, type LucideIcon } from "lucide-react";
+import { Package, PanelBottom, ShieldCheck, Store, Tag, type LucideIcon } from "lucide-react";
 import { createElement, useId } from "react";
 
 import { aiFor } from "@/components/shared/ai-words";
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { restoreFor } from "@/components/shared/restore-default";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 import type { Frame } from "../api/schemas";
-import { FRAME_KEYS, FRAME_MAX, letters, type BrandErrors } from "../lib/brand-form";
+import { FRAME_KEYS, frameMax, letters, type BrandErrors } from "../lib/brand-form";
 
 type Key = (typeof FRAME_KEYS)[number];
 
@@ -35,6 +36,10 @@ const LABELS: Record<Key, { label: string; hint: string }> = {
   delivery_3: { label: "Third line", hint: "How a parcel is tracked. Never a courier's name." },
   delivery_4: { label: "Fourth line", hint: "How refunds are paid back." },
   delivery_read: { label: "Words before the links", hint: "Shown before the links to the shipping and refunds pages in full." },
+  preorder_promise: {
+    label: "Pre-order promise",
+    hint: "Under Reserve yours on a pre-order piece, and at Pay when the bag holds one. Say only what the store does. Both stores.",
+  },
 };
 
 /** The words in the order the new store shows them, each group under its own heading so the card reads at a glance. */
@@ -44,14 +49,15 @@ const GROUPS: { title: string; icon: LucideIcon; keys: readonly Key[]; wide?: bo
   { title: "Notes on a piece", icon: Tag, keys: ["stock_low", "stock_left", "offer_ends"] },
   // Whole sentences, one to a row so the words already there show in full.
   { title: "Product page, Delivery and returns", icon: Package, keys: ["delivery_1", "delivery_2", "delivery_3", "delivery_4", "delivery_read"], wide: true },
+  { title: "Pre-orders", icon: ShieldCheck, keys: ["preorder_promise"], wide: true },
 ];
 
 type Props = { values: Frame; errors: BrandErrors; disabled: boolean; onChange: (next: Frame) => void; defaults?: Frame; canRestore?: boolean };
 
 /**
  * The new store's dock and search words (Phase 19c), the buttons' spoken names and the search bar's faint words, the
- * promise row under its opening (19d), the notes on a piece both stores show, and the product page's Delivery and
- * returns lines (19f2).
+ * promise row under its opening (19d), the notes on a piece both stores show, the product page's Delivery and
+ * returns lines (19f2) and the pre-order promise (U6).
  */
 export function FrameFields({ values, errors, disabled, onChange, defaults, canRestore = false }: Props) {
   const base = useId();
@@ -70,14 +76,19 @@ export function FrameFields({ values, errors, disabled, onChange, defaults, canR
             const id = `${base}-${k}`;
             const err = errors[`frame.${k}`];
             return (
-              <FormField key={k} id={id} restore={r(k)} ai={a(k, `site.frame.${k}`)} label={LABELS[k].label} error={err} hint={<>{LABELS[k].hint} {letters(values[k])} of {FRAME_MAX}</>}>
-                <Input {...fieldProps(id, err, true)} data-site-field={`frame.${k}`} value={values[k]} disabled={disabled} placeholder={defaults?.[k]} onChange={(e) => set(k, e.target.value)} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />
+              <FormField key={k} id={id} restore={r(k)} ai={a(k, `site.frame.${k}`)} label={LABELS[k].label} error={err} hint={<>{LABELS[k].hint} {letters(values[k])} of {frameMax(k)}</>}>
+                {k === "preorder_promise" ? (
+                  // A whole sentence, so two lines show it in full; a typed line break becomes a space, as the store shows one line.
+                  <Textarea {...fieldProps(id, err, true)} data-site-field={`frame.${k}`} value={values[k]} disabled={disabled} placeholder={defaults?.[k]} rows={2} onChange={(e) => set(k, e.target.value.replace(/\s*\n\s*/g, " "))} className="min-h-16 text-base sm:text-sm" />
+                ) : (
+                  <Input {...fieldProps(id, err, true)} data-site-field={`frame.${k}`} value={values[k]} disabled={disabled} placeholder={defaults?.[k]} onChange={(e) => set(k, e.target.value)} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />
+                )}
               </FormField>
             );
           })}
         </fieldset>
       ))}
-      <p className="text-sm text-muted-foreground">Only the new store uses these, apart from the three piece notes. Leave a box empty to use the words shown faintly inside it.</p>
+      <p className="text-sm text-muted-foreground">Only the new store uses these, apart from the three piece notes and the pre-order promise. Leave a box empty to use the words shown faintly inside it.</p>
     </div>
   );
 }
