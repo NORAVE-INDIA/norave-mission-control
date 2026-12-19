@@ -24,6 +24,7 @@ var noToolOnPurpose = map[string]string{
 	"GET /collections/{}/versions/{}": "one old version's words for the compare view; get_collection lists versions and restore_version brings one back",
 	"PUT /trending/products/{}":       "one product's trending place; update_trending sets the whole list",
 	"POST /barcodes/inhouse":          "the whole catalogue's house barcodes at once; assign_barcode gives one product its barcode",
+	"GET /people/{}/photo":            "a shopper's own photo as an image for their sheet; get_person gives their picture choice and about you",
 }
 
 // onlyWithADatabase are routes wired only when the app has a database, so the walk here (with none) never sees them.

@@ -133,6 +133,17 @@ CREATE TABLE commerce.customer_passwords (
   set_at timestamp with time zone
 );
 
+CREATE TABLE commerce.customer_profiles (
+  customer_id uuid,
+  birth_day smallint,
+  birth_month smallint,
+  age_range text,
+  gender text,
+  picture text,
+  photo bytea,
+  updated_at timestamp with time zone
+);
+
 CREATE TABLE commerce.customer_visitors (
   visitor_id text,
   customer_id uuid,
