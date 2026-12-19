@@ -153,7 +153,16 @@ function PackStep({ order, allowed, onDone, box, setBox }: { order: OrderDetail;
             : "Tick each piece as it goes into the box."}{" "}
         Mark packed opens when every piece is in.
       </Note>
-      <Note>{order.is_test ? "This is a test order, so packing gives a test copy of its invoice, never an invoice number." : "Mark packed also issues the order's GST invoice, dated today, to go inside the parcel."}</Note>
+      {order.gift ? (
+        <p className="border-l-2 border-foreground pl-3 text-sm text-foreground">
+          A gift, so no prices go in the box. The invoice travels in a sleeve outside it{order.gift_has_note ? ", and the gift card goes in with the pieces" : ""}.
+        </p>
+      ) : null}
+      <Note>
+        {order.is_test
+          ? "This is a test order, so packing gives a test copy of its invoice, never an invoice number."
+          : `Mark packed also issues the order's GST invoice, dated today, ${order.gift ? "for the sleeve outside the box" : "to go inside the parcel"}.`}
+      </Note>
       {allowed && scanning ? (
         <Button type="button" variant="outline" className={cn(BUTTON, "justify-self-start")} disabled={pack.isPending} onClick={() => setCamera(true)}>
           <ScanBarcode aria-hidden strokeWidth={1.5} />

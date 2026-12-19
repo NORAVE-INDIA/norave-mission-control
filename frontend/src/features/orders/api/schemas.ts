@@ -229,6 +229,10 @@ export const orderDetailSchema = z.object({
   // An exchange order (5b5): the order whose return it settles, by id and number; "" for any other order.
   exchange_of_id: text,
   exchange_of: text,
+  // A gift (U7): no prices in the box. The note only for people who see contact details; gift_has_note for everyone.
+  gift: z.boolean().default(false),
+  gift_note: text,
+  gift_has_note: z.boolean().default(false),
   // Help with this order on it, the newest first (S10a1-3).
   tickets: z
     .array(z.object({ id: z.string(), number: z.string(), topic: z.string(), state: z.enum(["open", "answered", "closed"]), opened_at: z.string() }))
