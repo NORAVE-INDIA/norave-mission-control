@@ -60,6 +60,7 @@ func TestFeedSentences(t *testing.T) {
 		{"swipe", jaipur, ev("photo_swipe", "", map[string]any{"slug": "ranch-belt", "index": 2.0}), "A visitor from Jaipur, from Instagram, looked through the photos of Ranch Belt", true},
 		{"look", jaipur, ev("look_open", "", map[string]any{"look": "x", "slug": "ranch-belt"}), "A visitor from Jaipur, from Instagram, opened a lookbook look", true},
 		{"rail", jaipur, ev("rail_open", "", map[string]any{"slug": "ranch-belt"}), "A visitor from Jaipur, from Instagram, opened Ranch Belt from the rail", true},
+		{"recently viewed", jaipur, ev("recent_open", "", map[string]any{"slug": "ranch-belt"}), "A visitor from Jaipur, from Instagram, opened Ranch Belt from Recently viewed", true},
 		{"link out", jaipur, ev("link_out", "", map[string]any{"host": "amazon.in"}), "A visitor from Jaipur, from Instagram, left for amazon.in", true},
 		{"list join product", jaipur, ev("list_join", "", map[string]any{"list": "product", "slug": "ranch-belt"}), "A visitor from Jaipur, from Instagram, joined the Ranch Belt list", true},
 		{"list join collection", jaipur, ev("list_join", "", map[string]any{"list": "collection", "slug": "belts"}), "A visitor from Jaipur, from Instagram, joined the Belts list", true},
