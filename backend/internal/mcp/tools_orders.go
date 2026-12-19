@@ -215,9 +215,13 @@ type paperOrder struct {
 	Box *struct {
 		HasPhoto bool `json:"has_photo"`
 	} `json:"box"`
-	Gift        bool `json:"gift"`
-	GiftHasNote bool `json:"gift_has_note"`
+	Gift          bool `json:"gift"`
+	GiftHasNote   bool `json:"gift_has_note"`
+	GiftPrintable bool `json:"gift_printable"`
 }
+
+// labelledOrders are the statuses whose papers for the box print (orders' labelled).
+var labelledOrders = map[string]bool{"paid": true, "packed": true, "shipped": true, "delivered": true}
 
 // packedOrLater are the states an order's invoice exists in (the order page's AFTER_PACKING).
 var packedOrLater = map[string]bool{"packed": true, "shipped": true, "delivered": true, "returned": true}
@@ -245,10 +249,15 @@ var papers = map[string]paper{
 		}
 		return ""
 	}},
-	// The gift card shows the shopper's note; every role that packs also sees contact details.
+	// The gift card shows the shopper's note; every role that packs also sees contact details (TestPackersSeeContact).
 	"gift_card": {perms: []auth.Permission{auth.PermOrdersFulfil}, path: "/v1/orders/%s/gift-card", needs: func(o paperOrder) string {
-		if !o.Gift || !o.GiftHasNote {
+		switch {
+		case !o.Gift || !o.GiftHasNote:
 			return "This order has no gift card: one prints only for a gift with a note."
+		case !labelledOrders[o.Status]:
+			return "Gift cards print for paid orders that have not been cancelled."
+		case !o.GiftPrintable:
+			return "The note has a sign the card cannot print, an emoji perhaps, so this card is written by hand."
 		}
 		return ""
 	}},

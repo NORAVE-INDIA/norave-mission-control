@@ -91,13 +91,15 @@ export function GiftPart({ order }: { order: OrderDetail }) {
           </p>
         )}
         {printable ? (
-          can("orders.fulfil") && can("orders.view_contact") ? (
+          !can("orders.fulfil") || !can("orders.view_contact") ? (
+            <p className="text-sm text-muted-foreground">Only owners, admins and operations print the gift card, as they pack the orders.</p>
+          ) : !order.gift_printable ? (
+            <p className="text-sm text-foreground">The note has a sign the card cannot print, an emoji perhaps, so write this card by hand.</p>
+          ) : (
             <Button variant="outline" className={`${BUTTON} ${PRESS} justify-self-start`} disabled={print.isPending} onClick={() => print.mutate()}>
               <Printer aria-hidden className="size-4" />
               {print.isPending ? "Preparing the card" : "Print the gift card"}
             </Button>
-          ) : (
-            <p className="text-sm text-muted-foreground">Only owners, admins and operations print the gift card, as they pack the orders.</p>
           )
         ) : null}
         <Reveal show={print.isError}>

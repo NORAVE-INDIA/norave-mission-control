@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/signintech/gopdf"
 )
@@ -66,7 +67,7 @@ func wrapNote(p cardPen, note string, f cardFont, w float64) []string {
 				out = append(out, line)
 				line = word
 			}
-			for p.width(line, f) > w {
+			for p.width(line, f) > w && utf8.RuneCountInString(line) > 1 { // one sign alone stays, never loops
 				r := []rune(line)
 				cut := len(r) - 1
 				for cut > 1 && p.width(string(r[:cut]), f) > w {

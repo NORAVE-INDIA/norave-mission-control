@@ -235,6 +235,8 @@ export const orderDetailSchema = z.object({
   gift: z.boolean().default(false),
   gift_note: text,
   gift_has_note: z.boolean().default(false),
+  // The card's typeface holds every sign of the note (an emoji it does not).
+  gift_printable: z.boolean().default(false),
   // Help with this order on it, the newest first (S10a1-3).
   tickets: z
     .array(z.object({ id: z.string(), number: z.string(), topic: z.string(), state: z.enum(["open", "answered", "closed"]), opened_at: z.string() }))

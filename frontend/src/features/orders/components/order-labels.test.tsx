@@ -59,7 +59,7 @@ describe("LabelsPart", () => {
 });
 
 describe("GiftPart", () => {
-  const gift = (over: Partial<OrderDetail>) => order({ gift: true, gift_note: "Happy birthday,\nwith love", gift_has_note: true, ...over });
+  const gift = (over: Partial<OrderDetail>) => order({ gift: true, gift_note: "Happy birthday,\nwith love", gift_has_note: true, gift_printable: true, ...over });
 
   it("is not shown for an order that is not a gift", () => {
     const { container } = render(<GiftPart order={order({ gift: false })} />);
@@ -97,6 +97,13 @@ describe("GiftPart", () => {
     expect(screen.queryByRole("button")).toBeNull();
     unmount();
     render(<GiftPart order={gift({ status: "cancelled" })} />);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("says up front when the note cannot print, so the card is written by hand", () => {
+    granted = ["orders.view", "orders.view_contact", "orders.fulfil"];
+    render(<GiftPart order={gift({ gift_note: "For you 🎁", gift_printable: false })} />);
+    expect(screen.getByText(/write this card by hand/)).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
   });
 

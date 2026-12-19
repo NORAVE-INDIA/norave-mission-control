@@ -240,15 +240,17 @@ type Detail struct {
 	ExchangeOfID string `json:"exchange_of_id"`
 	ExchangeOf   string `json:"exchange_of"`
 	// Gift (U7): the shopper sent it as a gift, so no prices go in the box. GiftNote is the card's words, only for people
-	// who see contact details; GiftHasNote says a note is there for everyone else.
-	Gift        bool      `json:"gift"`
-	GiftNote    string    `json:"gift_note"`
-	GiftHasNote bool      `json:"gift_has_note"`
-	Lines       []Line    `json:"lines"`
-	Payments    []Payment `json:"payments"`
-	Refunds     []Refund  `json:"refunds"`
-	Timeline    []Event   `json:"timeline"`
-	Emails      []Email   `json:"emails"`
+	// who see contact details; GiftHasNote says a note is there for everyone else, and GiftPrintable that the card's
+	// typeface holds every sign of it (an emoji it does not).
+	Gift          bool      `json:"gift"`
+	GiftNote      string    `json:"gift_note"`
+	GiftHasNote   bool      `json:"gift_has_note"`
+	GiftPrintable bool      `json:"gift_printable"`
+	Lines         []Line    `json:"lines"`
+	Payments      []Payment `json:"payments"`
+	Refunds       []Refund  `json:"refunds"`
+	Timeline      []Event   `json:"timeline"`
+	Emails        []Email   `json:"emails"`
 	// Hold is set while the order is held (13b-2a). Notes are the team's own, only for people who see contact details.
 	Hold *Hold `json:"hold"`
 	// CameBack is set while the parcel is back with us (13b-3c), waiting to be sent again or refunded.
@@ -461,7 +463,7 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 		CancelReason: o.CancelReason, Version: v(o.Version), Courier: o.Courier, Tracking: o.Awb, TrackURL: o.TrackUrl,
 		ShippedAt: atOrNil(o.ShippedAt), DeliveredAt: atOrNil(o.DeliveredAt), ChargePaise: o.ChargePaise,
 		ExchangeOfID: o.ExchangeOfID, ExchangeOf: o.ExchangeOf,
-		Gift: o.Gift, GiftNote: hide(o.GiftNote, withContact), GiftHasNote: o.GiftNote != "",
+		Gift: o.Gift, GiftNote: hide(o.GiftNote, withContact), GiftHasNote: o.GiftNote != "", GiftPrintable: o.Gift && notePrintable(o.GiftNote),
 	}
 	if withContact && o.ShipLine1 != "" {
 		d.Address = &Address{

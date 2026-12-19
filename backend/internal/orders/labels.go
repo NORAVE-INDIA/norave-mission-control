@@ -226,8 +226,13 @@ func giftCardCan(gift bool, note, status string) error {
 		return problem(http.StatusConflict, "NO_GIFT_NOTE", "This gift came without a note, so there is no card to print.")
 	case !labelled[status]:
 		return problem(http.StatusConflict, "NOT_LABELLED", "Gift cards print for paid orders that have not been cancelled.")
-	case !invoicepdf.CardCanPrint(strings.ReplaceAll(note, "\n", " "), true):
+	case !notePrintable(note):
 		return problem(http.StatusUnprocessableEntity, "NOTE_CANNOT_PRINT", "The note has a sign the card cannot print, an emoji perhaps. Write this card by hand.")
 	}
 	return nil
+}
+
+// notePrintable says every sign of a gift note is in the card's typeface, so the card never prints an empty box.
+func notePrintable(note string) bool {
+	return strings.TrimSpace(note) != "" && invoicepdf.CardCanPrint(strings.ReplaceAll(note, "\n", " "), true)
 }
