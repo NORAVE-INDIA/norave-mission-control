@@ -188,3 +188,46 @@ func (s *Service) brand(ctx context.Context) (string, error) {
 	}
 	return site.BrandName(published.Payload), nil
 }
+
+// GiftCard prints the card for a gift's box (U7): the brand as the store shows it and the shopper's note, no prices
+// and no order number. Refused for an order that is not a gift, has no note, is not paid, or whose note holds a sign
+// the card's typeface cannot print (an emoji), so the card is never printed with an empty box. Printing is a read.
+func (s *Service) GiftCard(ctx context.Context, id string) (invoice.PDF, error) {
+	if !uuidRe.MatchString(id) {
+		return invoice.PDF{}, notFound()
+	}
+	o, err := s.q.OrderGet(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && o.Number == nil) {
+		return invoice.PDF{}, notFound()
+	}
+	if err != nil {
+		return invoice.PDF{}, fmt.Errorf("read order: %w", err)
+	}
+	if err := giftCardCan(o.Gift, o.GiftNote, v(o.Status)); err != nil {
+		return invoice.PDF{}, err
+	}
+	brand, err := s.brand(ctx)
+	if err != nil {
+		return invoice.PDF{}, err
+	}
+	out, err := invoicepdf.RenderGiftCard(invoicepdf.GiftCard{Brand: brand, Note: o.GiftNote})
+	if err != nil {
+		return invoice.PDF{}, fmt.Errorf("print gift card: %w", err)
+	}
+	return invoice.PDF{Number: v(o.Number), FileName: "Gift-card-" + v(o.Number) + ".pdf", Bytes: out}, nil
+}
+
+// giftCardCan says why a gift card cannot print, or nil when it can.
+func giftCardCan(gift bool, note, status string) error {
+	switch {
+	case !gift:
+		return problem(http.StatusConflict, "NOT_A_GIFT", "This order is not a gift, so it has no card.")
+	case strings.TrimSpace(note) == "":
+		return problem(http.StatusConflict, "NO_GIFT_NOTE", "This gift came without a note, so there is no card to print.")
+	case !labelled[status]:
+		return problem(http.StatusConflict, "NOT_LABELLED", "Gift cards print for paid orders that have not been cancelled.")
+	case !invoicepdf.CardCanPrint(strings.ReplaceAll(note, "\n", " "), true):
+		return problem(http.StatusUnprocessableEntity, "NOTE_CANNOT_PRINT", "The note has a sign the card cannot print, an emoji perhaps. Write this card by hand.")
+	}
+	return nil
+}

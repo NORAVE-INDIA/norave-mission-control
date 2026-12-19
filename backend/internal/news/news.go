@@ -75,11 +75,7 @@ var kinds = []kind{
 		rows, err := q.NewsOrdersPaid(ctx, dbq.NewsOrdersPaidParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))
 		for _, r := range rows {
-			line := "New order " + r.Number
-			if r.Reserved {
-				line = "New reservation " + r.Number
-			}
-			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: line, At: r.At})
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: paidLine(r.Number, r.Reserved, r.Gift), At: r.At})
 		}
 		return out, err
 	}},
@@ -675,4 +671,16 @@ func storeDesignLine(design, who string) string {
 		return what
 	}
 	return what + ", published by " + who
+}
+
+// paidLine is the news line of a paid order: a reservation when it holds a pre-order piece, and said to be a gift (U7).
+func paidLine(number string, reserved, gift bool) string {
+	line := "New order " + number
+	if reserved {
+		line = "New reservation " + number
+	}
+	if gift {
+		line += ", a gift"
+	}
+	return line
 }

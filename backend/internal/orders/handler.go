@@ -200,6 +200,18 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		}
 		sendPDF(w, p, false)
 	})
+	// The card for a gift's box (U7): the shopper's note under the lockup, no prices. It shows the note, so it also
+	// needs orders.view_contact.
+	fulfil.With(auth.Require(auth.PermOrdersViewContact)).Get("/orders/{id}/gift-card", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		p, err := s.GiftCard(ctx, chi.URLParam(r, "id"))
+		if err != nil {
+			httpapi.Fail(w, r, err)
+			return
+		}
+		sendPDF(w, p, false)
+	})
 	// Batch day (13b-4d): the courier's handover list for the chosen dispatched orders (?ids=a,b,c).
 	fulfil.Get("/orders/handover", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)

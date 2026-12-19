@@ -683,7 +683,9 @@ SELECT o.id::text AS id, o.number, o.email::text AS email, COALESCE(o.customer_i
        COALESCE(o.track_url, '')::text AS track_url, o.shipped_at, o.delivered_at,
        (SELECT p.charge_paise FROM ops.order_parcels p WHERE p.order_id = o.id) AS charge_paise,
        -- An exchange order (5b5): the order whose return it settles, by id and number; "" for any other order.
-       COALESCE(xf.id::text, '')::text AS exchange_of_id, COALESCE(xf.number, '')::text AS exchange_of
+       COALESCE(xf.id::text, '')::text AS exchange_of_id, COALESCE(xf.number, '')::text AS exchange_of,
+       -- A gift (U7): the parcel carries no prices and the note goes on a card.
+       COALESCE(o.gift, false)::bool AS gift, COALESCE(o.gift_note, '')::text AS gift_note
 FROM commerce.orders o
 LEFT JOIN LATERAL (SELECT f.id, f.number FROM commerce.return_requests rr JOIN commerce.orders f ON f.id = rr.order_id
                    WHERE rr.exchange_order_id = o.id LIMIT 1) xf ON true
@@ -727,6 +729,8 @@ type OrderGetRow struct {
 	ChargePaise   *int64             `json:"charge_paise"`
 	ExchangeOfID  string             `json:"exchange_of_id"`
 	ExchangeOf    string             `json:"exchange_of"`
+	Gift          bool               `json:"gift"`
+	GiftNote      string             `json:"gift_note"`
 }
 
 func (q *Queries) OrderGet(ctx context.Context, id string) (OrderGetRow, error) {
@@ -769,6 +773,8 @@ func (q *Queries) OrderGet(ctx context.Context, id string) (OrderGetRow, error) 
 		&i.ChargePaise,
 		&i.ExchangeOfID,
 		&i.ExchangeOf,
+		&i.Gift,
+		&i.GiftNote,
 	)
 	return i, err
 }

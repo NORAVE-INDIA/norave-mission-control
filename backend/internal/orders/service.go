@@ -236,13 +236,18 @@ type Detail struct {
 	// ChargePaise is what the courier charged for the parcel, typed at dispatch; nil when not typed or not shown.
 	ChargePaise *int64 `json:"charge_paise"`
 	// ExchangeOf is the order whose return this exchange order settles (5b5), by id and number; "" otherwise.
-	ExchangeOfID string    `json:"exchange_of_id"`
-	ExchangeOf   string    `json:"exchange_of"`
-	Lines        []Line    `json:"lines"`
-	Payments     []Payment `json:"payments"`
-	Refunds      []Refund  `json:"refunds"`
-	Timeline     []Event   `json:"timeline"`
-	Emails       []Email   `json:"emails"`
+	ExchangeOfID string `json:"exchange_of_id"`
+	ExchangeOf   string `json:"exchange_of"`
+	// Gift (U7): the shopper sent it as a gift, so no prices go in the box. GiftNote is the card's words, only for people
+	// who see contact details; GiftHasNote says a note is there for everyone else.
+	Gift        bool      `json:"gift"`
+	GiftNote    string    `json:"gift_note"`
+	GiftHasNote bool      `json:"gift_has_note"`
+	Lines       []Line    `json:"lines"`
+	Payments    []Payment `json:"payments"`
+	Refunds     []Refund  `json:"refunds"`
+	Timeline    []Event   `json:"timeline"`
+	Emails      []Email   `json:"emails"`
 	// Hold is set while the order is held (13b-2a). Notes are the team's own, only for people who see contact details.
 	Hold *Hold `json:"hold"`
 	// CameBack is set while the parcel is back with us (13b-3c), waiting to be sent again or refunded.
@@ -455,6 +460,7 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 		CancelReason: o.CancelReason, Version: v(o.Version), Courier: o.Courier, Tracking: o.Awb, TrackURL: o.TrackUrl,
 		ShippedAt: atOrNil(o.ShippedAt), DeliveredAt: atOrNil(o.DeliveredAt), ChargePaise: o.ChargePaise,
 		ExchangeOfID: o.ExchangeOfID, ExchangeOf: o.ExchangeOf,
+		Gift: o.Gift, GiftNote: hide(o.GiftNote, withContact), GiftHasNote: o.GiftNote != "",
 	}
 	if withContact && o.ShipLine1 != "" {
 		d.Address = &Address{
