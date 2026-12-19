@@ -99,7 +99,7 @@ export function WearWithSection({ product, disabled }: { product: Product; disab
         ) : (
           <p className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
             <Shirt aria-hidden strokeWidth={1.5} className="size-4" />
-            Nothing picked yet. The store then shows more pieces from its category.
+            Nothing picked yet, so this part stays off the product page.
           </p>
         )}
         {fieldState.error?.message ? (

@@ -182,11 +182,8 @@ func (w Writer) WearWith(ctx context.Context, f Facts, cs []Candidate, have map[
 	if err := json.Unmarshal([]byte(content), &got); err != nil {
 		return nil, ErrBadAnswer
 	}
-	ideas := cleanPicks(got.Picks, cs, have, most, false)
-	if len(ideas) == 0 {
-		return nil, ErrBadAnswer
-	}
-	return ideas, nil
+	// No good pick is an answer too (nothing on the store suits it); the screen says so.
+	return cleanPicks(got.Picks, cs, have, most, false), nil
 }
 
 // lookSide is the longest side a look's photo is sent at: enough to see where each piece is worn.

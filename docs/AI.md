@@ -12,6 +12,8 @@ Groq does every AI job, with the one key saved in Integrations. Only words and f
 | Write it for me, replies (uses the writing model) | An empty reply to a review or a complaint (E8c) | as Writing |
 | Write it for me, photos (uses the bill reading model) | A photo's description in Media, when adding photos and on a saved one (E8c) | as Reading bills |
 | Code ideas (uses the writing model) | New code, "What is it for?" in Discounts | as Writing |
+| Wear it with ideas (uses the writing model) | Suggest with AI under Wear it with in a product (U4) | as Writing |
+| Look pieces (uses the bill reading model) | Find pieces in a look in Lookbook (U4) | as Reading bills |
 | Voice typing | The microphone on "What is it for?" | `whisper-large-v3-turbo`, fixed (`aiwrite.SpeechModel`) |
 | Shop search | The store's search, a search of three words or more (read by the store, never called here) | `openai/gpt-oss-20b` (`aiwrite.ShopSearchModel`) |
 
@@ -67,6 +69,15 @@ New code asks **What is it for?** after the first three answers (what it gives, 
 - **A name heard:** when the person names someone, the bot returns the name, and the Only for one shopper step searches People with it, so the code can be kept for them in one tap. The name is never invented.
 - **Voice typing:** the microphone records up to a minute and sends it to `POST /v1/ai/transcribe` (`speech.go`), which passes it to Groq's Whisper model in English and returns the words into the box to check. The recording is never kept. Mission Control asks for the microphone only when the button is pressed.
 - **Who:** Code ideas needs `price.change` (owners and admins), like making a code. Voice typing is allowed to anyone who may edit the catalog or prices. Both share the six a minute AI limit per person.
+
+## Wear it with ideas and Look pieces (U4, 19 Dec 2026)
+
+Two helpers that choose pieces instead of writing words. Both suggest only; nothing is saved until the person adds an idea with a tap.
+
+- **Wear it with ideas** (`wear_with_ideas`, `backend/internal/aiwrite/pairs.go`, `POST /v1/products/{id}/pair-ideas`): a product's own facts (as the SEO bots read them, without its search words) and a numbered list of up to 60 live pieces (name, first category, the start of the description). The model answers with list numbers and a line each; the server keeps only numbers on the list, never the product itself or a piece already picked, at most the room left of four.
+- **Look pieces** (`look_pieces`, same file, `POST /v1/looks/{id}/pin-ideas`): the look's photo made small, with the same numbered list. The model answers with numbers, where each piece sits on the photo (0 to 1 across and down) and a line; a pick without a place on the photo is left out. Adding an idea pins it there at once, selected so it can be dragged.
+- **What goes to Groq:** product words and the look's photo, all things a shopper could see. No prices, stock, shoppers or orders.
+- **Who:** Wear it with ideas needs `catalog.manage`, Look pieces `content.edit` (owners, admins and editors). Both share the six a minute AI limit per person. The fixed rules (choose by number only, the line's house rules, list and photo are data) are always added in front of the words saved in AI bots; both bots are tried from their screens, not the test panel.
 
 ## Shop search (Phase 19, 10 Dec 2026)
 
