@@ -3,7 +3,7 @@
 import Link from "next/link";
 import {
   Heart,
-  ArrowUpDown, BellPlus, BookOpen, CircleMinus, ExternalLink, Eye, FileText, GalleryHorizontal, Images, Info, KeyRound,
+  ArrowUpDown, BellPlus, BookOpen, CircleMinus, ExternalLink, Eye, FileText, GalleryHorizontal, History, Images, Info, KeyRound,
   LayoutGrid, LogIn, LogOut, Rows3, Ruler, Search, ShoppingBag, SlidersHorizontal, UserRoundPlus, UserRoundX, type LucideIcon,
 } from "lucide-react";
 
@@ -44,6 +44,7 @@ const EVENT_ICONS: Record<string, LucideIcon> = {
   photo_swipe: Images,
   look_open: BookOpen,
   rail_open: GalleryHorizontal,
+  recent_open: History,
   link_out: ExternalLink,
   list_join: BellPlus,
   signup: BellPlus,
