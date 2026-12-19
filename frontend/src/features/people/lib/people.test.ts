@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { barWidths, daysRange, kindLabel, listValue, peopleQuery, signupText, toldText, untoldText, whoText } from "./people";
+import { aboutText, barWidths, daysRange, pictureOf, kindLabel, listValue, peopleQuery, signupText, toldText, untoldText, whoText } from "./people";
 
 const now = new Date("2026-11-15T09:00:00Z");
 
@@ -47,5 +47,24 @@ describe("signup words", () => {
     expect(signupText("home")).toBe("Every new batch, from the home page");
     expect(signupText("our-story")).toBe("Every new batch, from /pages/our-story");
     expect(signupText("")).toBe("");
+  });
+});
+
+describe("what a person told the welcome", () => {
+  const none = { birth_day: 0, birth_month: 0, age_range: "", gender: "", picture: "" };
+
+  it("says each part in words, and Not given for a part left out or not known", () => {
+    expect(aboutText({ ...none, birth_day: 29, birth_month: 2, age_range: "25-34", gender: "rather_not_say" })).toEqual({ birthday: "29 February", age: "25 to 34", gender: "Rather not say" });
+    expect(aboutText({ ...none, birth_day: 5, age_range: "12-17", gender: "x" })).toEqual({ birthday: "Not given", age: "Not given", gender: "Not given" });
+  });
+
+  it("shows the picture the store shows: a NORAVÉ picture, their own photo, Google's, or the initial", () => {
+    const own = "https://mc.example/v1/people/p/photo";
+    const google = "https://lh3.googleusercontent.com/a/x";
+    expect(pictureOf({ about: { ...none, picture: "set:hat" }, photo_url: google }, own)).toBe("/avatars/hat.webp");
+    expect(pictureOf({ about: { ...none, picture: "set:../x" }, photo_url: "" }, own)).toBeNull();
+    expect(pictureOf({ about: { ...none, picture: "upload" }, photo_url: google }, own)).toBe(own);
+    expect(pictureOf({ about: none, photo_url: google }, own)).toBe(google);
+    expect(pictureOf({ about: { ...none, picture: "initial" }, photo_url: google }, own)).toBeNull();
   });
 });
