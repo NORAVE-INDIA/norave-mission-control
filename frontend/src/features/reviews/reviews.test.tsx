@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sessionFor } from "@/features/catalog/test/fixtures";
 
-import { buyerText, pieceText, type Review, reviewsQuery, reviewStateText } from "./api/schemas";
+import { buyerText, fitText, pieceText, type Review, reviewsQuery, reviewStateText } from "./api/schemas";
 import { ReviewCard } from "./components/review-card";
 import { reviewsHref } from "./components/reviews-link";
 
@@ -18,6 +18,7 @@ const review = (over: Partial<Review> = {}): Review => ({
   id: "r1",
   stars: 4,
   body: "Soft leather, sits well.",
+  fit: "",
   state: "waiting",
   hide_reason: "",
   photos_shown: true,
@@ -64,6 +65,13 @@ describe("reviews in words", () => {
   it("says the piece as chosen", () => {
     expect(pieceText(review())).toBe("Ranch Belt, size 34, Brown");
     expect(pieceText(review({ piece: "", size: "", colour: "" }))).toBe("A piece");
+  });
+
+  it("says how the buyer says it fitted, and nothing when they did not say (U5)", () => {
+    expect(fitText(review({ fit: "true" }))).toBe("Fit: true to size");
+    expect(fitText(review({ fit: "small" }))).toBe("Fit: runs small");
+    expect(fitText(review({ fit: "large" }))).toBe("Fit: runs large");
+    expect(fitText(review())).toBe("");
   });
 
   it("keeps the tab and what the page was opened from in the address", () => {

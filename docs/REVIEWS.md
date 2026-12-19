@@ -42,3 +42,7 @@ What the team does with buyers' reviews (Phase 8, built 10 Dec 2026). Plan, impa
 ## The review rules page
 
 The store's review rules and the Privacy page's reviews part are written in Site content as drafts (8e) and go live only when the owner says yes.
+
+## How it fits (U5, 19 Dec 2026)
+
+A buyer of a piece with sizes may say in their review how it fitted (store 00056). Each review card shows it ("Fit: true to size", "Fit: runs small", "Fit: runs large") and `get_reviews` carries it as `fit`. It is the buyer's own answer and nobody here changes it. Hiding or showing a review moves the store's "Most buyers say" line, as it moves the review count. Roles are unchanged: owners, admins and editors hide or show reviews.
