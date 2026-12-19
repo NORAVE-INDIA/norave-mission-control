@@ -45,7 +45,13 @@ func waitDone(t *testing.T, s *Scraper) ScrapeJob {
 func TestScraperRun(t *testing.T) {
 	csv := "input_id,link,title,category,address,phone,review_count,review_rating,place_id\n" +
 		"1,https://maps.google.com/?cid=1,Kapoor Hides,Leather supplier,\"5 Lane, Sometown, Somestate 100001, Somecountry\",098765 11111,12,4.5,P1\n"
-	s := &Scraper{Bin: "/fake/scraper", run: fakeRun(t, csv, nil)}
+	// The search holds until the second start has been tried, so it is still going then however fast the machine is.
+	release := make(chan struct{})
+	run := fakeRun(t, csv, nil)
+	s := &Scraper{Bin: "/fake/scraper", run: func(ctx context.Context, bin string, args []string) error {
+		<-release
+		return run(ctx, bin, args)
+	}}
 	marked := false
 	j, err := s.Start([]string{"  leather belt makers   in a city ", ""}, 0, "Owner", func(_ context.Context, p []Place) []Place {
 		marked = true
@@ -57,6 +63,7 @@ func TestScraperRun(t *testing.T) {
 	if _, err := s.Start([]string{"another search"}, 2, "Owner", nil); err == nil {
 		t.Error("a second run while one is going must be refused")
 	}
+	close(release)
 	done := waitDone(t, s)
 	if done.Error != "" || len(done.Places) != 1 || done.Places[0].PlaceID != "P1" || !marked {
 		t.Fatalf("done: %+v marked=%v", done, marked)
