@@ -5,6 +5,7 @@ import Link from "next/link";
 import { memo, useCallback, useMemo, useState } from "react";
 import { useController, useFormContext } from "react-hook-form";
 
+import { Reveal } from "@/components/shared/reveal";
 import { SortableList } from "@/components/shared/sortable-list";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -85,7 +86,7 @@ export function WearWithSection({ product, disabled }: { product: Product; disab
   return (
     <EditorSection id="pairs" title="Wear it with" description="Up to four pieces shown under this one on the store. Saved with the product and live once published.">
       <div className="grid gap-4">
-        {picks.length ? (
+        <Reveal show={picks.length > 0}>
           <SortableList
             items={picks}
             getId={(p) => p.id}
@@ -96,17 +97,18 @@ export function WearWithSection({ product, disabled }: { product: Product; disab
             onReorder={set}
             renderItem={(p) => <PickRow pick={p} editable={editable} onRemove={onRemove} />}
           />
-        ) : (
+        </Reveal>
+        <Reveal show={picks.length === 0}>
           <p className="flex items-center gap-2 py-2 text-sm text-muted-foreground">
             <Shirt aria-hidden strokeWidth={1.5} className="size-4" />
             Nothing picked yet, so this part stays off the product page.
           </p>
-        )}
-        {fieldState.error?.message ? (
+        </Reveal>
+        <Reveal show={!!fieldState.error?.message}>
           <p role="alert" className="text-sm text-danger">
-            {fieldState.error.message}
+            {fieldState.error?.message}
           </p>
-        ) : null}
+        </Reveal>
         {editable ? (
           <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
             <Button type="button" variant="outline" className={BUTTON} disabled={full} onClick={() => setAdding(true)}>
@@ -124,7 +126,9 @@ export function WearWithSection({ product, disabled }: { product: Product; disab
         ) : (
           <p className="text-xs text-muted-foreground">{canManage ? "Picks can be changed once the product can be edited." : "Only owners, admins and editors change products."}</p>
         )}
-        {full && editable ? <p className="text-xs text-muted-foreground">{`It holds ${MAX_PAIRS}. Remove one to add another.`}</p> : null}
+        <Reveal show={full && editable}>
+          <p className="text-xs text-muted-foreground">{`It holds ${MAX_PAIRS}. Remove one to add another.`}</p>
+        </Reveal>
         {editable ? <PieceIdeasPanel pending={ask.isPending} error={ask.error} ideas={ask.data ? ideas : undefined} full={full} onAdd={onIdea} onAgain={() => ask.mutate(ids)} note="Ideas from AI, from the pieces on the store. Add the ones that fit, then save." /> : null}
       </div>
       <AddProductsDialog

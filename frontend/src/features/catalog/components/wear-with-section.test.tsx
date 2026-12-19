@@ -8,6 +8,7 @@ import { stubApi } from "@/test/api-mock";
 
 import { toFormValues } from "../lib/product-form";
 import { product, sessionFor } from "../test/fixtures";
+import { roomText } from "./add-products-dialog";
 import { WearWithSection } from "./wear-with-section";
 
 const perms = vi.hoisted(() => ({ list: ["catalog.view", "catalog.manage"] }));
@@ -76,5 +77,14 @@ describe("Wear it with", () => {
     show();
     expect(screen.getByText("Only owners, admins and editors change products.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Add pieces|Suggest with AI|Remove/ })).toBeNull();
+  });
+});
+
+// The picker's limit counts this product too, so its message says how many more fit, never the raw limit.
+describe("roomText", () => {
+  it("says how many more fit", () => {
+    expect(roomText(3)).toBe("Only 3 more fit here.");
+    expect(roomText(1)).toBe("Only 1 more fits here.");
+    expect(roomText(0)).toBe("It is full. Remove one first.");
   });
 });
