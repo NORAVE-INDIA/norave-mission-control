@@ -1162,6 +1162,8 @@ type CommerceOrder struct {
 	TrackUrl       *string            `json:"track_url"`
 	CodeID         *string            `json:"code_id"`
 	Code           *string            `json:"code"`
+	Gift           *bool              `json:"gift"`
+	GiftNote       *string            `json:"gift_note"`
 }
 
 type CommerceOrderEmail struct {

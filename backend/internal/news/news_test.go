@@ -229,3 +229,19 @@ func TestStoreDesignLine(t *testing.T) {
 		t.Errorf("admin cannot get store_design: %v", err)
 	}
 }
+
+func TestPaidLine(t *testing.T) {
+	for _, tt := range []struct {
+		reserved, gift bool
+		want           string
+	}{
+		{false, false, "New order NRV-1042"},
+		{true, false, "New reservation NRV-1042"},
+		{false, true, "New order NRV-1042, a gift"},
+		{true, true, "New reservation NRV-1042, a gift"},
+	} {
+		if got := paidLine("NRV-1042", tt.reserved, tt.gift); got != tt.want {
+			t.Errorf("%v %v: %q, want %q", tt.reserved, tt.gift, got, tt.want)
+		}
+	}
+}

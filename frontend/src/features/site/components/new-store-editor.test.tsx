@@ -111,7 +111,7 @@ describe("new store words (Phase 19c)", () => {
 
   it("puts the defaults faintly inside the boxes", () => {
     stubApi([]);
-    show(site({ defaults: { brand: { name: "NORAVÉ", tagline: "" }, announcement: "", notice: { text: "", allow: "", day: "" }, notify: { button: "", line: "", done: "" }, checkout: { lede: "", note1_title: "", note1_line: "", note2_title: "", note2_line: "", note3_title: "", note3_line: "", pay_line: "", closing: "" }, home: { eyebrow: "", headline: "", body: "" }, footer: { note: "" }, seo: { title: "", title_template: "", description: "" }, frame: FRAME } }));
+    show(site({ defaults: { brand: { name: "NORAVÉ", tagline: "" }, announcement: "", notice: { text: "", allow: "", day: "" }, notify: { button: "", line: "", done: "" }, checkout: { lede: "", note1_title: "", note1_line: "", note2_title: "", note2_line: "", note3_title: "", note3_line: "", pay_line: "", gift_line: "", closing: "" }, home: { eyebrow: "", headline: "", body: "" }, footer: { note: "" }, seo: { title: "", title_template: "", description: "" }, frame: FRAME } }));
     expect(within(screen.getByRole("region", { name: "New store words" })).getByRole("textbox", { name: /Search bar/ })).toHaveAttribute("placeholder", "Search the store");
   });
 });

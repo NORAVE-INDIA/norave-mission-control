@@ -73,6 +73,7 @@ var SiteDefaults = Defaults{
 		Note3Title: "Full refund",
 		Note3Line:  "Cancel any time until your order leaves us. [How refunds work](/pages/refunds)",
 		PayLine:    "UPI, cards and netbanking, secured by Razorpay.",
+		GiftLine:   "We leave every price out of the parcel and print your note on a NORAVÉ card.",
 		Closing:    "Made in small batches. Each piece is numbered.",
 	},
 	// The new store's frame words (Phase 19c): the store's src/lib/frame-words.ts.

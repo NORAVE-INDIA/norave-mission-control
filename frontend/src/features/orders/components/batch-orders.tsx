@@ -15,7 +15,7 @@ import { formatPaise } from "@/lib/money";
 import { useBatchOrders } from "../api/hooks";
 import type { OrderRow } from "../api/schemas";
 import { piecesText } from "../lib/orders";
-import { HIDDEN, OrderStatus, ShopperText, TestMark } from "./order-parts";
+import { GiftMark, HIDDEN, OrderStatus, ShopperText, TestMark } from "./order-parts";
 
 function OrderLink({ order }: { order: OrderRow }) {
   return (
@@ -24,6 +24,7 @@ function OrderLink({ order }: { order: OrderRow }) {
         {order.number}
       </Link>
       {order.is_test ? <TestMark /> : null}
+      {order.gift ? <GiftMark /> : null}
     </span>
   );
 }

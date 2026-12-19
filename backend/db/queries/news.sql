@@ -3,9 +3,10 @@
 -- the day they joined) and whether test orders count (with_test: everywhere but production). Newest first, 100 at most.
 
 -- name: NewsOrdersPaid :many
--- A paid order. reserved says it holds a pre-order piece (a batch line).
+-- A paid order. reserved says it holds a pre-order piece (a batch line); gift that it goes as a gift (U7).
 SELECT o.id::text AS item_key, o.id::text AS row_id, o.number::text AS number, o.paid_at::timestamptz AS at,
-       EXISTS (SELECT 1 FROM commerce.order_lines l WHERE l.order_id = o.id AND l.batch_id IS NOT NULL)::bool AS reserved
+       EXISTS (SELECT 1 FROM commerce.order_lines l WHERE l.order_id = o.id AND l.batch_id IS NOT NULL)::bool AS reserved,
+       COALESCE(o.gift, false)::bool AS gift
 FROM commerce.orders o
 WHERE o.created_at >= sqlc.arg(since)::timestamptz AND o.paid_at IS NOT NULL
   AND (sqlc.arg(with_test)::bool OR NOT o.is_test)

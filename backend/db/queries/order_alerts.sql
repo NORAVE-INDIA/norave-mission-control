@@ -8,7 +8,8 @@ SELECT o.id::text AS id, o.number, o.is_test, o.email AS shopper_email, o.total_
        o.subtotal_paise, o.shipping_paise, o.discount_paise, COALESCE(o.code, '')::text AS code,
        COALESCE(o.ship_name, '')::text AS ship_name, COALESCE(o.ship_city, '')::text AS ship_city,
        COALESCE((SELECT p.method FROM commerce.payments p WHERE p.order_id = o.id AND p.status = 'captured'
-                 ORDER BY p.created_at DESC, p.id DESC LIMIT 1), '')::text AS pay_method
+                 ORDER BY p.created_at DESC, p.id DESC LIMIT 1), '')::text AS pay_method,
+       COALESCE(o.gift, false)::bool AS gift
 FROM commerce.orders o
 WHERE o.paid_at >= now() - interval '2 hours'
   AND NOT EXISTS (SELECT 1 FROM ops.order_alerts a WHERE a.order_id = o.id)

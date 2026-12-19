@@ -78,6 +78,7 @@ type Row struct {
 	PayStatus  string     `json:"pay_status"`
 	PieceNos   []int32    `json:"piece_nos,omitempty"`
 	IsTest     bool       `json:"is_test"`
+	Gift       bool       `json:"gift"`
 	CreatedAt  time.Time  `json:"created_at"`
 	PaidAt     *time.Time `json:"paid_at"`
 	// LeaveBy is the day the order should leave us (YYYY-MM-DD), empty when no line has one. Waiting says a
@@ -236,13 +237,20 @@ type Detail struct {
 	// ChargePaise is what the courier charged for the parcel, typed at dispatch; nil when not typed or not shown.
 	ChargePaise *int64 `json:"charge_paise"`
 	// ExchangeOf is the order whose return this exchange order settles (5b5), by id and number; "" otherwise.
-	ExchangeOfID string    `json:"exchange_of_id"`
-	ExchangeOf   string    `json:"exchange_of"`
-	Lines        []Line    `json:"lines"`
-	Payments     []Payment `json:"payments"`
-	Refunds      []Refund  `json:"refunds"`
-	Timeline     []Event   `json:"timeline"`
-	Emails       []Email   `json:"emails"`
+	ExchangeOfID string `json:"exchange_of_id"`
+	ExchangeOf   string `json:"exchange_of"`
+	// Gift (U7): the shopper sent it as a gift, so no prices go in the box. GiftNote is the card's words, only for people
+	// who see contact details; GiftHasNote says a note is there for everyone else, and GiftPrintable that the card's
+	// typeface holds every sign of it (an emoji it does not).
+	Gift          bool      `json:"gift"`
+	GiftNote      string    `json:"gift_note"`
+	GiftHasNote   bool      `json:"gift_has_note"`
+	GiftPrintable bool      `json:"gift_printable"`
+	Lines         []Line    `json:"lines"`
+	Payments      []Payment `json:"payments"`
+	Refunds       []Refund  `json:"refunds"`
+	Timeline      []Event   `json:"timeline"`
+	Emails        []Email   `json:"emails"`
 	// Hold is set while the order is held (13b-2a). Notes are the team's own, only for people who see contact details.
 	Hold *Hold `json:"hold"`
 	// CameBack is set while the parcel is back with us (13b-3c), waiting to be sent again or refunded.
@@ -366,7 +374,7 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 		out.Items = append(out.Items, Row{
 			ID: r.ID, Number: v(r.Number), Shopper: hide(r.ShipName, f.Contact), Email: hide(r.Email, f.Contact), Status: v(r.Status),
 			TotalPaise: v(r.TotalPaise), Pieces: r.Pieces, PayMethod: r.PayMethod, PayStatus: r.PayStatus,
-			IsTest: v(r.IsTest), CreatedAt: at(r.CreatedAt), PaidAt: atOrNil(r.PaidAt), Version: int(v(r.Version)),
+			IsTest: v(r.IsTest), Gift: r.Gift, CreatedAt: at(r.CreatedAt), PaidAt: atOrNil(r.PaidAt), Version: int(v(r.Version)),
 			LeaveBy: dayOf(r.LeaveBy), Waiting: r.Waiting, WaitingBatch: r.WaitingBatch, Courier: r.Courier, Tracking: r.Awb,
 			ShippedAt: atOrNil(r.ShippedAt), DeliveredAt: atOrNil(r.DeliveredAt), HoldReason: r.HoldReason,
 			CancelRequestedAt: atOrNil(r.CancelRequestedAt), RoadDays: r.RoadDays, LongOnRoad: r.LongOnRoad, CameBack: r.CameBack,
@@ -411,7 +419,7 @@ func (s *Service) ByBatch(ctx context.Context, batchID string, page, size int, c
 		out.Total = r.TotalRows
 		out.Items = append(out.Items, Row{
 			ID: r.ID, Number: v(r.Number), Shopper: hide(r.ShipName, contact), Email: hide(r.Email, contact), Status: v(r.Status),
-			TotalPaise: v(r.TotalPaise), Pieces: r.Pieces, PieceNos: r.PieceNos, IsTest: v(r.IsTest),
+			TotalPaise: v(r.TotalPaise), Pieces: r.Pieces, PieceNos: r.PieceNos, IsTest: v(r.IsTest), Gift: r.Gift,
 			CreatedAt: at(r.CreatedAt), PaidAt: atOrNil(r.PaidAt),
 		})
 	}
@@ -455,6 +463,7 @@ func (s *Service) Get(ctx context.Context, id string, withContact bool) (Detail,
 		CancelReason: o.CancelReason, Version: v(o.Version), Courier: o.Courier, Tracking: o.Awb, TrackURL: o.TrackUrl,
 		ShippedAt: atOrNil(o.ShippedAt), DeliveredAt: atOrNil(o.DeliveredAt), ChargePaise: o.ChargePaise,
 		ExchangeOfID: o.ExchangeOfID, ExchangeOf: o.ExchangeOf,
+		Gift: o.Gift, GiftNote: hide(o.GiftNote, withContact), GiftHasNote: o.GiftNote != "", GiftPrintable: o.Gift && notePrintable(o.GiftNote),
 	}
 	if withContact && o.ShipLine1 != "" {
 		d.Address = &Address{

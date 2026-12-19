@@ -17,7 +17,7 @@ type Props = { values: CheckoutValues; errors: CheckoutErrors; disabled: boolean
 function WordField({ k, label, values, errors, disabled, onChange, defaults, canRestore = false }: Props & { k: CheckoutKey; label: string }) {
   const id = useId();
   const restore = restoreFor(defaults, values, (key, v) => onChange({ ...values, [key]: v }), { canRestore, disabled, blankIsDefault: true })(k);
-  const server = k === "lede" ? "site.checkout.lede" : k.endsWith("_title") ? "site.checkout.title" : k.endsWith("_line") && k !== "pay_line" ? "site.checkout.line" : "site.checkout.closing";
+  const server = k === "lede" ? "site.checkout.lede" : k.endsWith("_title") ? "site.checkout.title" : k.endsWith("_line") && k !== "pay_line" && k !== "gift_line" ? "site.checkout.line" : "site.checkout.closing";
   const ai = aiFor("site", values, (key, v) => onChange({ ...values, [key]: v }), { canEdit: canRestore, disabled })(k, server);
   const error = errors[`checkout.${k}`];
   const max = checkoutMax(k);
@@ -38,7 +38,7 @@ function WordField({ k, label, values, errors, disabled, onChange, defaults, can
   );
 }
 
-/** The checkout words: the line under the title, the three reassurances beside Pay, the line under Pay and the closing line. */
+/** The checkout words: the line under the title, the three reassurances beside Pay, the line under Pay, the line under This is a gift and the closing line. */
 export function CheckoutFields(props: Props) {
   return (
     <div className="grid gap-5">
@@ -51,6 +51,7 @@ export function CheckoutFields(props: Props) {
         </fieldset>
       ))}
       <WordField {...props} k="pay_line" label="Line under Pay" />
+      <WordField {...props} k="gift_line" label="Line under This is a gift" />
       <WordField {...props} k="closing" label="Closing line under the order" />
       <p className="text-sm text-muted-foreground">Leave a box empty to use the words the store already has, shown faintly inside it.</p>
     </div>

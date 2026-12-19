@@ -326,3 +326,13 @@ func TestBoardPermissions(t *testing.T) {
 		}
 	}
 }
+
+// Every role that packs also sees contact details, so the papers that carry a shopper's words (a gift's card, U7) may
+// be offered on orders.fulfil alone (the MCP paper_link); the route still checks both.
+func TestPackersSeeContact(t *testing.T) {
+	for role := range rolePermissions {
+		if Can(role, PermOrdersFulfil) && !Can(role, PermOrdersViewContact) {
+			t.Errorf("%s packs orders but may not see contact details", role)
+		}
+	}
+}
