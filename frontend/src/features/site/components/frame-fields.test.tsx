@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { sessionFor } from "@/features/catalog/test/fixtures";
@@ -18,5 +18,15 @@ describe("New store words", () => {
     for (const g of ["Dock and search", "Home page", "Notes on a piece", "Product page, Delivery and returns"]) expect(screen.getByRole("group", { name: g })).toBeInTheDocument();
     expect(screen.getByLabelText("Deals button")).toHaveAttribute("placeholder", "Deals");
     expect(screen.getByLabelText("Words before the links")).toHaveAttribute("placeholder", "Read in full");
+  });
+
+  it("gives the pre-order promise two lines, so the whole sentence shows, and keeps it to one line of words (U6)", () => {
+    const onChange = vi.fn();
+    render(<FrameFields values={frameSchema.parse({})} errors={{}} disabled={false} onChange={onChange} />);
+    const box = screen.getByLabelText("Pre-order promise");
+    expect(box.tagName).toBe("TEXTAREA");
+    expect(screen.getByText(/0 of 120/)).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: "Paid in full today.\nEvery rupee back." } });
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ preorder_promise: "Paid in full today. Every rupee back." }));
   });
 });
