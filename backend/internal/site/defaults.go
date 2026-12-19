@@ -82,7 +82,9 @@ var SiteDefaults = Defaults{
 		StockLow:    "Only a few left", StockLeft: "Only {count} left", OfferEnds: "Offer ends {date}",
 		// The product page's Delivery and returns tab (19f2), from the shipping and refunds pages.
 		Delivery1: "Packed by hand, sent with care", Delivery2: "Pre-orders leave on the date shown",
-		Delivery3: "Tracked to your door, step by step", Delivery4: "Refunds return the way you paid", DeliveryRead: "Read in full"},
+		Delivery3: "Tracked to your door, step by step", Delivery4: "Refunds return the way you paid", DeliveryRead: "Read in full",
+		// The pre-order promise (U6): pre-orders are paid in full, and calling a batch off refunds every order first.
+		PreorderPromise: "Paid in full today. If the batch is not made, every rupee comes back to you."},
 	Home: HomeWords{
 		Eyebrow:  "ESTD 2026",
 		Headline: "Western wear, quietly made.",

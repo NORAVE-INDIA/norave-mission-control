@@ -12,7 +12,7 @@ vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () =
 describe("New store words", () => {
   it("shows every word once, under the heading of where the new store shows it", () => {
     const blank = frameSchema.parse({});
-    const { container } = render(<FrameFields values={blank} errors={{}} disabled={false} onChange={() => {}} defaults={{ ...blank, dock_offers: "Deals", delivery_read: "Read in full" }} />);
+    const { container } = render(<FrameFields values={blank} errors={{}} disabled={false} onChange={() => {}} defaults={{ ...blank, dock_offers: "Deals", delivery_read: "Read in full", preorder_promise: "Paid in full today. If the batch is not made, every rupee comes back to you." }} />);
     const shown = [...container.querySelectorAll("[data-site-field]")].map((el) => el.getAttribute("data-site-field"));
     expect(shown.sort()).toEqual(FRAME_KEYS.map((k) => `frame.${k}`).sort());
     for (const g of ["Dock and search", "Home page", "Notes on a piece", "Product page, Delivery and returns"]) expect(screen.getByRole("group", { name: g })).toBeInTheDocument();

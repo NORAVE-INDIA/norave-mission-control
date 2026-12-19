@@ -103,6 +103,7 @@ export const frameSchema = z.object({
   delivery_3: z.string().default(""),
   delivery_4: z.string().default(""),
   delivery_read: z.string().default(""),
+  preorder_promise: z.string().default(""),
 });
 export type Frame = z.infer<typeof frameSchema>;
 
