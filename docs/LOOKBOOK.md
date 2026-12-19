@@ -121,6 +121,10 @@ Any change to a shown look (or one that was shown) queues the existing trending 
 
 Backend: `backend/internal/catalog/looks.go`, `looks_pins.go`, `handler_looks.go`, site sections in `backend/internal/site/pages_*.go`. Frontend: `frontend/src/features/catalog/components/` (`looks-view`, `look-editor`, `look-canvas`, `look-pin-card`, `product-looks-section`, `look-fit-dialog`, `look-fit-frame`) and `lib/look-pins.ts`, `lib/look-fit.ts`. The nav entry is **Lookbook** at `/looks`.
 
-### Not now
+### Find pieces and Wear it with (U4, 19 Dec 2026)
 
-Suggesting pins from the photo automatically is possible later, with a vision model key kept in the Vault.
+**Find pieces** in a look reads the photo with the bill reading model and suggests which live products are worn in it and where. Each idea is added with a tap: its pin lands where the piece is worn, saves at once and is selected so it can be dragged. Nothing is pinned without a tap. Needs `content.edit`.
+
+**Wear it with** is a part of every product (Products, open one): up to four pieces shown under it on the new store, in order, between the looks and More from. Add them with **Add pieces** or **Suggest with AI** (ideas from the live pieces, one tap each), drag to order, then save and publish like any product field; the history names the picks. A pick that is a draft or archived stays in the list marked "Not on the store now" and the store leaves it out; a deleted pick is dropped. Needs `catalog.manage` (owners, admins, editors); others see the picks and why they cannot change them.
+
+Data: `catalog.products.pairs` (a uuid list, at most four, never the product itself, no repeats; checked in Go and by `products_pairs_shape`, whose helper `catalog.no_repeats` mc_api must be granted, 00115), read by the store through `catalog_public.product_pairs_v1` (live to live, with position). The AI side is in `docs/AI.md`. A product page with picks on the store also clears on the `products` tag, so a pick's new price or stock shows at once.
