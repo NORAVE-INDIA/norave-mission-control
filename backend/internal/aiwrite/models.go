@@ -40,7 +40,7 @@ var purposes = []struct {
 	purpose
 }{
 	{PurposeWriting, purpose{"Writing", "Every Write with AI button.", Model}},
-	{PurposeBillReading, purpose{"Reading bills", "Scan a bill in Expenses. The model must read pictures.", billread.Model}},
+	{PurposeBillReading, purpose{"Reading bills", "Scan a bill in Expenses, describing photos and finding the pieces in a look. The model must read pictures.", billread.Model}},
 	{PurposeShopSearch, purpose{"Shop search", "Reads a long search in the store, typed or spoken. Pick a fast model.", ShopSearchModel}},
 }
 

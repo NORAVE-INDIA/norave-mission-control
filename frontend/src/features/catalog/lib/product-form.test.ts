@@ -39,6 +39,15 @@ describe("product form values", () => {
     expect(toPatch({ ...saved, amazon_asin: "https://www.amazon.in/dp/b0abc12345?x=1" }, saved)).toEqual({ amazon_asin: "B0ABC12345" });
   });
 
+  it("keeps Wear it with picks in order and saves them as a list, empty to clear", () => {
+    const withPairs = { ...product, pairs: [{ product_id: "b", name: "Belt", slug: "belt", status: "active", image_url: null, on_store: true }, { product_id: "a", name: "Hat", slug: "hat", status: "draft", image_url: null, on_store: false }] };
+    const saved = toFormValues(withPairs);
+    expect(saved.pairs).toBe("b,a");
+    expect(toPatch({ ...saved, pairs: "a,b" }, saved)).toEqual({ pairs: ["a", "b"] });
+    expect(toPatch({ ...saved, pairs: "" }, saved)).toEqual({ pairs: [] });
+    expect(toPatch(saved, saved)).toEqual({});
+  });
+
   it("is dirty only when something really changed", () => {
     const saved = toFormValues(product);
     expect(isDirty(saved, saved)).toBe(false);

@@ -1,6 +1,6 @@
 "use client";
 
-import { FlaskConical, Flag, Search, Ticket, type LucideIcon } from "lucide-react";
+import { Aperture, FlaskConical, Flag, Package, Search, Ticket, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
 
@@ -33,6 +33,20 @@ const TRIED_ELSEWHERE: Record<string, { words: string; href: string; page: strin
     href: "/discounts",
     page: "Open Discounts",
     icon: Ticket,
+  },
+  // The Wear it with ideas bot (U4) chooses from a whole product and the pieces on the store.
+  wear_with_ideas: {
+    words: "This bot suggests pieces to wear with a product, from the pieces on the store. Try it on one: open a product and press Suggest with AI under Wear it with. Save the words here first.",
+    href: "/products",
+    page: "Open Products",
+    icon: Package,
+  },
+  // The Look pieces bot (U4) reads a look's photo.
+  look_pieces: {
+    words: "This bot finds the store's pieces in a look's photo and where to pin each one. Try it on one: open a look in the Lookbook and press Find pieces. Save the words here first.",
+    href: "/looks",
+    page: "Open the Lookbook",
+    icon: Aperture,
   },
   // The Shop search bot (owner, 10 Dec 2026) reads what shoppers type or say in the store's search.
   shop_search: {

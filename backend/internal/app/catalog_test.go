@@ -26,6 +26,7 @@ func TestCatalogHTTP(t *testing.T) {
 	t.Run("not_a_draft", func(t *testing.T) { c.testNotDraft(t) })
 	t.Run("delete_restore_and_skus", func(t *testing.T) { c.testDeleteRestore(t) })
 	t.Run("duplicate", func(t *testing.T) { c.testDuplicate(t) })
+	t.Run("pairs", func(t *testing.T) { c.testPairs(t) })
 	t.Run("list_filters", func(t *testing.T) { c.testList(t) })
 	t.Run("collections", func(t *testing.T) { c.testCollections(t) })
 	t.Run("no_category_news", func(t *testing.T) { c.testNoCategoryNews(t) })

@@ -89,6 +89,8 @@ type ProductPatch struct {
 	// SizeChartID and FitNote (Phase 4): the chart shoppers open from the size picker, and a short line on fit.
 	SizeChartID Field[string] `json:"size_chart_id"`
 	FitNote     Field[string] `json:"fit_note"`
+	// Pairs (U4): the Wear it with picks, product ids in the order the store shows them.
+	Pairs Field[[]string] `json:"pairs"`
 }
 
 // productEdit is the working copy of a product's editable fields. Empty text means not set. The json names are
@@ -128,6 +130,8 @@ type productEdit struct {
 	// SizeChartID and FitNote (Phase 4): the linked size chart (empty for none) and the fit line.
 	SizeChartID string `json:"size_chart_id"`
 	FitNote     string `json:"fit_note"`
+	// Pairs (U4): the Wear it with picks, always a list.
+	Pairs []string `json:"pairs"`
 }
 
 func percentOf(bp *int32) *int {
@@ -155,6 +159,7 @@ func editFromRow(r dbq.CatalogProduct) productEdit {
 		CareEmail: deref(r.CareEmail), UsesSize: r.UsesSize, UsesColour: r.UsesColour, LookbookEnabled: r.LookbookEnabled, SellState: r.SellState,
 		GSTRate: percentOf(r.GstRateBp), GSTOver: percentOf(r.GstOverRateBp), NetCount: intOf(r.NetQuantityCount), BandLimit: r.GstBandLimitPaise,
 		Details: detailsOf(r.Details), Questions: questionsOf(r.Questions), SizeChartID: deref(r.SizeChartID), FitNote: r.FitNote,
+		Pairs: listOf(r.Pairs),
 	}
 	if r.MadeOn.Valid {
 		e.MadeMonth = r.MadeOn.Time.Format("2006-01")
@@ -193,6 +198,7 @@ func (e productEdit) params(id string) dbq.UpdateProductParams {
 		MadeOn: madeOn, MadeKind: nilIfEmpty(e.MadeKind), CareName: nilIfEmpty(e.CareName), CarePhone: nilIfEmpty(e.CarePhone),
 		CareEmail: nilIfEmpty(e.CareEmail), LookbookEnabled: e.LookbookEnabled, SellState: e.SellState,
 		Details: storyJSON(e.Details), Questions: storyJSON(e.Questions), SizeChartID: nilIfEmpty(e.SizeChartID), FitNote: e.FitNote,
+		Pairs: listOf(e.Pairs),
 	}
 }
 
@@ -231,6 +237,7 @@ var editFields = []struct {
 	{"questions", func(e *productEdit) any { return e.Questions }},
 	{"size_chart_id", func(e *productEdit) any { return e.SizeChartID }},
 	{"fit_note", func(e *productEdit) any { return e.FitNote }},
+	{"pairs", func(e *productEdit) any { return listOf(e.Pairs) }},
 }
 
 // diffEdits returns the changed fields before and after, for the audit row.
@@ -428,6 +435,17 @@ func (e *productEdit) apply(p ProductPatch, now time.Time) map[string]string {
 			in = *p.Questions.Value
 		}
 		e.Questions = checkQuestions(in, bad)
+	}
+	if p.Pairs.Set {
+		var in []string
+		if p.Pairs.Value != nil {
+			in = *p.Pairs.Value
+		}
+		if ids, msg := cleanPairs(in); msg != "" {
+			bad["pairs"] = msg
+		} else {
+			e.Pairs = ids
+		}
 	}
 	return bad
 }

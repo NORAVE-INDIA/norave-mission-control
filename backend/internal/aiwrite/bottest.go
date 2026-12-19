@@ -46,7 +46,7 @@ var (
 
 // varsOf are a bot's variables.
 func varsOf(key string) []BotVar {
-	if key == CampaignBot || key == ShopSearchBot {
+	if key == CampaignBot || key == ShopSearchBot || key == WearWithBot || key == LookPiecesBot {
 		return []BotVar{}
 	}
 	if key == CodeBot {
@@ -96,6 +96,14 @@ func BotTestRoutes(r chi.Router, w Writer, products, collections FactsOf) {
 		}
 		if key == CodeBot {
 			httpapi.Error(rw, r, http.StatusBadRequest, "TRY_FROM_DISCOUNTS", "Try this bot from Discounts: start a new code and say what it is for.", nil)
+			return
+		}
+		if key == WearWithBot {
+			httpapi.Error(rw, r, http.StatusBadRequest, "TRY_FROM_PRODUCT", "Try this bot from a product: open it and press Suggest with AI under Wear it with.", nil)
+			return
+		}
+		if key == LookPiecesBot {
+			httpapi.Error(rw, r, http.StatusBadRequest, "TRY_FROM_LOOKBOOK", "Try this bot from the Lookbook: open a look and press Find pieces.", nil)
 			return
 		}
 		if key == ShopSearchBot {

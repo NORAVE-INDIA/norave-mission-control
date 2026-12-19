@@ -605,6 +605,7 @@ type CatalogProduct struct {
 	Questions         []byte      `json:"questions"`
 	SizeChartID       *string     `json:"size_chart_id"`
 	FitNote           string      `json:"fit_note"`
+	Pairs             []string    `json:"pairs"`
 }
 
 type CatalogProductImage struct {
@@ -759,6 +760,12 @@ type CatalogPublicProductLooksV1 struct {
 	Height          *int32   `json:"height"`
 	Variants        []byte   `json:"variants"`
 	PieceProductIds []string `json:"piece_product_ids"`
+}
+
+type CatalogPublicProductPairsV1 struct {
+	ProductID string      `json:"product_id"`
+	PairID    interface{} `json:"pair_id"`
+	Position  int32       `json:"position"`
 }
 
 type CatalogPublicProductSeoV1 struct {

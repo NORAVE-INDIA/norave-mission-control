@@ -25,6 +25,7 @@ export const SECTIONS: readonly { id: SectionId; label: string; group: GroupId; 
   { id: "lookbook", label: "Lookbook", group: "shopper" },
   { id: "story", label: "Details and questions", group: "shopper" },
   { id: "fit", label: "Size and fit", group: "shopper" },
+  { id: "pairs", label: "Wear it with", group: "shopper" },
   { id: "seo", label: "SEO", group: "shopper" },
   { id: "legal", label: "Tax and legal", group: "legal" },
   { id: "amazon", label: "Amazon", group: "amazon" },
@@ -41,7 +42,7 @@ export function groupOf(id: SectionId) {
   return GROUPS.find((x) => x.id === g) ?? GROUPS[0];
 }
 
-export type SectionId = "basics" | "images" | "lookbook" | "variants" | "prices" | "costs" | "stock" | "batches" | "seo" | "story" | "fit" | "legal" | "amazon";
+export type SectionId = "basics" | "images" | "lookbook" | "variants" | "prices" | "costs" | "stock" | "batches" | "seo" | "story" | "fit" | "pairs" | "legal" | "amazon";
 
 /** The sections a person sees: those without a permission, and those whose permission they have. */
 export function sectionsFor(can: (p: "costs.view") => boolean) {
