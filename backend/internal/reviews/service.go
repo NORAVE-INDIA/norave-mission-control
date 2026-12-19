@@ -71,6 +71,9 @@ type Review struct {
 	ID    string `json:"id"`
 	Stars int    `json:"stars"`
 	Body  string `json:"body"`
+	// Fit is how the buyer says it fitted (store 00056, U5): small, true (to size) or large; "" for no answer. It is
+	// the buyer's own and nobody here changes it.
+	Fit string `json:"fit"`
 	// State is waiting, shown or hidden; HideReason names the rule when hidden.
 	State       string `json:"state"`
 	HideReason  string `json:"hide_reason"`
@@ -162,7 +165,7 @@ func (s *Service) List(ctx context.Context, f Filter) (Page, error) {
 }
 
 func reviewOf(r dbq.ReviewsListRow) Review {
-	out := Review{ID: v(r.ID), Body: v(r.Body), State: v(r.State), HideReason: v(r.HideReason), PhotosShown: r.PhotosShown == nil || *r.PhotosShown,
+	out := Review{ID: v(r.ID), Body: v(r.Body), Fit: v(r.Fit), State: v(r.State), HideReason: v(r.HideReason), PhotosShown: r.PhotosShown == nil || *r.PhotosShown,
 		Photos: int(r.Photos), Reply: v(r.Reply), WrittenAt: r.WrittenAt.Time, UpdatedAt: r.UpdatedAt.Time, DecidedBy: v(r.DecidedBy),
 		FirstName: r.FirstName, ProductID: v(r.ProductID), Piece: r.ProductName, Size: v(r.Size), Colour: v(r.Colour), ImageKey: v(r.ImageKey),
 		OrderID: v(r.OrderID), Number: v(r.Number), Test: r.IsTest != nil && *r.IsTest, Verified: r.Verified, WentBack: r.WentBack}

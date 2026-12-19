@@ -8,6 +8,8 @@ export const reviewSchema = z.object({
   id: z.string(),
   stars: z.number(),
   body: text,
+  // How the buyer says it fitted (U5): small, true (to size) or large; "" when they did not say. Theirs, never edited.
+  fit: z.enum(["", "small", "true", "large"]).catch(""),
   state: z.enum(["waiting", "shown", "hidden"]),
   hide_reason: text,
   photos_shown: z.boolean(),
@@ -80,6 +82,11 @@ export function reviewStateText(r: Pick<Review, "state" | "hide_reason" | "photo
 }
 
 /** The piece as the buyer chose it: "Classic Belt, size 34, Black". */
+const FIT_TEXT = { small: "Fit: runs small", true: "Fit: true to size", large: "Fit: runs large" } as const;
+
+/** How the buyer says the piece fitted, "Fit: true to size", or "" when they did not say. */
+export const fitText = (r: Pick<Review, "fit">): string => (r.fit ? FIT_TEXT[r.fit] : "");
+
 export function pieceText(r: Pick<Review, "piece" | "size" | "colour">): string {
   return [r.piece || "A piece", r.size ? `size ${r.size}` : "", r.colour].filter(Boolean).join(", ");
 }
