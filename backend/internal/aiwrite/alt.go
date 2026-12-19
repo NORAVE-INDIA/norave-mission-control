@@ -76,16 +76,8 @@ func describe(ctx context.Context, eyes Vision, img image.Image) (TextDraft, err
 		return TextDraft{}, fmt.Errorf("make the photo small: %w", err)
 	}
 	answer, err := eyes.Ask(ctx, b.Bytes(), altPrompt)
-	switch {
-	case ctx.Err() != nil:
-		return TextDraft{}, ctx.Err()
-	case errors.Is(err, billread.ErrNoKey), errors.Is(err, billread.ErrRefusedKey):
-		return TextDraft{}, &httpapi.Problem{Status: http.StatusConflict, Code: "AI_NOT_READY", Message: "Describing photos needs the Groq key in Integrations. Describe it yourself meanwhile."}
-	case errors.Is(err, billread.ErrBusy):
-		return TextDraft{}, &httpapi.Problem{Status: http.StatusServiceUnavailable, Code: "AI_BUSY", Message: sentence(ErrBusy)}
-	case err != nil:
-		slog.WarnContext(ctx, "A photo could not be described", "error", err)
-		return TextDraft{}, couldNot()
+	if err != nil {
+		return TextDraft{}, seeProblem(ctx, err, "Describing photos needs the Groq key in Integrations. Describe it yourself meanwhile.", couldNot())
 	}
 	text := altOf(answer)
 	if text == "" {
@@ -98,15 +90,38 @@ func couldNot() *httpapi.Problem {
 	return &httpapi.Problem{Status: http.StatusBadGateway, Code: "AI_BAD_ANSWER", Message: "This photo could not be described. Describe it yourself."}
 }
 
-// altOf takes the sentence out of the answer: the first JSON object with an "alt", from wherever it starts (a model may
-// wrap it in words), on one line.
+// seeProblem is what a person reads when the photo reader failed: notReady without a working key, busy when Groq is,
+// else other.
+func seeProblem(ctx context.Context, err error, notReady string, other *httpapi.Problem) error {
+	switch {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case errors.Is(err, billread.ErrNoKey), errors.Is(err, billread.ErrRefusedKey):
+		return &httpapi.Problem{Status: http.StatusConflict, Code: "AI_NOT_READY", Message: notReady}
+	case errors.Is(err, billread.ErrBusy):
+		return &httpapi.Problem{Status: http.StatusServiceUnavailable, Code: "AI_BUSY", Message: sentence(ErrBusy)}
+	}
+	slog.WarnContext(ctx, "The photo reader failed", "error", err)
+	return other
+}
+
+// altOf takes the sentence out of the answer, on one line.
 func altOf(answer string) string {
+	v, _ := objectIn(answer, func(v struct {
+		Alt string `json:"alt"`
+	}) bool {
+		return strings.TrimSpace(v.Alt) != ""
+	})
+	return strings.Join(strings.Fields(v.Alt), " ")
+}
+
+// objectIn is the first JSON object in a model's answer that ok accepts, from wherever it starts (a model may wrap it
+// in words).
+func objectIn[T any](answer string, ok func(T) bool) (T, bool) {
 	for i := strings.Index(answer, "{"); i >= 0; {
-		var v struct {
-			Alt string `json:"alt"`
-		}
-		if json.NewDecoder(strings.NewReader(answer[i:])).Decode(&v) == nil && strings.TrimSpace(v.Alt) != "" {
-			return strings.Join(strings.Fields(v.Alt), " ")
+		var v T
+		if json.NewDecoder(strings.NewReader(answer[i:])).Decode(&v) == nil && ok(v) {
+			return v, true
 		}
 		next := strings.Index(answer[i+1:], "{")
 		if next < 0 {
@@ -114,5 +129,6 @@ func altOf(answer string) string {
 		}
 		i += 1 + next
 	}
-	return ""
+	var zero T
+	return zero, false
 }

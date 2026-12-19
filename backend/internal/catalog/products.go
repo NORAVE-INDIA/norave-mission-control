@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
@@ -116,6 +117,9 @@ func (s *Service) getProduct(ctx context.Context, id string, merge bool) (*Produ
 	if err := s.fillProduct(ctx, p, wc); err != nil {
 		return nil, err
 	}
+	if p.Pairs, err = s.pairPicks(ctx, listOf(shown.Pairs)); err != nil {
+		return nil, err
+	}
 	p.Readiness = Readiness(p)
 	return p, nil
 }
@@ -214,7 +218,7 @@ func productView(r dbq.CatalogProduct) *Product {
 		CanEdit: r.Status != publish.Archived && r.DeletedAt == nil,
 		Images:  []Image{}, Lookbook: Lookbook{Enabled: r.LookbookEnabled, Looks: []Look{}},
 		Options: Options{Sizes: []string{}, Colours: []string{}}, Variants: []Variant{},
-		Collections: []NameRef{}, SlugHistory: []SlugHistoryItem{}, Readiness: []ReadinessItem{},
+		Collections: []NameRef{}, SlugHistory: []SlugHistoryItem{}, Readiness: []ReadinessItem{}, Pairs: []PairPick{},
 	}
 	if r.AmazonAsin != nil {
 		u := AmazonURL(*r.AmazonAsin)
@@ -225,4 +229,86 @@ func productView(r dbq.CatalogProduct) *Product {
 		p.MadeMonth = &m
 	}
 	return p
+}
+
+// Wear it with (U4) ------------------------------------------------------------------------------------------
+
+// MaxPairs is how many pieces a product may name to wear with it (U4).
+const MaxPairs = 4
+
+// cleanPairs checks the Wear it with picks: at most four product ids, each once. That a pick is not the product
+// itself and still exists is checked with the database (checkPairs).
+func cleanPairs(in []string) ([]string, string) {
+	if len(in) > MaxPairs {
+		return nil, fmt.Sprintf("Pick at most %d pieces to wear with it.", MaxPairs)
+	}
+	out := make([]string, 0, len(in))
+	for _, id := range in {
+		id = strings.ToLower(strings.TrimSpace(id))
+		if !auth.IsUUID(id) || slices.Contains(out, id) {
+			return nil, "Pick each piece once, from the list."
+		}
+		out = append(out, id)
+	}
+	return out, ""
+}
+
+// listOf keeps a list as [] and never null, so a saved copy and an audit row compare equal.
+func listOf(ids []string) []string {
+	if ids == nil {
+		return []string{}
+	}
+	return ids
+}
+
+// checkPairs refuses a Wear it with pick that is the product itself or no longer exists. A pick that is only a draft
+// or archived is kept: the store leaves it out until it is live, and the editor says so.
+func checkPairs(ctx context.Context, q *dbq.Queries, self string, ids []string) error {
+	if slices.Contains(ids, self) {
+		return fieldProblem("pairs", "A piece cannot be worn with itself. Pick another.")
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	found, err := q.ListPairPicks(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("read the wear it with picks: %w", err)
+	}
+	if len(found) != len(ids) {
+		return fieldProblem("pairs", "One of the picked pieces was deleted. Pick again.")
+	}
+	return nil
+}
+
+// PairPick is one Wear it with pick as the editor shows it: a deleted pick is already left out.
+type PairPick struct {
+	ProductID string  `json:"product_id"`
+	Name      string  `json:"name"`
+	Slug      string  `json:"slug"`
+	Status    string  `json:"status"`
+	ImageURL  *string `json:"image_url"`
+	OnStore   bool    `json:"on_store"` // live, so the store shows it
+}
+
+// pairPicks reads the picks in the chosen order, leaving out any deleted since.
+func (s *Service) pairPicks(ctx context.Context, ids []string) ([]PairPick, error) {
+	out := []PairPick{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.q.ListPairPicks(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("read the wear it with picks: %w", err)
+	}
+	by := make(map[string]dbq.ListPairPicksRow, len(rows))
+	for _, r := range rows {
+		by[r.ID] = r
+	}
+	for _, id := range ids {
+		if r, ok := by[id]; ok {
+			out = append(out, PairPick{ProductID: r.ID, Name: r.Name, Slug: r.Slug, Status: r.Status,
+				ImageURL: s.imageURLPtr(r.ImageVariants, 320), OnStore: r.Status == publish.Active})
+		}
+	}
+	return out, nil
 }

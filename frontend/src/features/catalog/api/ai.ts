@@ -34,3 +34,14 @@ export function useSeoDraft(of: SeoOf) {
       apiSend("POST", `/v1/${of.kind}/${encodeURIComponent(of.id)}/seo-draft`, input, seoDraftSchema),
   });
 }
+
+/** One AI idea for Wear it with or a look's pins (U4). x and y place a pin, 0 to 1 across and down the photo. */
+export const pieceIdeaSchema = z.object({ product_id: z.string(), name: z.string(), why: z.string(), x: z.number().optional(), y: z.number().optional() });
+export type PieceIdea = z.infer<typeof pieceIdeaSchema>;
+
+/** Asks the AI for pieces: to wear with a product, or the ones in a look's photo. have is what the screen holds now, saved or not. */
+export function usePieceIdeas(path: string) {
+  return useMutation({
+    mutationFn: (have: string[]) => apiSend("POST", `/v1${path}`, { have }, z.object({ ideas: z.array(pieceIdeaSchema) }), { timeoutMs: 55_000 }),
+  });
+}

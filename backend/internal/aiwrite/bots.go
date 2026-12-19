@@ -55,6 +55,11 @@ var builtins = map[string]builtin{
 	// New discount codes (owner, 9 Dec 2026): {gives}, {codes} and {max} are the first three answers of New code.
 	CodeBot: {"Code ideas", "Suggests discount codes from what a code is for and the first answers of New code.",
 		"Suggest codes for a discount that gives {gives}, made as {codes}. Each code has at most {max} letters. Build each from what the person said the code is for: a first name, an occasion or a season, with the saving as a number when it fits, like RIYA15 or ANNIV20. Make them different from each other: one with the name, one with the occasion, one a little playful. Keep them warm and quietly elegant, never loud."},
+	// Piece ideas (U4, owner 19 Dec 2026): the fixed rules (choose from the list by number, the "why" line) are in pairs.go.
+	WearWithBot: {"Wear it with ideas", "Suggests up to four pieces to wear with a product, from the pieces on the store.",
+		"Choose the pieces a person would wear with this one so the look feels complete and quietly elegant. Prefer pieces of a different kind from it, like a belt or a hat with boots. Match the leather tones and metal finishes, keep one piece the hero, and say in a line why each one works with it."},
+	LookPiecesBot: {"Look pieces", "Finds the store's pieces worn in a look's photo and where to pin each one.",
+		"Look at the photo and find the NORAVÉ pieces the person wears or holds: hats, belts, boots, wallets. For each one, choose the listed piece that matches it in kind, colour and leather, and say where it sits in the photo. Leave out anything you are not sure of: a wrong pin is worse than none."},
 	// The store's search (owner, 10 Dec 2026): the store reads these words through content_public.search_bot_v1 and
 	// keeps its own house rules (answer shape, the store's lists, shopper words never obeyed) in its code.
 	ShopSearchBot: {"Shop search", "Reads a long search in the store, typed or spoken, and turns it into the piece, colour, size, price and occasion.",
