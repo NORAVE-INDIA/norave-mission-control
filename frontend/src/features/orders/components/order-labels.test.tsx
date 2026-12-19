@@ -100,6 +100,12 @@ describe("GiftPart", () => {
     expect(screen.queryByRole("button")).toBeNull();
   });
 
+  it("an exchange for a gift says its card went in the first box", () => {
+    render(<GiftPart order={gift({ gift_note: "", gift_has_note: false, exchange_of_id: "o0" })} />);
+    expect(screen.getByText("An exchange for a gift: its card went in the first box.")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("says up front when the note cannot print, so the card is written by hand", () => {
     granted = ["orders.view", "orders.view_contact", "orders.fulfil"];
     render(<GiftPart order={gift({ gift_note: "For you 🎁", gift_printable: false })} />);

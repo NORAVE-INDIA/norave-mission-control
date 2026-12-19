@@ -87,7 +87,11 @@ export function GiftPart({ order }: { order: OrderDetail }) {
           <blockquote className="border-l-2 border-foreground pl-3 font-display text-base whitespace-pre-line text-foreground italic">{order.gift_note}</blockquote>
         ) : (
           <p className="text-sm text-muted-foreground">
-            {order.gift_has_note ? "It has a note for the card. Only owners, admins, operations and finance read gift notes." : "It came without a note, so there is no card to print."}
+            {order.gift_has_note
+              ? "It has a note for the card. Only owners, admins, operations and finance read gift notes."
+              : order.exchange_of_id
+                ? "An exchange for a gift: its card went in the first box."
+                : "It came without a note, so there is no card to print."}
           </p>
         )}
         {printable ? (

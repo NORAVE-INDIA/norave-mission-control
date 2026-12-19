@@ -46,7 +46,7 @@ func (s *Service) orderLabels(ctx context.Context, id string) ([]invoicepdf.Piec
 	if err != nil {
 		return nil, "", false, fmt.Errorf("read order: %w", err)
 	}
-	if !labelled[v(o.Status)] {
+	if !Labelled[v(o.Status)] {
 		return nil, "", false, problem(http.StatusConflict, "NOT_LABELLED", "Piece labels print for paid orders that have not been cancelled.")
 	}
 	rows, err := s.q.OrderPieceLabels(ctx, id)
@@ -77,8 +77,9 @@ func (s *Service) renderLabels(ctx context.Context, labels []invoicepdf.PieceLab
 	return out, nil
 }
 
-// labelled are the statuses whose pieces get box labels, the same as the order page shows the button for.
-var labelled = map[string]bool{"paid": true, "packed": true, "shipped": true, "delivered": true}
+// Labelled are the statuses whose pieces get box labels and a gift its card, the same as the order page shows the
+// buttons for (and the app's paper_link checks).
+var Labelled = map[string]bool{"paid": true, "packed": true, "shipped": true, "delivered": true}
 
 // pieceLabels is one label per piece, or what to fill in first.
 func pieceLabels(rows []dbq.OrderPieceLabelsRow) ([]invoicepdf.PieceLabel, error) {
@@ -224,7 +225,7 @@ func giftCardCan(gift bool, note, status string) error {
 		return problem(http.StatusConflict, "NOT_A_GIFT", "This order is not a gift, so it has no card.")
 	case strings.TrimSpace(note) == "":
 		return problem(http.StatusConflict, "NO_GIFT_NOTE", "This gift came without a note, so there is no card to print.")
-	case !labelled[status]:
+	case !Labelled[status]:
 		return problem(http.StatusConflict, "NOT_LABELLED", "Gift cards print for paid orders that have not been cancelled.")
 	case !notePrintable(note):
 		return problem(http.StatusUnprocessableEntity, "NOTE_CANNOT_PRINT", "The note has a sign the card cannot print, an emoji perhaps. Write this card by hand.")

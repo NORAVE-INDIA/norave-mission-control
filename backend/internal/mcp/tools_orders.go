@@ -220,9 +220,6 @@ type paperOrder struct {
 	GiftPrintable bool `json:"gift_printable"`
 }
 
-// labelledOrders are the statuses whose papers for the box print (orders' labelled).
-var labelledOrders = map[string]bool{"paid": true, "packed": true, "shipped": true, "delivered": true}
-
 // packedOrLater are the states an order's invoice exists in (the order page's AFTER_PACKING).
 var packedOrLater = map[string]bool{"packed": true, "shipped": true, "delivered": true, "returned": true}
 
@@ -254,7 +251,7 @@ var papers = map[string]paper{
 		switch {
 		case !o.Gift || !o.GiftHasNote:
 			return "This order has no gift card: one prints only for a gift with a note."
-		case !labelledOrders[o.Status]:
+		case !orders.Labelled[o.Status]:
 			return "Gift cards print for paid orders that have not been cancelled."
 		case !o.GiftPrintable:
 			return "The note has a sign the card cannot print, an emoji perhaps, so this card is written by hand."
