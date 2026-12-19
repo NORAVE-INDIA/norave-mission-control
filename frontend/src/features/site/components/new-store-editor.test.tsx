@@ -94,7 +94,7 @@ describe("new store words (Phase 19c)", () => {
     await user.type(within(card).getByRole("textbox", { name: /Search bar/ }), "  Find a piece ");
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await vi.waitFor(() => expect(calls.some((c) => c.url.endsWith("/v1/site/draft"))).toBe(true));
-    expect(saved(calls).frame).toEqual({ dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "Find a piece", promise_1: "", promise_2: "", promise_3: "", code_arrived: "", stock_low: "", stock_left: "", offer_ends: "", delivery_1: "", delivery_2: "", delivery_3: "", delivery_4: "", delivery_read: "" });
+    expect(saved(calls).frame).toEqual({ dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "Find a piece", promise_1: "", promise_2: "", promise_3: "", code_arrived: "", stock_low: "", stock_left: "", offer_ends: "", delivery_1: "", delivery_2: "", delivery_3: "", delivery_4: "", delivery_read: "", preorder_promise: "" });
   });
 
   it("refuses words longer than the store keeps, before saving", async () => {

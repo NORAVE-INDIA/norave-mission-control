@@ -113,6 +113,7 @@ var Fields = map[string]Field{
 	"site.frame.delivery_3":         {"the third short line in a product page's Delivery and returns tab, about tracking; never name a courier", 40, false, false, auth.PermContentEdit},
 	"site.frame.delivery_4":         {"the fourth short line in a product page's Delivery and returns tab, about refunds; no day counts or promises not in the refunds page", 40, false, false, auth.PermContentEdit},
 	"site.frame.delivery_read":      {"the two or three words before the links to the shipping and refunds pages in full, in a product page's Delivery and returns tab", 40, false, false, auth.PermContentEdit},
+	"site.frame.preorder_promise":   {"one calm sentence under Reserve yours on a pre-order piece and in checkout's Pay step: the piece is paid in full now, and if the batch is not made every rupee comes back; never promise a date or anything else", 120, false, false, auth.PermContentEdit},
 	"site.frame.code_arrived":       {"the words after a redeem code, like WALK10, when a shopper arrives through a link that carries it, saying it is kept and comes off at checkout", 40, false, false, auth.PermContentEdit},
 }
 

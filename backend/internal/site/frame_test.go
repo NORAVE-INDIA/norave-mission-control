@@ -96,3 +96,26 @@ func TestFrameDeliveryLines(t *testing.T) {
 		t.Errorf("names %d, keys %d, values %d", len(frameNames), len(frameKeys), len(d.values()))
 	}
 }
+
+// The pre-order promise (U6) is a whole sentence, so it takes up to 120 characters while every other word keeps 40,
+// and its default says the money comes back.
+func TestFramePreorderPromise(t *testing.T) {
+	long := strings.Repeat("a", maxPromiseLine)
+	got, bad := checkFrame(Frame{PreorderPromise: long})
+	if len(bad) != 0 || got.(map[string]any)["preorder_promise"] != long {
+		t.Fatalf("a %d character promise: %v %v", maxPromiseLine, got, bad)
+	}
+	if _, bad = checkFrame(Frame{PreorderPromise: long + "a"}); !strings.Contains(bad["frame.preorder_promise"], "120") {
+		t.Fatalf("one too many: %v", bad)
+	}
+	if _, bad = checkFrame(Frame{StockLow: strings.Repeat("a", maxFrameWord+1)}); bad["frame.stock_low"] == "" {
+		t.Fatal("the other words keep their own limit")
+	}
+	if d := SiteDefaults.Frame.PreorderPromise; !strings.Contains(d, "comes back") || len([]rune(d)) > maxPromiseLine {
+		t.Fatalf("default %q", d)
+	}
+	f := frameOf(map[string]any{"frame": map[string]any{"preorder_promise": "Yours or your money back"}})
+	if f.PreorderPromise != "Yours or your money back" {
+		t.Fatalf("read back %+v", f)
+	}
+}
