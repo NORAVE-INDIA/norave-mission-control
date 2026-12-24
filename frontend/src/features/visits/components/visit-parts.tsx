@@ -1,4 +1,4 @@
-import { Camera, CircleHelp, Globe, Keyboard, MapPin, MessageCircle, Monitor, Repeat2, Search, Smartphone, Sparkles, Tablet, ThumbsUp, type LucideIcon } from "lucide-react";
+import { Camera, CircleHelp, Globe, Keyboard, MapPin, MessageCircle, Monitor, Pin, Repeat2, Search, Smartphone, Sparkles, Tablet, ThumbsUp, type LucideIcon } from "lucide-react";
 
 import { IconWords } from "@/components/shared/icon-words";
 
@@ -11,7 +11,11 @@ const SOURCE_ICONS: Record<string, LucideIcon> = {
   instagram: Camera,
   whatsapp: MessageCircle,
   google: Search,
+  bing: Search,
+  duckduckgo: Search,
+  yahoo: Search,
   facebook: ThumbsUp,
+  pinterest: Pin,
   ai: Sparkles,
   "ai assistants": Sparkles,
   direct: Keyboard,

@@ -8,8 +8,12 @@ export const SOURCES = [
   { value: "instagram", label: "Instagram" },
   { value: "whatsapp", label: "WhatsApp" },
   { value: "google", label: "Google" },
+  { value: "bing", label: "Bing" },
+  { value: "duckduckgo", label: "DuckDuckGo" },
+  { value: "yahoo", label: "Yahoo" },
   { value: "ai", label: "AI assistants" },
   { value: "facebook", label: "Facebook" },
+  { value: "pinterest", label: "Pinterest" },
   { value: "direct", label: "Typed address" },
   { value: "other", label: "Another site" },
 ] as const;

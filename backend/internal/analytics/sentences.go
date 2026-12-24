@@ -61,6 +61,16 @@ func SourceLabel(source, campaign string) string {
 		return "WhatsApp"
 	case "google":
 		return "Google"
+	case "bing":
+		return "Bing"
+	case "duckduckgo":
+		return "DuckDuckGo"
+	case "yahoo":
+		return "Yahoo"
+	case "pinterest":
+		return "Pinterest"
+	case "other":
+		return "another site"
 	case "facebook", "fb":
 		return "Facebook"
 	case "ai":

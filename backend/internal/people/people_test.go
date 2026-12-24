@@ -23,6 +23,7 @@ func TestSourceLabel(t *testing.T) {
 	for _, c := range []struct{ source, campaign, want string }{
 		{"instagram", "", "Instagram"}, {"IG", "", "Instagram"}, {"", "", "A typed address"}, {"direct", "", "A typed address"},
 		{"newsletter", "Diwali", "Diwali"}, {"example.com", "", "example.com"},
+		{"ai", "", "AI assistants"}, {"pinterest", "", "Pinterest"}, {"duckduckgo", "", "DuckDuckGo"}, {"other", "", "Another site"},
 	} {
 		if got := sourceLabel(c.source, c.campaign); got != c.want {
 			t.Errorf("%+v: %q", c, got)
