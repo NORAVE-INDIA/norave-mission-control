@@ -168,7 +168,8 @@ func (q *Queries) GoogleSearchFailed(ctx context.Context, arg GoogleSearchFailed
 }
 
 const googleSearchSync = `-- name: GoogleSearchSync :one
-SELECT COALESCE(to_char(through, 'YYYY-MM-DD'), '')::text AS through, last_ok_at, last_try_at, last_problem
+SELECT COALESCE(to_char(through, 'YYYY-MM-DD'), '')::text AS through, last_ok_at, last_try_at, last_problem,
+  COALESCE((SELECT to_char(min(day), 'YYYY-MM-DD') FROM ops.google_search_days), '')::text AS since
 FROM ops.google_search_sync WHERE id = 1
 `
 
@@ -177,6 +178,7 @@ type GoogleSearchSyncRow struct {
 	LastOkAt    *time.Time `json:"last_ok_at"`
 	LastTryAt   *time.Time `json:"last_try_at"`
 	LastProblem string     `json:"last_problem"`
+	Since       string     `json:"since"`
 }
 
 func (q *Queries) GoogleSearchSync(ctx context.Context) (GoogleSearchSyncRow, error) {
@@ -187,6 +189,7 @@ func (q *Queries) GoogleSearchSync(ctx context.Context) (GoogleSearchSyncRow, er
 		&i.LastOkAt,
 		&i.LastTryAt,
 		&i.LastProblem,
+		&i.Since,
 	)
 	return i, err
 }

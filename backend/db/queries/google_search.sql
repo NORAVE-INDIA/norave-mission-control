@@ -1,5 +1,6 @@
 -- name: GoogleSearchSync :one
-SELECT COALESCE(to_char(through, 'YYYY-MM-DD'), '')::text AS through, last_ok_at, last_try_at, last_problem
+SELECT COALESCE(to_char(through, 'YYYY-MM-DD'), '')::text AS through, last_ok_at, last_try_at, last_problem,
+  COALESCE((SELECT to_char(min(day), 'YYYY-MM-DD') FROM ops.google_search_days), '')::text AS since
 FROM ops.google_search_sync WHERE id = 1;
 
 -- name: GoogleSearchWorked :exec

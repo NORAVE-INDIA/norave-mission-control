@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -34,8 +35,10 @@ type GoogleRow struct {
 
 // GoogleSearchView is the answer of GET /analytics/google-search.
 type GoogleSearchView struct {
-	// Connected is a key saved in Integrations. Through is the last day Google has settled, "" before the first read.
+	// Connected is a key saved in Integrations. Since is the first day Google showed the store, "" when it never did.
+	// Through is the last day Google has settled, "" before the first read.
 	Connected bool       `json:"connected"`
+	Since     string     `json:"since"`
 	Through   string     `json:"through"`
 	ReadAt    *time.Time `json:"read_at"`
 	Problem   string     `json:"problem"`
@@ -64,7 +67,7 @@ func (s *Service) GoogleSearch(ctx context.Context, from, to string) (GoogleSear
 	if err != nil {
 		return GoogleSearchView{}, fmt.Errorf("read the google search state: %w", err)
 	}
-	out := GoogleSearchView{Through: state.Through, ReadAt: state.LastOkAt, Problem: state.LastProblem, Days: []GoogleDay{}, Searches: []GoogleRow{}, Pages: []GoogleRow{}}
+	out := GoogleSearchView{Since: state.Since, Through: state.Through, ReadAt: state.LastOkAt, Problem: state.LastProblem, Days: []GoogleDay{}, Searches: []GoogleRow{}, Pages: []GoogleRow{}}
 	_, err = s.q.GetIntegrationItem(ctx, integrations.GoogleSearchItem)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return GoogleSearchView{}, fmt.Errorf("find the google search key: %w", err)
@@ -86,7 +89,7 @@ func (s *Service) GoogleSearch(ctx context.Context, from, to string) (GoogleSear
 	if out.Shown > 0 {
 		out.Place = placed / float64(out.Shown)
 	}
-	out.Days = fillGoogleDays(from, min(to, out.Through), days)
+	out.Days = fillGoogleDays(max(from, out.Since), min(to, out.Through), days)
 	split, err := s.q.GoogleSearchByName(ctx, dbq.GoogleSearchByNameParams{Since: from, Until: to})
 	if err != nil {
 		return GoogleSearchView{}, fmt.Errorf("split google's searches: %w", err)
@@ -100,7 +103,12 @@ func (s *Service) GoogleSearch(ctx context.Context, from, to string) (GoogleSear
 	if out.Searches, err = s.googleTop(ctx, "search", from, to, func(key string) string { return key }); err != nil {
 		return GoogleSearchView{}, err
 	}
-	if out.Pages, err = s.googleTop(ctx, "page", from, to, func(key string) string { return upperFirst(names.page(key)) }); err != nil {
+	if out.Pages, err = s.googleTop(ctx, "page", from, to, func(key string) string {
+		if !strings.HasPrefix(key, "/") {
+			return key // an address elsewhere on the domain stays as it is
+		}
+		return upperFirst(names.page(key))
+	}); err != nil {
 		return GoogleSearchView{}, err
 	}
 	return out, nil
@@ -119,7 +127,7 @@ func (s *Service) googleTop(ctx context.Context, kind, from, to string, name fun
 }
 
 // fillGoogleDays gives every day of the range up to the last settled one: a day Google did not send is a day the store
-// was not shown. Days after that are left out, since Google has not counted them yet. The AI number stays unknown on a
+// was not shown. Days before the first one Google sent are left out, since the store may not have been read then. Days after that are left out, since Google has not counted them yet. The AI number stays unknown on a
 // quiet day only when Google never sent it.
 func fillGoogleDays(from, to string, rows []dbq.GoogleSearchDaysRow) []GoogleDay {
 	by := make(map[string]dbq.GoogleSearchDaysRow, len(rows))

@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { googleResultsHref, googleState, listOf, placeWords, storePageHref } from "./google";
 
-const base = { connected: true, through: "2026-12-21", problem: "", clicks: 1, shown: 9, place: 2, by_name: 0, by_need: 0, private: 9, days: [{ day: "2026-12-21", clicks: 1, shown: 9, ai_shown: null }], searches: [], pages: [] };
+const base = { connected: true, since: "2026-12-01", through: "2026-12-21", problem: "", clicks: 1, shown: 9, place: 2, by_name: 0, by_need: 0, private: 9, days: [{ day: "2026-12-21", clicks: 1, shown: 9, ai_shown: null }], searches: [], pages: [] };
 
 describe("google search helpers", () => {
   it("picks the page's face", () => {
     expect(googleState(undefined)).toBe("numbers");
     expect(googleState({ ...base, connected: false, through: "" })).toBe("connect");
     expect(googleState({ ...base, through: "" })).toBe("waiting");
-    expect(googleState({ ...base, days: [] })).toBe("late");
+    expect(googleState({ ...base, days: [] })).toBe("outside");
     expect(googleState({ ...base, shown: 0 })).toBe("quiet");
     expect(googleState(base)).toBe("numbers");
     // Old numbers stay on screen after the key is taken out.

@@ -33,7 +33,7 @@ const PLAIN: readonly DaySeries[] = ["shown", "clicks"];
 const WITH_AI: readonly DaySeries[] = ["shown", "clicks", "ai_shown"];
 
 /** The page when there are no numbers to draw: why, and the way on. `onNewest` is left out when those days are already shown. */
-function NoNumbers({ state, through, onNewest }: { state: Exclude<GoogleState, "numbers">; through: string; onNewest?: () => void }) {
+function NoNumbers({ state, g, onNewest }: { state: Exclude<GoogleState, "numbers">; g: GoogleSearch | undefined; onNewest?: () => void }) {
   const { can } = useSession();
   const newest = onNewest ? (
     <Button variant="outline" className="h-11 gap-2 px-4 sm:h-9" onClick={onNewest}>
@@ -60,8 +60,8 @@ function NoNumbers({ state, through, onNewest }: { state: Exclude<GoogleState, "
       );
     case "waiting":
       return <EmptyState icon={Hourglass} title="Waiting for the first numbers" text="Google is connected. The first read runs on its own and the numbers show here after it." />;
-    case "late":
-      return <EmptyState icon={CalendarClock} title="No numbers for these days" text={`Google counts each day 2 to 3 days later. Its numbers are ready up to ${formatDay(through)}.`} action={newest} />;
+    case "outside":
+      return <EmptyState icon={CalendarClock} title="No numbers for these days" text={g?.since ? `Google's numbers run from ${formatDay(g.since)} to ${formatDay(g.through)}.` : "Google has not counted them yet."} action={newest} />;
     case "quiet":
       return <EmptyState icon={SearchX} title="Google did not show the store in these days" text="New stores take a few weeks to appear in searches. Pick more days, or check back later." action={newest} />;
   }
@@ -107,7 +107,7 @@ function Numbers({ g, range }: { g: GoogleSearch | undefined; range: Range }) {
       </Panel>
       <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
         <Panel title="What people type" icon={PieChart} description="Times shown, by the kind of search. Google hides searches only a few people typed.">
-          <ShareDonut rows={split} total="Times shown" label="Times shown by kind of search" empty="No searches in these days." />
+          <ShareDonut rows={split} total="Shown" label="Times shown by kind of search" empty="No searches in these days." />
         </Panel>
         <Panel title="Searches shown most" icon={Search} description="Tap one to see Google's results for it.">
           <RankBars rows={top} label="Searches shown most" empty="Google keeps every search in these days private." />
@@ -125,8 +125,8 @@ export function GoogleSearchView() {
   const google = useGoogleSearch(range.from, range.to);
   const g = google.data;
   const state = googleState(g);
-  const stale = g?.through && !g.connected ? "Google is no longer connected, so these numbers have stopped. The owner connects it again in Integrations." : "";
-  const notice = g?.problem || stale;
+  // Without a key the last read's problem is about a key that is gone, so only the stop is said.
+  const notice = g?.connected ? g.problem : g?.through ? "Google is no longer connected, so these numbers have stopped. The owner connects it again in Integrations." : "";
   // The newest 30 days Google has counted, which can end well before today.
   const newest = g?.through ? { from: addDays(g.through, -29), to: g.through } : null;
   const covered = newest !== null && range.from <= newest.from && range.to >= newest.to;
@@ -162,7 +162,7 @@ export function GoogleSearchView() {
               </div>
             ) : (
               <div className="border border-border">
-                <NoNumbers state={state} through={g?.through ?? ""} onNewest={newest && !covered ? () => setDays(newest) : undefined} />
+                <NoNumbers state={state} g={g} onNewest={newest && !covered ? () => setDays(newest) : undefined} />
               </div>
             )}
           </motion.div>

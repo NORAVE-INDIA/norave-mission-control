@@ -17,12 +17,12 @@ export function placeWords(place: number): string {
 }
 
 /** Which of the page's faces to show. "numbers" also covers the first load, drawn as skeletons. */
-export type GoogleState = "connect" | "waiting" | "late" | "quiet" | "numbers";
+export type GoogleState = "connect" | "waiting" | "outside" | "quiet" | "numbers";
 
 export function googleState(g: GoogleSearch | undefined): GoogleState {
   if (!g) return "numbers";
   if (!g.through) return g.connected ? "waiting" : "connect";
-  if (g.days.length === 0) return "late";
+  if (g.days.length === 0) return "outside";
   return g.shown === 0 ? "quiet" : "numbers";
 }
 

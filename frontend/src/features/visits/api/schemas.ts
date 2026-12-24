@@ -101,11 +101,11 @@ const googleRowSchema = z.object({ key: z.string(), name: z.string(), clicks: co
 /** One search people typed into Google, or one page Google showed (its store path, or its address when elsewhere). */
 export type GoogleRow = z.infer<typeof googleRowSchema>;
 
-/** What Google Search Console says about the store (R8b). `through` is the last day Google has settled, "" before the first read. */
+/** What Google Search Console says about the store (R8b). `since` is the first day Google showed the store ("" when never), `through` the last one it has settled ("" before the first read). */
 export const googleSearchSchema = z.object({
   connected: z.boolean(),
+  since: text,
   through: text,
-  read_at: z.string().nullish(),
   problem: text,
   clicks: count,
   shown: count,

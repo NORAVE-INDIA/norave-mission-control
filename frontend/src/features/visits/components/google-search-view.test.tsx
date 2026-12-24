@@ -14,7 +14,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/google-search", useSear
 
 const row = (key: string, over = {}) => ({ key, name: key, clicks: 2, shown: 40, place: 3.44, ...over });
 const answer = (over = {}) => ({
-  connected: true, through: "2026-12-21", read_at: "2026-12-24T03:00:00Z", problem: "", clicks: 12, shown: 340, place: 8.26, by_name: 100, by_need: 40, private: 200,
+  connected: true, since: "2026-12-01", through: "2026-12-21", read_at: "2026-12-24T03:00:00Z", problem: "", clicks: 12, shown: 340, place: 8.26, by_name: 100, by_need: 40, private: 200,
   days: [{ day: "2026-12-20", clicks: 5, shown: 140, ai_shown: 3 }, { day: "2026-12-21", clicks: 7, shown: 200, ai_shown: 0 }],
   searches: [row("felt cowboy hat")], pages: [row("/products/ranch-hat", { name: "The Ranch Hat" }), row("help.store.example/x")],
   ...over,
@@ -74,10 +74,17 @@ describe("Google search", () => {
     expect(screen.getByText("8.3")).toBeInTheDocument();
   });
 
+  it("says the numbers stopped once the key is gone, not the old key's problem", async () => {
+    show(answer({ connected: false, problem: "Google refused the saved key." }));
+    expect(await screen.findByText(/Google is no longer connected/)).toBeInTheDocument();
+    expect(screen.queryByText("Google refused the saved key.")).not.toBeInTheDocument();
+  });
+
   it("offers the newest counted days when the chosen ones are not counted yet", async () => {
     query = "from=2026-12-23&to=2026-12-24";
     show(answer({ days: [], shown: 0, clicks: 0 }));
     await userEvent.click(await screen.findByRole("button", { name: "Show the newest 30 days" }));
+    expect(screen.getByText("Google's numbers run from 1 Dec 2026 to 21 Dec 2026.")).toBeInTheDocument();
     expect(window.location.search).toBe("?from=2026-11-22&to=2026-12-21");
   });
 

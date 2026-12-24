@@ -61,7 +61,7 @@ func TestGoogleSearchHTTP(t *testing.T) {
 		case what == "date,query":
 			_, _ = w.Write([]byte(`{"rows":[{"keys":["2026-12-20","norave hats"],"clicks":2,"impressions":12,"position":1},{"keys":["2026-12-20","cowboy hat"],"clicks":0,"impressions":8,"position":9}]}`))
 		default:
-			_, _ = w.Write([]byte(`{"rows":[{"keys":["2026-12-20","https://norave.in/"],"clicks":3,"impressions":30,"position":6}]}`))
+			_, _ = w.Write([]byte(`{"rows":[{"keys":["2026-12-20","https://norave.in/"],"clicks":3,"impressions":30,"position":6},{"keys":["2026-12-20","https://help.norave.in/returns"],"clicks":0,"impressions":2,"position":8}]}`))
 		}
 	}))
 	defer srv.Close()
@@ -83,7 +83,7 @@ func TestGoogleSearchHTTP(t *testing.T) {
 	if p := sync(); p != "" {
 		t.Fatalf("second read: %s", p)
 	}
-	if n := e.queryInt(`SELECT count(*) FROM ops.google_search_rows`); n != 3 {
+	if n := e.queryInt(`SELECT count(*) FROM ops.google_search_rows`); n != 4 {
 		t.Fatalf("reading twice keeps each row once, got %d", n)
 	}
 
@@ -94,20 +94,23 @@ func TestGoogleSearchHTTP(t *testing.T) {
 			t.Fatalf("%s: %d %s", role, r.code, r.body)
 		}
 		// 40 shown: 12 by name, 8 by need, 20 Google keeps private. Place is weighted: (2*10 + 6*30) / 40.
-		for field, want := range map[string]any{"clicks": 4.0, "shown": 40.0, "place": 5.0, "by_name": 12.0, "by_need": 8.0, "private": 20.0, "through": "2026-12-22", "problem": ""} {
+		for field, want := range map[string]any{"clicks": 4.0, "shown": 40.0, "place": 5.0, "by_name": 12.0, "by_need": 8.0, "private": 20.0, "since": "2026-12-18", "through": "2026-12-22", "problem": ""} {
 			if r.json[field] != want {
 				t.Errorf("%s %s = %v, want %v", role, field, r.json[field], want)
 			}
 		}
 		days := r.json["days"].([]any)
-		if len(days) != 6 { // the 17th to the 22nd; the 23rd and 24th are not counted yet
+		if len(days) != 5 { // the 18th, the first day Google sent, to the 22nd; the 23rd and 24th are not counted yet
 			t.Fatalf("%s days: %d", role, len(days))
 		}
-		if d := days[3].(map[string]any); d["day"] != "2026-12-20" || d["ai_shown"] != 4.0 {
+		if d := days[2].(map[string]any); d["day"] != "2026-12-20" || d["ai_shown"] != 4.0 {
 			t.Errorf("%s the 20th: %v", role, d)
 		}
 		if p := r.json["pages"].([]any)[0].(map[string]any); p["name"] != "The home page" || p["key"] != "/" {
 			t.Errorf("%s page: %v", role, p)
+		}
+		if p := r.json["pages"].([]any)[1].(map[string]any); p["name"] != "help.norave.in/returns" {
+			t.Errorf("%s page elsewhere: %v", role, p)
 		}
 	}
 	if r := e.newBrowser().get(path); r.code != 401 {
