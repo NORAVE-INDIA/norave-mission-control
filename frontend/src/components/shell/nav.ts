@@ -34,6 +34,7 @@ import {
   Ruler,
   ScanBarcode,
   ScrollText,
+  SearchCheck,
   ShoppingBag,
   ShoppingBasket,
   Stamp,
@@ -175,6 +176,8 @@ export const NAV: NavGroup[] = [
       { title: "Funnel", icon: Filter, href: "/funnel", permission: "analytics.view" },
       { title: "Demand", icon: TrendingUp, href: "/demand", permission: "analytics.view" },
       { title: "Bags left", icon: ShoppingBasket, href: "/bags-left", permission: "analytics.view" },
+      // What Google Search Console says about the store (R8b): clicks, times shown, the searches typed and the pages shown.
+      { title: "Google search", icon: SearchCheck, href: "/google-search", permission: "analytics.view", keywords: ["search console", "seo", "clicks", "impressions", "ranking", "keywords", "ai answers"] },
     ],
   },
   {

@@ -97,6 +97,28 @@ export const heatSchema = z.object({
 });
 export type HeatCell = z.infer<typeof heatSchema>["cells"][number];
 
+const googleRowSchema = z.object({ key: z.string(), name: z.string(), clicks: count, shown: count, place: count });
+/** One search people typed into Google, or one page Google showed (its store path, or its address when elsewhere). */
+export type GoogleRow = z.infer<typeof googleRowSchema>;
+
+/** What Google Search Console says about the store (R8b). `through` is the last day Google has settled, "" before the first read. */
+export const googleSearchSchema = z.object({
+  connected: z.boolean(),
+  through: text,
+  read_at: z.string().nullish(),
+  problem: text,
+  clicks: count,
+  shown: count,
+  place: count,
+  by_name: count,
+  by_need: count,
+  private: count,
+  days: z.array(z.object({ day: z.string(), clicks: count, shown: count, ai_shown: z.number().nullable() })).nullish().transform((v) => v ?? []),
+  searches: z.array(googleRowSchema).nullish().transform((v) => v ?? []),
+  pages: z.array(googleRowSchema).nullish().transform((v) => v ?? []),
+});
+export type GoogleSearch = z.infer<typeof googleSearchSchema>;
+
 /** One piece in a bag left behind; price_paise is null when the piece is no longer on the store. */
 export const bagPieceSchema = z.object({ name: z.string(), size: text, colour: text, quantity: count, price_paise: z.number().nullable() });
 /**

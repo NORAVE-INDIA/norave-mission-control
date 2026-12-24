@@ -18,6 +18,8 @@ export type RankRow = {
   value: number;
   /** The value in words, for example "1m 20s"; the number itself when not given. */
   display?: string;
+  /** Opens what the row is about, in a new tab. */
+  href?: string;
   /** Greyed: too few visits to say anything yet. */
   thin?: boolean;
 };
@@ -29,7 +31,13 @@ const Row = memo(function Row({ row, max, index }: { row: RankRow; max: number; 
     <li className="grid gap-1.5">
       <div className="flex items-baseline justify-between gap-4">
         <span className={cn("min-w-0 truncate text-sm", row.thin ? "text-muted-foreground" : "text-foreground")}>
-          {row.label}
+          {row.href ? (
+            <a href={row.href} target="_blank" rel="noopener noreferrer" className="-my-3 inline-block py-3 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">
+              {row.label}
+            </a>
+          ) : (
+            row.label
+          )}
           {row.note ? <span className="ml-2 text-xs text-muted-foreground">{row.note}</span> : null}
         </span>
         <span className={cn("shrink-0 text-sm tabular-nums", row.thin ? "text-muted-foreground" : "text-foreground")}>

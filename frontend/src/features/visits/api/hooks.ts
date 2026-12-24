@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 
 import { apiGet, apiSend, noContent } from "@/lib/api/client";
 
-import { audienceSchema, bagsLeftSchema, daysSchema, demandSchema, funnelSchema, heatSchema, minutesSchema, todaySchema, liveSchema, teamLinkSchema, visitDetailSchema, visitListSchema } from "./schemas";
+import { audienceSchema, bagsLeftSchema, daysSchema, demandSchema, funnelSchema, googleSearchSchema, heatSchema, minutesSchema, todaySchema, liveSchema, teamLinkSchema, visitDetailSchema, visitListSchema } from "./schemas";
 
 export const visitKeys = {
   all: ["visits"] as const,
@@ -19,6 +19,7 @@ export const visitKeys = {
   audience: (from: string, to: string, by: string) => [...visitKeys.all, "audience", from, to, by] as const,
   today: () => [...visitKeys.all, "today"] as const,
   bagsLeft: (page = 1, size = 20) => [...visitKeys.all, "bags-left", page, size] as const,
+  google: (from: string, to: string) => [...visitKeys.all, "google", from, to] as const,
   minutes: () => [...visitKeys.all, "minutes"] as const,
   days: (from: string, to: string) => [...visitKeys.all, "days", from, to] as const,
   heat: (from: string, to: string) => [...visitKeys.all, "heat", from, to] as const,
@@ -115,6 +116,15 @@ export function useHeat(from: string, to: string) {
     queryKey: visitKeys.heat(from, to),
     queryFn: ({ signal }) => apiGet(`/v1/analytics/heat?${new URLSearchParams({ from, to })}`, heatSchema, signal),
     placeholderData: (previous) => previous,
+  });
+}
+
+/** What Google showed of the store on the days, from the last read of Search Console. */
+export function useGoogleSearch(from: string, to: string) {
+  return useQuery({
+    queryKey: visitKeys.google(from, to),
+    queryFn: ({ signal }) => apiGet(`/v1/analytics/google-search?${new URLSearchParams({ from, to })}`, googleSearchSchema, signal),
+    placeholderData: keepPreviousData,
   });
 }
 
