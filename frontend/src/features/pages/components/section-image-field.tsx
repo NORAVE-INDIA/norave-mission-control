@@ -27,7 +27,12 @@ export function SectionImageField({ section, errors, disabled, onChange }: Props
         error={errors.photo}
         copy={COPY(section.id)}
         showAlt={false}
-        onChange={(h) => onChange(h ? { assetId: h.assetId, x: h.x, y: h.y, image: h.url } : { assetId: "", image: "", x: 50, y: 50 })}
+        onChange={(h) => {
+          if (!h) return onChange({ assetId: "", image: "", alt: "", x: 50, y: 50 });
+          // Another photograph brings its own words from the library; the last one's never stay on it.
+          const alt = h.assetId === section.assetId ? section.alt : h.alt || (section.assetId ? "" : section.alt);
+          onChange({ assetId: h.assetId, x: h.x, y: h.y, image: h.url, alt });
+        }}
       />
       <FormField id={altId} label="Description of the photograph" error={errors.alt} hint={<>Read out to people who cannot see it, and shown if it does not load. <LetterCount n={[...section.alt.trim()].length} max={LIMITS.alt} /></>}>
         <Input {...fieldProps(altId, errors.alt, true)} value={section.alt} disabled={disabled} onChange={(e) => onChange({ alt: e.target.value })} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />
