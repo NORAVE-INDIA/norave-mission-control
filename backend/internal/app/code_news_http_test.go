@@ -2,12 +2,10 @@ package app_test
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/joho/godotenv"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 )
@@ -16,7 +14,7 @@ import (
 // people who change codes: a code nearly used up (80 percent of its limit) and each order paid with a creator's code.
 func TestCodeUsesAndNewsHTTP(t *testing.T) {
 	e := newEnv(t)
-	storeEnv, err := godotenv.Read(filepath.Join("..", "..", "..", "..", "norave-store", "backend", ".env"))
+	storeEnv, err := readStoreEnv()
 	if err != nil || storeEnv["MIGRATION_DATABASE_URL"] == "" {
 		t.Skip("the store's .env is needed to make paid test orders")
 	}

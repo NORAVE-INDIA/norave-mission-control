@@ -2,12 +2,10 @@ package app_test
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/joho/godotenv"
 )
 
 // The exchange hold (Phase 5b1): the new size is held for days, counts against stock like any hold, is held again
@@ -18,7 +16,7 @@ func TestHoldForExchange(t *testing.T) {
 	ctx := context.Background()
 	// As order_owner, the only role allowed to hold and release, as the store's return step runs; the store's own
 	// role is refused, so nobody holds stock for weeks by calling it straight.
-	env, err := godotenv.Read(filepath.Join("..", "..", "..", "..", "norave-store", "backend", ".env"))
+	env, err := readStoreEnv()
 	if err != nil || env["DATABASE_URL"] == "" || env["MIGRATION_DATABASE_URL"] == "" {
 		t.Skip("the store's .env is needed to hold stock as the store")
 	}

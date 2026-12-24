@@ -58,9 +58,9 @@ func TestSiteBrandHTTP(t *testing.T) {
 	})
 
 	t.Run("saved alone and published", func(t *testing.T) {
-		r := put(owner.b, map[string]any{"brand": map[string]any{"name": "NORAVE", "tagline": "ESTD 2026"}})
+		r := put(owner.b, map[string]any{"brand": map[string]any{"name": "NORAVE", "tagline": "ESTD 2026 test"}})
 		mustCode(t, "save", r, 200, "")
-		if r.str("brand", "tagline") != "ESTD 2026" || r.str("contact", "email") != "care@example.com" || r.str("home", "headline") != before.str("home", "headline") {
+		if r.str("brand", "tagline") != "ESTD 2026 test" || r.str("contact", "email") != "care@example.com" || r.str("home", "headline") != before.str("home", "headline") {
 			t.Fatalf("view: %s", r.body)
 		}
 		diff := owner.b.get("/v1/site/diff")
@@ -82,7 +82,7 @@ func TestSiteBrandHTTP(t *testing.T) {
 			  FROM content.site_versions WHERE status = 'published'`).Scan(&tagline, &care, &officerName); err != nil {
 			t.Fatal(err)
 		}
-		if tagline != "ESTD 2026" || care != "care@example.com" || officerName != "Asha Rao" {
+		if tagline != "ESTD 2026 test" || care != "care@example.com" || officerName != "Asha Rao" {
 			t.Errorf("published: %q %q %q", tagline, care, officerName)
 		}
 	})
