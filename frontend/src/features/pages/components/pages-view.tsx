@@ -45,7 +45,7 @@ function Row({ href, icon: Icon, title, line, badges }: { href: string; icon: ty
 }
 
 function PageRow({ page }: { page: PageDoc }) {
-  return <Row href={`/pages/${page.id}`} icon={FileText} title={page.title.trim() || "Untitled page"} line={`/pages/${page.slug} · ${count(page.sections.length)}`} badges={page.hidden ? <Badge variant="outline">Hidden</Badge> : null} />;
+  return <Row href={`/pages/${page.id}`} icon={FileText} title={page.title.trim() || "Untitled page"} line={`/pages/${page.slug} · ${count(page.sections.length)}`} badges={<>{page.story?.on ? <Badge variant="outline">Journal</Badge> : null}{page.hidden ? <Badge variant="outline">Hidden</Badge> : null}</>} />;
 }
 
 /** The Pages list: the home page first, then every page, and a button to make a new one. */

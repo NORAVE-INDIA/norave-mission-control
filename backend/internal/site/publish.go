@@ -172,7 +172,7 @@ func (s *Service) livePayload(ctx context.Context, d document) (map[string]any, 
 	}
 	out := withHome(d.payload, home)
 	if raw, ok := d.payload["pages"]; ok {
-		pages, err := s.bakedPages(ctx, raw)
+		pages, err := s.bakedPages(ctx, raw, true)
 		if err != nil {
 			return nil, err
 		}

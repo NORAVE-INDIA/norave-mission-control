@@ -68,7 +68,7 @@ describe("the page settings", () => {
   it("says a hidden page is a page not found", async () => {
     stubApi([products]);
     show(site());
-    await userEvent.click(screen.getByRole("switch"));
+    await userEvent.click(screen.getByRole("switch", { name: /Shown on the store/ }));
     expect(screen.getByText(/Hidden. Shoppers get a page not found/)).toBeInTheDocument();
   });
   it("names a taken address and sends nothing", async () => {
@@ -79,6 +79,46 @@ describe("the page settings", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
     expect(screen.getByText("Another page already has this web address.")).toBeInTheDocument();
     expect(calls.filter((c) => c.init.method === "PUT")).toHaveLength(0);
+  });
+});
+
+describe("the Journal story", () => {
+  const cover = { id: "cover", type: "photo", asset_id: "018f0000-0000-7000-8000-0000000000aa", image: "https://media.example/a.webp", alt: "A felt hat", focus: { x: 40, y: 60 } };
+  const withStory = (story: unknown) => site({ pages: { home: { sections: [] }, list: [{ id: "p_story001", slug: "hat-size", title: "Hat size", sections: [], story }] } });
+  const sent = (calls: { init: RequestInit }[]) => JSON.parse(String(calls.find((c) => c.init.method === "PUT")!.init.body)).pages.list[0];
+
+  it("makes a page a story and saves its excerpt", async () => {
+    const { calls } = stubApi([products, savePut([200, withStory({ on: true, excerpt: "How to measure.", cover: { id: "cover", type: "photo" } })])]);
+    show(site());
+    expect(screen.queryByLabelText("Excerpt")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("switch", { name: "Not a Journal story." }));
+    await userEvent.type(await screen.findByLabelText("Excerpt"), "How to measure.");
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Draft saved");
+    expect(sent(calls).story).toEqual({ on: true, date: "", excerpt: "How to measure.", cover: { id: "cover", type: "photo", hidden: false, asset_id: "", alt: "", caption: "", focus: { x: 50, y: 50 } } });
+  });
+  it("keeps the words when switched off", async () => {
+    const story = { on: true, date: "2026-12-01", excerpt: "How to measure.", cover };
+    const { calls } = stubApi([products, savePut([200, withStory({ ...story, on: false })])]);
+    show(withStory(story));
+    await userEvent.click(screen.getByRole("switch", { name: "A Journal story once published." }));
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Draft saved");
+    expect(sent(calls).story).toMatchObject({ on: false, date: "2026-12-01", excerpt: "How to measure.", cover: { asset_id: cover.asset_id, alt: "A felt hat" } });
+  });
+  it("puts a server refusal beside the date", async () => {
+    stubApi([products, savePut(error(400, "VALIDATION", "Please check the highlighted fields.", { "pages.list.0.story.date": "Choose today or an earlier day." }))]);
+    show(withStory({ on: true, date: "2026-12-01", excerpt: "", cover }));
+    await userEvent.type(screen.getByLabelText("Excerpt"), "Hi");
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(await screen.findByText("Choose today or an earlier day.")).toBeInTheDocument();
+  });
+  it("only shows the story to a role that cannot edit", () => {
+    granted = ["content.view"];
+    stubApi([products]);
+    show(withStory({ on: true, date: "2026-12-01", excerpt: "How to measure.", cover }));
+    expect(screen.getByRole("switch", { name: /Journal story/ })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByLabelText("Excerpt")).toBeDisabled();
   });
 });
 

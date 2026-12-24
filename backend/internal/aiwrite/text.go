@@ -81,6 +81,7 @@ var Fields = map[string]Field{
 	"seller.footer":            {"the one line footer printed on every tax invoice", 200, false, false, auth.PermSellerManage},
 	"page.line":                {"a short line on a store page (a heading, an eyebrow or a caption)", 200, true, false, auth.PermContentEdit},
 	"page.text":                {"a paragraph of a store page", 2000, true, true, auth.PermContentEdit},
+	"page.excerpt":             {"the short lines under a story on the store's Journal, saying what the reader will learn", 200, false, false, auth.PermContentEdit},
 	"page.doc":                 {"the body of a store page such as shipping, refunds, privacy or terms; never change a promise, a time limit, a fee or a legal statement, only how it is said", 30000, true, true, auth.PermContentEdit},
 	"media.alt":                {"a photo's description for someone who cannot see it: one plain sentence of what is in it as seen; never add a detail, place or claim", 250, false, false, auth.PermMediaManage},
 	"lead.message":             {"a short first WhatsApp message from NORAVÉ to a maker, supplier or shop the team found; polite and plain, in English, never a price, quantity, date or promise", 600, false, true, auth.PermLeadsManage},

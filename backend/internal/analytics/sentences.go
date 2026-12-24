@@ -321,6 +321,8 @@ func (n Names) page(path string) string {
 		return "the shop page"
 	case "/contact":
 		return "the contact page"
+	case "/journal":
+		return "the Journal"
 	case "/sign-in":
 		return "the sign in page"
 	case "/account":

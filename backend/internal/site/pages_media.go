@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
@@ -23,7 +24,7 @@ type photo struct {
 	s                  *Section
 }
 
-// photos lists the sections that carry a photograph (photo sections and people), home first.
+// photos lists the sections that carry a photograph (photo sections, people and a story's cover), home first.
 func photos(doc *PagesDoc) []photo {
 	var out []photo
 	for i := range doc.Home.Sections {
@@ -37,6 +38,9 @@ func photos(doc *PagesDoc) []photo {
 			if s := &pg.Sections[i]; hasPhoto(*s) {
 				out = append(out, photo{fmt.Sprintf("pages.list.%d.sections.%d", j, i), pg.ID, fmt.Sprintf("page %q", pg.Title), s})
 			}
+		}
+		if pg.Story != nil {
+			out = append(out, photo{fmt.Sprintf("pages.list.%d.story.cover", j), pg.ID, fmt.Sprintf("page %q, Journal cover", pg.Title), &pg.Story.Cover})
 		}
 	}
 	return out
@@ -104,9 +108,13 @@ func applyImages(list []photo, rows map[string]dbq.ListImageAssetsRow, mediaBase
 	return nil
 }
 
-// bakedPages is the pages part of a payload with every photograph address filled in.
-func (s *Service) bakedPages(ctx context.Context, raw any) (map[string]any, error) {
+// bakedPages is the pages part of a payload with every photograph address filled in. publishing also dates the
+// stories going on the store for the first time.
+func (s *Service) bakedPages(ctx context.Context, raw any, publishing bool) (map[string]any, error) {
 	doc := pagesOf(map[string]any{"pages": raw})
+	if publishing {
+		dateStories(&doc, time.Now())
+	}
 	if err := s.bakeImages(ctx, &doc); err != nil {
 		return nil, err
 	}
