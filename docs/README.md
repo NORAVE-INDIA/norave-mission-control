@@ -18,6 +18,7 @@ Notes on how Mission Control works: dashboards, data sources, sign in and deploy
 - [Returns and exchanges](RETURNS.md): the Return requests steps (answer, pickup, checking a piece in, settling), who may do each, search and the app tools (Phase 5b).
 - [Reviews](REVIEWS.md): the Reviews page (approve, hide, reply), who may do each, where reviews show elsewhere, search and the app tools (Phase 8).
 - [Easy editing](EASY-EDITING.md): the rules and the shared parts that keep every screen easy for a partner who is not technical (E0 to E9).
+- [Search and Google Shopping](SEO.md): Made for on each product, the small photo reminder, and where the material comes from (R4).
 - [Search](SEARCH.md): the search bar, what it finds by itself, and how a new kind of record is added in one source.
 - [System](SYSTEM.md): the System page, the worker's jobs and their runs, and the dots when a job fails or the scheduler stops (Phase 13a).
 - [Team](TEAM.md): deleting a disabled member for good, with your password.

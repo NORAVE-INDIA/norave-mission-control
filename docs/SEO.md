@@ -1,0 +1,21 @@
+# Search and Google Shopping
+
+What Mission Control asks of a product so Google can show it. The plan behind it: `norave-workspace/08-strategy/tech/REACH-PLAN.md` (R1 to R8). What the store does with it: `norave-store/docs/SEO.md`.
+
+## Made for (R4)
+
+- **Where:** the product editor, Basics: Men, Women or Everyone. Every product starts as Men (the owner's decision 5). It is never empty.
+- **How it is kept:** `catalog.products.made_for` (migration `00116_made_for.sql`), on the product row like the fit note, so a working copy, a publish, the history ("Made for"), a restore and a duplicate carry it. A version from before R4 has no Made for; restoring it keeps today's choice.
+- **Who:** `catalog.manage` (owners, admins, editors). The others see the choice switched off, under the editor's "Your role can look at products but not change them."
+- **MCP:** `update_product` takes `made_for`.
+- **The store reads** `catalog_public.product_audience_v1`. **Release Mission Control first:** the store's product page asks for that view and fails without it.
+
+## The small photo reminder (R4)
+
+Readiness says "The first photo is too small for Google Shopping. Choose a larger one." It is a reminder and never stops a publish. Google takes 500 by 500 or more for every kind of product, enforced from 31 Jan 2027 (`googleMinSide` in `internal/catalog/readiness.go`).
+
+What is measured is the copy the store sends, its widest 4 by 5 cut (else the widest uncropped one), not the original: copies are made 320, 640, 960 wide and up and never larger than the photo, so a photo 600 wide reaches Google 320 wide.
+
+## Material
+
+The store reads the material from the product's Details: the first row named Material or Leather, in any letter case. The help line above the Details says so.

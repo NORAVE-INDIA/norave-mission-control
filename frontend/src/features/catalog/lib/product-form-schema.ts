@@ -58,6 +58,7 @@ export function productFormSchema(now: Date = new Date()) {
       care_email: z.string().trim().max(254, "Keep the address to 254 characters.").refine((v) => v === "" || EMAIL.test(v), "Enter a valid email address."),
       size_chart_id: z.string(),
       fit_note: z.string().max(200, "Keep the fit note to 200 characters."),
+      made_for: z.string(),
       pairs: z.string(),
     })
     .superRefine((v, ctx) => {

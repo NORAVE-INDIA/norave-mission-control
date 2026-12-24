@@ -39,6 +39,8 @@ export type ProductFormValues = {
   /** The linked size chart's id, "" for none (Phase 4). */
   size_chart_id: string;
   fit_note: string;
+  /** men, women or everyone (R4) */
+  made_for: string;
   /** Wear it with (U4): the picked products' ids in order, joined by commas, "" for none. */
   pairs: string;
 };
@@ -87,6 +89,7 @@ export const FIELDS: Record<FieldKey, Field> = {
   care_email: { convert: "text", from: text((p) => p.care_email) },
   size_chart_id: { convert: "text", from: text((p) => p.size_chart_id) },
   fit_note: { convert: "text", from: text((p) => p.fit_note) },
+  made_for: { convert: "required", from: (p) => p.made_for },
   pairs: { convert: "ids", from: (p) => (p.pairs ?? []).map((x) => x.product_id).join(",") },
 };
 
