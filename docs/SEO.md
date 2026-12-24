@@ -35,3 +35,16 @@ The store reads the material from the product's Details: the first row named Mat
 ## Where visitors come from (R8a, 24 Dec 2026)
 
 The store names the source of each visit (the rules are in the store's `docs/SEO.md`). Mission Control's words for them are `SourceLabel` in `backend/internal/analytics/sentences.go`, used by Live, Visitors, Demand, Bags left and People, and `SOURCES` in `frontend/src/features/visits/lib/visits.ts` for the filters, with an icon each in `visit-parts.tsx`. A new source needs all three. Bing, DuckDuckGo, Yahoo and Pinterest visits from before this change stay under Another site.
+
+## Google search (R8b, 25 Dec 2026)
+
+The Google search page (`/google-search`, under Visits, `analytics.view`, every role) shows what Google Search Console says about the store: times shown, clicks, average place, the searches people typed and the pages Google showed.
+
+- **The key:** a Google service account's key file, pasted by the owner in Integrations, Google Search Console (setup steps: `norave-workspace/08-strategy/tech/ACCOUNTS-SETUP.md`). It is checked on save and locked in the Vault. Only Google's own address is ever asked for a pass, never the one written in the file, and no error repeats the key.
+- **When it reads:** the `google_search` job is asked on every worker run and reads only when due: 20 hours after a good read, 2 hours after a failed one, at once after a new key. On localhost run it by hand: `go run ./cmd/worker google_search`.
+- **What it reads:** only days Google calls final. The first read goes back 120 days, and every later one reads the last 7 days again (`internal/googlesearch`). Tables: `ops.google_search_days`, `ops.google_search_rows`, `ops.google_search_sync`.
+- **Days:** they are Google's own (Pacific time) and come 2 to 3 days late. Days before the first one Google sent, and after the last settled one, are left out, never drawn as zero.
+- **The three kinds of search:** with the brand's name, without it, and those Google keeps private because few people typed them. So the list never adds up to the total.
+- **AI answers:** Google reports how often the store showed inside its AI answers. The line is drawn only when Google sends it. If Google refuses that one question, the rest is still read.
+- **A problem** is said at the top of the page in plain words with the step that is missing, and the last good numbers stay.
+- **MCP:** the `google_search` view of the `analytics` tool. The searches come as `outside_words`, since anyone can type anything into Google.
