@@ -2072,6 +2072,31 @@ type OpsDeliverySetting struct {
 	CourierMaxDays int32     `json:"courier_max_days"`
 }
 
+type OpsGoogleSearchDay struct {
+	Day     pgtype.Date `json:"day"`
+	Clicks  int32       `json:"clicks"`
+	Shown   int32       `json:"shown"`
+	Place   float64     `json:"place"`
+	AiShown *int32      `json:"ai_shown"`
+}
+
+type OpsGoogleSearchRow struct {
+	Day    pgtype.Date `json:"day"`
+	Kind   string      `json:"kind"`
+	Key    string      `json:"key"`
+	Clicks int32       `json:"clicks"`
+	Shown  int32       `json:"shown"`
+	Place  float64     `json:"place"`
+}
+
+type OpsGoogleSearchSync struct {
+	ID          int32       `json:"id"`
+	Through     pgtype.Date `json:"through"`
+	LastOkAt    *time.Time  `json:"last_ok_at"`
+	LastTryAt   *time.Time  `json:"last_try_at"`
+	LastProblem string      `json:"last_problem"`
+}
+
 type OpsLead struct {
 	ID            string         `json:"id"`
 	Kind          string         `json:"kind"`

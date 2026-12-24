@@ -98,6 +98,14 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		out, err := s.Heat(ctx, q.Get("from"), q.Get("to"))
 		reply(w, r, out, err)
 	})
+	// What people typed into Google before they saw the store (R8b), from Mission Control's own copy.
+	view.Get("/analytics/google-search", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.GoogleSearch(ctx, q.Get("from"), q.Get("to"))
+		reply(w, r, out, err)
+	})
 	view.Get("/analytics/bags-left", func(w http.ResponseWriter, r *http.Request) {
 		page, size, ok := paging(w, r)
 		if !ok {
