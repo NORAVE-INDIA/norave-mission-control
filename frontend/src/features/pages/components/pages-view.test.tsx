@@ -115,6 +115,26 @@ describe("the pages list", () => {
     expect(body.pages.list).toHaveLength(2);
     expect(body.pages.list[1]).toMatchObject({ slug: "shipping-and-returns", title: "Shipping and returns", hidden: true, sections: [] });
     expect(push).toHaveBeenCalledWith(`/pages/${body.pages.list[1].id}`);
+    // The list stays alive behind the new page: coming back must not find the form open, or its words still in it.
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "New page" }));
+    expect(screen.getByLabelText("Title")).toHaveValue("");
+    expect(screen.queryByText(/already has this web address/)).not.toBeInTheDocument();
+  });
+
+  it("forgets the last problem when the form is closed", async () => {
+    granted = ["content.view", "content.edit"];
+    const user = userEvent.setup();
+    stubApi([getSite([200, site()]), (_, init) => (init.method === "PUT" ? error(409, "STALE_VERSION", "Stale.") : undefined)]);
+    show();
+    await user.click(await screen.findByRole("button", { name: "New page" }));
+    await user.type(screen.getByLabelText("Title"), "Care guide");
+    await user.click(screen.getByRole("button", { name: "Create page" }));
+    expect(await screen.findByText(/Someone else changed the site content/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "New page" }));
+    expect(screen.queryByText(/Someone else changed the site content/)).not.toBeInTheDocument();
   });
 
   it("starts a common page in one tap and hides the starts already made", async () => {

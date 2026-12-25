@@ -10,31 +10,38 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 
-import type { DayPoint } from "../../api/schemas";
 import { dayDate, dayLabel } from "../../lib/charts";
 
 /** The numbers a day chart can draw: the first is the soft area, the rest are lines over it. */
-export type DaySeries = "visits" | "product_visits" | "joins";
+export type DaySeries = "visits" | "product_visits" | "joins" | "shown" | "clicks" | "ai_shown";
+
+/** One day with the numbers its chart draws; one left out draws as zero. */
+type ChartDay = { day: string } & Partial<Record<DaySeries, number | null>>;
 
 const LOOK: Record<DaySeries, { label: string; color: string; swatch: string }> = {
   visits: { label: "Visits", color: "var(--chart-1)", swatch: "bg-chart-1" },
   product_visits: { label: "Opened a product", color: "var(--chart-2)", swatch: "bg-chart-2" },
   joins: { label: "Joined a list", color: "var(--chart-3)", swatch: "bg-chart-3" },
+  shown: { label: "Times shown", color: "var(--chart-1)", swatch: "bg-chart-1" },
+  clicks: { label: "Clicks", color: "var(--chart-2)", swatch: "bg-chart-2" },
+  ai_shown: { label: "Shown in AI answers", color: "var(--chart-3)", swatch: "bg-chart-3" },
 };
 
+const KEYS = Object.keys(LOOK) as DaySeries[];
+
 type DaysChartProps = {
-  days: DayPoint[] | undefined;
+  days: ChartDay[] | undefined;
   series?: readonly DaySeries[];
   /** Read aloud in place of the drawing, for example "Visits per day". */
   label: string;
   className?: string;
 };
 
-/** Visits per day as a soft area, with product opens or list joins as lines over it. Every day is drawn, quiet ones at zero. */
+/** A number per day as a soft area (visits, times shown), with the others as lines over it. Every day is drawn, quiet ones at zero. */
 export function DaysChart({ days, series = ["visits"], label, className }: DaysChartProps) {
   const mobile = useIsMobile();
   const data = useMemo(
-    () => (days ?? []).map((d) => ({ date: dayDate(d.day), visits: d.visits, product_visits: d.product_visits, joins: d.joins })),
+    () => (days ?? []).map((d) => ({ date: dayDate(d.day), ...Object.fromEntries(KEYS.map((k) => [k, d[k] ?? 0])) })),
     [days],
   );
   const labels = useMemo(() => (days ?? []).map((d) => dayLabel(d.day)), [days]);
@@ -74,7 +81,7 @@ export function DaysChart({ days, series = ["visits"], label, className }: DaysC
   );
 }
 
-function OneDay({ day, series, className }: { day: DayPoint | undefined; series: readonly DaySeries[]; className?: string }) {
+function OneDay({ day, series, className }: { day: ChartDay | undefined; series: readonly DaySeries[]; className?: string }) {
   return (
     <div className={cn("flex h-56 flex-wrap content-end gap-x-8 gap-y-4 sm:h-72", className)}>
       {series.map((k) => (

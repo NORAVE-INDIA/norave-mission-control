@@ -84,8 +84,11 @@ func TestOrderAlerts(t *testing.T) {
 	// A database test's order (its shopper's address can never get email) is set aside and told to no one, so the
 	// tests never fill the team's inbox; the rest of this test turns that off to see the alert itself.
 	quiet := &alertInbox{}
-	if _, err := orders.NewService(e.pool).SendAlerts(ctx, quiet, "NORAVÉ <alerts@example.invalid>", "https://mc.example"); err != nil {
-		t.Fatal(err)
+	// A run takes 50, and nothing drains the test database between runs: go on until this order's turn.
+	for i := 0; i < 20 && e.queryInt(`SELECT count(*) FROM ops.order_alerts WHERE order_id = $1::uuid`, orderID) == 0; i++ {
+		if _, err := orders.NewService(e.pool).SendAlerts(ctx, quiet, "NORAVÉ <alerts@example.invalid>", "https://mc.example"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if got := quiet.to(owner.email, number); len(got) != 0 {
 		t.Fatalf("a test address's order was emailed to the owner: %d", len(got))

@@ -176,6 +176,8 @@ export const pageSchema = z.object({
   hidden: z.boolean().default(false),
   seo: z.object({ title: z.string().default(""), description: z.string().default("") }).default({ title: "", description: "" }),
   sections: z.array(sectionSchema).default([]),
+  /** The Journal part (R5): only a page that is or was a story has it. */
+  story: z.object({ on: z.boolean().default(false), date: z.string().default(""), excerpt: z.string().default(""), cover: sectionSchema }).optional(),
 });
 export type PageDoc = z.infer<typeof pageSchema>;
 

@@ -278,7 +278,7 @@ export function LookEditor({ id }: { id: string }) {
         pendingLabel="Deleting"
         pending={del.isPending}
         destructive
-        onConfirm={() => del.mutate(id, { onSuccess: () => router.push("/looks"), onError: (e) => { setConfirmDelete(false); setProblem(`The look was not deleted. ${errorMessage(e)}`); } })}
+        onConfirm={() => del.mutate(id, { onSuccess: () => { setConfirmDelete(false); router.push("/looks"); }, onError: (e) => { setConfirmDelete(false); setProblem(`The look was not deleted. ${errorMessage(e)}`); } })}
       />
     </div>
   );

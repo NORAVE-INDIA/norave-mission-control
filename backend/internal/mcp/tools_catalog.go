@@ -214,7 +214,7 @@ var createProductCard = Card{
 
 var updateProductCard = Card{
 	Name: "update_product", Title: "Change a product", Part: "Catalog", Kind: Draft, Perm: auth.PermCatalogManage,
-	Does:    "Saves changes to a product's fields into its draft: name, address, description, details and questions, SEO, size chart, fit note, Wear it with picks, tax and label facts, sub-brand and more.",
+	Does:    "Saves changes to a product's fields into its draft: name, address, description, details and questions, SEO, size chart, fit note, Wear it with picks, Made for, tax and label facts, sub-brand and more.",
 	When:    "Read it with get_product first and send its version with only the fields that change, named as get_product names them. Sizes use update_sizes, prices schedule_price; publish makes it live.",
 	Returns: "the product as saved, with its new version. If someone saved in between, it says so; read it again.",
 	Rules:   "Store text is Markdown. Run check_words on every text first. Photos use set_product_photos; the lookbook is not changed here.",
@@ -223,7 +223,7 @@ var updateProductCard = Card{
 	Input: object([]string{"id", "version", "changes"}, map[string]any{
 		"id":      productIDInput,
 		"version": map[string]any{"type": "integer", "minimum": 1, "description": "The product's version from get_product."},
-		"changes": map[string]any{"type": "object", "description": "Only the fields that change, for example {\"seo_title\": \"...\"}; null clears a field. pairs is the Wear it with list: up to 4 product ids, in the order the store shows them."},
+		"changes": map[string]any{"type": "object", "description": "Only the fields that change, for example {\"seo_title\": \"...\"}; null clears a field. pairs is the Wear it with list: up to 4 product ids, in the order the store shows them. made_for is men, women or everyone."},
 	}),
 	Covers: []string{"PATCH /products/{id}"},
 	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {

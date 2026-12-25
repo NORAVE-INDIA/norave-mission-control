@@ -61,6 +61,7 @@ const CODE_SECTION: Record<string, SectionId> = {
   NO_DETAILS: "story",
   NO_SIZE_CHART: "fit",
   NO_DESCRIPTION: "basics",
+  SMALL_PHOTO: "images",
   NO_HSN: "legal",
   NO_GST_RATE: "legal",
   GST_BAND_EDGE: "legal",

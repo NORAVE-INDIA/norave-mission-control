@@ -111,8 +111,11 @@ func pagesFlat(doc PagesDoc, out map[string]any) {
 		}
 		list = append(list, fmt.Sprintf("%s /pages/%s%s", p.Title, p.Slug, state))
 		names[p.ID] = p.Title
-		text := p.Title + "\n" + p.SEO.Title + "\n" + p.SEO.Description + "\n" + sectionLines(p.Sections)
+		text := p.Title + "\n" + p.SEO.Title + "\n" + p.SEO.Description + "\n" + storyLine(p.Story) + sectionLines(p.Sections)
 		out[flatTextPrefix+p.ID] = capFlat(text, maxFlatPage)
+		if p.Story != nil && p.Story.Cover.AssetID != "" {
+			media = append(media, p.ID+" "+photoLine(p.Story.Cover))
+		}
 		for _, s := range p.Sections {
 			if hasPhoto(s) && s.AssetID != "" {
 				media = append(media, photoLine(s))

@@ -2,12 +2,10 @@ package app_test
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/joho/godotenv"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/orders"
@@ -18,7 +16,7 @@ import (
 // settles the mark and starts its time on the road again.
 func TestCameBackHTTP(t *testing.T) {
 	e := newEnv(t)
-	storeEnv, err := godotenv.Read(filepath.Join("..", "..", "..", "..", "norave-store", "backend", ".env"))
+	storeEnv, err := readStoreEnv()
 	if err != nil || storeEnv["MIGRATION_DATABASE_URL"] == "" {
 		t.Skip("the store's .env is needed to make test orders")
 	}

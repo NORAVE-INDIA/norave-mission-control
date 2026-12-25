@@ -185,6 +185,14 @@ func Registry() []Integration {
 			},
 			Tester: GooglePlacesTester{},
 		},
+		{
+			Key: GoogleSearchKey, Name: "Google Search Console",
+			Description: "Reads once a day what people type into Google before they see the store, for the Google search page. Read only. In Google Cloud, switch on the Search Console API, make a service account and download its key as JSON. In Search Console, add the account's email under Settings, Users and permissions, as a restricted user. Then paste everything in the downloaded file here.",
+			Fields: []Field{
+				{Key: "service_account_key", Label: "Service account key", Secret: true, Spaces: true},
+			},
+			Tester: GoogleSearchTester{},
+		},
 	}
 }
 
@@ -193,6 +201,12 @@ const AmazonKey = "amazon"
 
 // GooglePlacesKey is the registry key of the Google Places connection.
 const GooglePlacesKey = "google_places"
+
+// GoogleSearchKey is the registry key of the Search Console connection.
+const GoogleSearchKey = "google_search"
+
+// GoogleSearchItem is the Vault row of its one setting.
+const GoogleSearchItem = GoogleSearchKey + ".service_account_key"
 
 // Find returns the integration with this key.
 func Find(key string) (Integration, bool) {

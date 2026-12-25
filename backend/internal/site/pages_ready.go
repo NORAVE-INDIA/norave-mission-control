@@ -151,6 +151,7 @@ func pagesReadiness(ctx context.Context, p pages, doc PagesDoc, pub *PagesDoc) (
 			return nil, err
 		}
 		out = append(out, more...)
+		out = append(out, storyItems(pg, where)...)
 		if was, ok := old[pg.ID]; ok && !was.Hidden && was.Slug != pg.Slug {
 			out = append(out, Item{"PAGE_SLUG_CHANGED", fmt.Sprintf("The web address of %s changed from /pages/%s to /pages/%s. Add a redirect so old links still work.", where, was.Slug, pg.Slug), "pages", levelWarning})
 		}

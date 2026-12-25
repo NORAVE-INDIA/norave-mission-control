@@ -31,7 +31,11 @@ export function DeleteProductDialog({ product, open, onOpenChange }: Props) {
       destructive
       onConfirm={() =>
         del.mutate(product.id, {
-          onSuccess: () => router.push("/products"),
+          onSuccess: () => {
+            // This page stays alive behind the list, so Back must not find the question still open.
+            onOpenChange(false);
+            router.push("/products");
+          },
           onError: (e) => setError(errorMessage(e)),
         })
       }

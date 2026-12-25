@@ -183,7 +183,7 @@ func rowWithEdit(r dbq.CatalogProduct, e productEdit) dbq.CatalogProduct {
 	r.CareName, r.CarePhone, r.CareEmail = p.CareName, p.CarePhone, p.CareEmail
 	r.LookbookEnabled, r.SellState = p.LookbookEnabled, p.SellState
 	r.Details, r.Questions = p.Details, p.Questions
-	r.SizeChartID, r.FitNote, r.Pairs = p.SizeChartID, p.FitNote, p.Pairs
+	r.SizeChartID, r.FitNote, r.Pairs, r.MadeFor = p.SizeChartID, p.FitNote, p.Pairs, p.MadeFor
 	return r
 }
 
@@ -203,7 +203,7 @@ func (s *Service) resolveImages(ctx context.Context, ids []string) ([]Image, err
 		}
 		out = append(out, Image{
 			AssetID: a.ID, Position: len(out), AltText: a.AltText,
-			URLOrig640: s.imageURL(a.Variants, 640), ThumbURL: s.imageURL(a.Variants, 320),
+			URLOrig640: s.imageURL(a.Variants, 640), ThumbURL: s.imageURL(a.Variants, 320), SmallForGoogle: smallForGoogle(a.Variants),
 		})
 	}
 	return out, nil

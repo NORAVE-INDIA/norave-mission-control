@@ -11,6 +11,10 @@ describe("words", () => {
     expect(sourceLabel("instagram")).toBe("Instagram");
     expect(sourceLabel("direct")).toBe("Typed address");
     expect(sourceLabel("ai")).toBe("AI assistants");
+    expect(sourceLabel("bing")).toBe("Bing");
+    expect(sourceLabel("duckduckgo")).toBe("DuckDuckGo");
+    expect(sourceLabel("yahoo")).toBe("Yahoo");
+    expect(sourceLabel("pinterest")).toBe("Pinterest");
     expect(sourceLabel("news_letter")).toBe("News letter");
     expect(sourceLabel("")).toBe("Not known");
   });

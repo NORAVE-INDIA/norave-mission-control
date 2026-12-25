@@ -45,9 +45,11 @@ export type SectionValue = {
   updated: string;
 };
 
-export type PageValue = { id: string; slug: string; title: string; hidden: boolean; seoTitle: string; seoDescription: string; sections: SectionValue[] };
+/** The Journal part of a page (R5). It keeps its words while switched off. The cover is a photo section. */
+export type StoryValue = { on: boolean; date: string; excerpt: string; cover: SectionValue };
+export type PageValue = { id: string; slug: string; title: string; hidden: boolean; seoTitle: string; seoDescription: string; sections: SectionValue[]; story: StoryValue };
 export type PagesValues = { home: SectionValue[]; list: PageValue[] };
-/** Refusals by field path inside one page: "title", "slug", "seo.title", "sections", "sections.2.headline", "sections.2.cta.href". */
+/** Refusals by field path inside one page: "title", "slug", "seo.title", "sections", "sections.2.headline", "sections.2.cta.href", "story.cover.alt". */
 export type PageErrors = Record<string, string>;
 
 export const EMPTY_PAGES: PagesValues = { home: [], list: [] };
@@ -66,8 +68,10 @@ export function blankSection(type: string): SectionValue {
   return { id: newId("s"), type, hidden: false, eyebrow: "", headline: "", heading: "", body: "", ctaLabel: "", ctaHref: "", hat: type === "hero", productSlug: "", assetId: "", image: "", alt: "", x: 50, y: 50, caption: "", align: "left", layout: "grid", count: 0, viewAll: "", buttonLabel: "", offers: false, offersLabel: "", updated: "" };
 }
 
+const blankStory = (): StoryValue => ({ on: false, date: "", excerpt: "", cover: { ...blankSection("photo"), id: "cover" } });
+
 export function blankPage(title: string, slug: string): PageValue {
-  return { id: newId("p"), slug, title, hidden: false, seoTitle: "", seoDescription: "", sections: [] };
+  return { id: newId("p"), slug, title, hidden: false, seoTitle: "", seoDescription: "", sections: [], story: blankStory() };
 }
 
 function sectionFrom(s: PagesDoc["home"]["sections"][number]): SectionValue {
@@ -105,7 +109,7 @@ export function toPagesForm(site: Pick<Site, "pages">): PagesValues {
   const p = site.pages;
   return {
     home: p.home.sections.map(sectionFrom),
-    list: p.list.map((pg) => ({ id: pg.id, slug: pg.slug, title: pg.title, hidden: pg.hidden, seoTitle: pg.seo.title, seoDescription: pg.seo.description, sections: pg.sections.map(sectionFrom) })),
+    list: p.list.map((pg) => ({ id: pg.id, slug: pg.slug, title: pg.title, hidden: pg.hidden, seoTitle: pg.seo.title, seoDescription: pg.seo.description, sections: pg.sections.map(sectionFrom), story: pg.story ? { on: pg.story.on, date: pg.story.date, excerpt: pg.story.excerpt, cover: sectionFrom(pg.story.cover) } : blankStory() })),
   };
 }
 
@@ -143,11 +147,17 @@ function sectionBody(s: SectionValue): SectionBody {
   return out;
 }
 
+/** A page's Journal part, or nothing for a page that never was a story (the server leaves it out the same way). */
+function storyBody({ on, date, excerpt, cover }: StoryValue): Pick<PagesBody["list"][number], "story"> {
+  const words = excerpt.trim();
+  return on || date || words || cover.assetId || cover.alt.trim() ? { story: { on, date, excerpt: words, cover: sectionBody(cover) } } : {};
+}
+
 /** The pages part of the draft save: the whole document, as the server keeps it under one revision. */
 export function toPagesBody(v: PagesValues): PagesBody {
   return {
     home: { sections: v.home.map(sectionBody) },
-    list: v.list.map((p) => ({ id: p.id, slug: p.slug.trim(), title: p.title.trim(), hidden: p.hidden, seo: { title: p.seoTitle.trim(), description: p.seoDescription.trim() }, sections: p.sections.map(sectionBody) })),
+    list: v.list.map((p) => ({ id: p.id, slug: p.slug.trim(), title: p.title.trim(), hidden: p.hidden, seo: { title: p.seoTitle.trim(), description: p.seoDescription.trim() }, sections: p.sections.map(sectionBody), ...storyBody(p.story) })),
   };
 }
 
@@ -284,6 +294,9 @@ export function validatePage(v: PagesValues, id: string): PageErrors {
       else if (CONTROL.test(p.title)) e.title = `The title ${PLAIN_TEXT}`;
       if ([...p.seoTitle.trim()].length > LIMITS.seoTitle) e["seo.title"] = `Keep the search title to ${LIMITS.seoTitle} characters or fewer.`;
       if ([...p.seoDescription.trim()].length > LIMITS.seoDescription) e["seo.description"] = `Keep the search description to ${LIMITS.seoDescription} characters or fewer.`;
+      if ([...p.story.excerpt.trim()].length > LIMITS.excerpt) e["story.excerpt"] = `Keep the excerpt to ${LIMITS.excerpt} characters or fewer.`;
+      else if (CONTROL.test(p.story.excerpt)) e["story.excerpt"] = `The excerpt ${PLAIN_TEXT}`;
+      if ([...p.story.cover.alt.trim()].length > LIMITS.alt) e["story.cover.alt"] = `Keep the description to ${LIMITS.alt} characters or fewer.`;
     }
   }
   if (sections.length > LIMITS.sections) e.sections = `Keep to ${LIMITS.sections} sections.`;

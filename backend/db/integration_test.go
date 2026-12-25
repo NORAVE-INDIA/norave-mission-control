@@ -94,7 +94,9 @@ func testAPIPrivileges(t *testing.T, mc *pgx.Conn) {
 	for _, n := range []string{"internal_events", "internal_nonces", "addresses", "auth_attempts", "auth_flows", "bags", "customer_identities",
 		"customer_passwords", "customer_tokens", "email_codes", "shopper_sessions",
 		// A shopper's saved sizes (no screen here yet) and the wrong redeem code counter (store only).
-		"customer_sizes", "code_tries"} {
+		"customer_sizes", "code_tries",
+		// Column grants only: share openings without the viewer's key, sent emails without the unsubscribe hash. Share codes never.
+		"share_codes", "share_views", "message_sends"} {
 		storeOnly["commerce."+n] = true
 	}
 	seen := 0
@@ -157,6 +159,10 @@ func testAPIPrivileges(t *testing.T, mc *pgx.Conn) {
 	// Store tables and schemas.
 	wantDenied(t, mc, `UPDATE commerce.orders SET cancel_reason = cancel_reason WHERE false`)
 	wantDenied(t, mc, `CREATE TABLE catalog.nope (id int)`)
+	// The hidden columns of the tables it reads in part.
+	wantDenied(t, mc, `SELECT code_hash FROM commerce.share_codes WHERE false`)
+	wantDenied(t, mc, `SELECT token_hash FROM commerce.share_views WHERE false`)
+	wantDenied(t, mc, `SELECT unsub_hash FROM commerce.message_sends WHERE false`)
 
 	var creatable []string
 	crows, err := mc.Query(ctx, `SELECT nspname::text FROM pg_namespace

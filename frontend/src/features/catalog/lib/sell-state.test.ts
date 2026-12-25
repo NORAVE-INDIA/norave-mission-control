@@ -14,7 +14,7 @@ describe("how a product is sold", () => {
 
   it("travels in the form and the save like every other field", () => {
     expect(FIELDS.sell_state.convert).toBe("required");
-    const base = toFormValues({ name: "Hat", slug: "hat", sell_state: "notify" } as never);
+    const base = toFormValues({ name: "Hat", slug: "hat", sell_state: "notify", made_for: "men" } as never);
     expect(base.sell_state).toBe("notify");
     expect(toPatch({ ...base, sell_state: "ready" }, base)).toEqual({ sell_state: "ready" });
     expect(toPatch(base, base)).toEqual({});

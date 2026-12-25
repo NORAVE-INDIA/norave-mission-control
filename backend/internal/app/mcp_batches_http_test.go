@@ -120,7 +120,7 @@ func TestMCPBatchesHTTP(t *testing.T) {
 		t.Fatalf("get_delivery: %s", out)
 	}
 	before := int(owner.b.get("/v1/delivery").num("version"))
-	yes("update_delivery", map[string]any{}, "Shoppers see the new window at checkout")
+	yes("update_delivery", map[string]any{}, "Shoppers see the new window and arrival dates at once")
 	if int(owner.b.get("/v1/delivery").num("version")) != before {
 		t.Fatal("saving the same delivery settings made a new version")
 	}

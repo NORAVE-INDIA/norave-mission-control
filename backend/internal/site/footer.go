@@ -227,6 +227,7 @@ type pages struct {
 	contact bool            // the contact page has something to show
 	officer bool            // and it shows the grievance officer, so a link to #grievance-officer lands
 	slugs   map[string]bool // content pages (/pages/<slug>) that are on the store: present and not hidden
+	journal bool            // at least one story is on the store, so /journal is there
 	// product says whether a product is on the store. Left nil, the database answers.
 	product func(ctx context.Context, slug string) (bool, error)
 	// collection says whether a category is on the store, and anyCollection whether there is any. Left nil, the
@@ -236,7 +237,7 @@ type pages struct {
 }
 
 // live says whether a link leads to a page that exists today: an https address (its shape is checked already),
-// the home page, the contact page when it has details, a content page that is not hidden, a product on the
+// the home page, the contact page when it has details, the Journal when a story is on the store, a content page that is not hidden, a product on the
 // store, the categories page when at least one category is on the store, a category on the store, or search
 // (always there, with or without a query), the shop or Track your order (always there). Other store pages arrive with later steps and are added here then.
 func (p pages) live(ctx context.Context, href string) (bool, error) {
@@ -272,6 +273,8 @@ func (p pages) live(ctx context.Context, href string) (bool, error) {
 		return p.officer, nil
 	case path == "/contact":
 		return p.contact, nil
+	case path == "/journal":
+		return p.journal, nil
 	case isPage && !strings.Contains(pageSlug, "/"):
 		return p.slugs[pageSlug], nil
 	case isProduct && slug != "" && !strings.Contains(slug, "/"):

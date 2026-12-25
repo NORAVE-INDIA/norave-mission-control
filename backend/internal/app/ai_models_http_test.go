@@ -75,7 +75,7 @@ func TestAIModelsHTTP(t *testing.T) {
 		CanEdit bool `json:"can_edit"`
 	}
 	_ = json.Unmarshal(r.body, &card)
-	if !card.CanEdit || card.Problem != "" || len(card.Items) != 2 || card.Items[0].Purpose != "writing" || card.Items[0].Model != card.Items[0].Default {
+	if !card.CanEdit || card.Problem != "" || len(card.Items) != 3 || card.Items[0].Purpose != "writing" || card.Items[0].Model != card.Items[0].Default {
 		t.Fatalf("the owner's card: %s", r.body)
 	}
 	if card.Items[0].Offered == nil || !*card.Items[0].Offered {

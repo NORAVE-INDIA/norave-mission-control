@@ -32,12 +32,14 @@ const (
 	maxSignupWords = 400
 	// maxOffersBox is the words beside a signup's offers box (the store keeps the same limit).
 	maxOffersBox = 120
+	// maxExcerpt is the few words under a story on the Journal, in letters.
+	maxExcerpt = 200
 )
 
 // reservedSlugs are store addresses a page may not take. shipping-policy is allowed.
 var reservedSlugs = map[string]bool{
 	"contact": true, "products": true, "collections": true, "track": true, "cart": true, "checkout": true,
-	"account": true, "search": true, "api": true, "media": true, "preview": true, "admin": true, "home": true, "pages": true,
+	"account": true, "search": true, "api": true, "media": true, "preview": true, "admin": true, "home": true, "pages": true, "journal": true,
 }
 
 // Section types. A type that is not here is refused.
@@ -112,6 +114,8 @@ type Page struct {
 	Hidden   bool      `json:"hidden"`
 	SEO      PageSEO   `json:"seo"`
 	Sections []Section `json:"sections"`
+	// Story makes the page a Journal story too; nil for a page that never was one.
+	Story *Story `json:"story,omitempty"`
 }
 
 // HomePage is the sections of the home page. No sections means the store shows the older home text.

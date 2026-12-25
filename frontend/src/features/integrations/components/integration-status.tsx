@@ -1,4 +1,4 @@
-import { Check, CircleDashed, CircleUserRound, Clock, CreditCard, Mail, MapPin, Minus, Package, Plug, Send, ShieldCheck, Sparkles, TriangleAlert, Truck, type LucideIcon } from "lucide-react";
+import { Check, CircleDashed, CircleUserRound, Clock, CreditCard, Mail, MapPin, Minus, Package, Plug, SearchCheck, Send, ShieldCheck, Sparkles, TriangleAlert, Truck, type LucideIcon } from "lucide-react";
 
 import { StateMark, type Tone } from "@/components/shared/state-mark";
 
@@ -25,6 +25,7 @@ const SERVICE_ICONS: Record<string, LucideIcon> = {
   amazon: Package,
   groq: Sparkles,
   google_places: MapPin,
+  google_search: SearchCheck,
 };
 
 /** The icon for a service's card; a new one gets the plug. */

@@ -18,6 +18,8 @@ export type RankRow = {
   value: number;
   /** The value in words, for example "1m 20s"; the number itself when not given. */
   display?: string;
+  /** Opens what the row is about, in a new tab. */
+  href?: string;
   /** Greyed: too few visits to say anything yet. */
   thin?: boolean;
 };
@@ -26,10 +28,16 @@ const Row = memo(function Row({ row, max, index }: { row: RankRow; max: number; 
   const reduce = useReducedMotion();
   const share = max > 0 ? row.value / max : 0;
   return (
-    <li className="grid gap-1.5">
+    <li className="grid grid-cols-1 gap-1.5">
       <div className="flex items-baseline justify-between gap-4">
         <span className={cn("min-w-0 truncate text-sm", row.thin ? "text-muted-foreground" : "text-foreground")}>
-          {row.label}
+          {row.href ? (
+            <a href={row.href} target="_blank" rel="noopener noreferrer" className="-my-3 block truncate py-3 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">
+              {row.label}
+            </a>
+          ) : (
+            row.label
+          )}
           {row.note ? <span className="ml-2 text-xs text-muted-foreground">{row.note}</span> : null}
         </span>
         <span className={cn("shrink-0 text-sm tabular-nums", row.thin ? "text-muted-foreground" : "text-foreground")}>
@@ -56,7 +64,7 @@ export function RankBars({ rows, label, empty, className, max: scale }: { rows: 
   const max = scale ?? shown.reduce((m, r) => Math.max(m, r.value), 0);
   if (shown.length === 0 || max === 0) return <p className={cn("py-6 text-sm text-muted-foreground", className)}>{empty}</p>;
   return (
-    <ol aria-label={label} className={cn("grid gap-4", className)}>
+    <ol aria-label={label} className={cn("grid grid-cols-1 gap-4", className)}>
       {shown.map((r, i) => (
         <Row key={r.key} row={r} max={max} index={i} />
       ))}
