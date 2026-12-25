@@ -34,7 +34,7 @@ export function StorySettings({ page, errors, disabled, onChange }: Props) {
       {/* A refused field stays in view even when the story is switched off, or saving would stop for no visible reason. */}
       <Reveal show={on || Object.keys(errors).some((k) => k.startsWith("story."))} className="-mx-1 px-1 pb-1">
         <div className="grid gap-5 pt-5">
-          <SectionImageField section={cover} errors={{ photo: errors["story.cover.asset_id"] ?? errors["story.cover.focus"], alt: errors["story.cover.alt"] }} disabled={disabled} onChange={(patch) => onChange({ cover: { ...cover, ...patch } })} />
+          <SectionImageField cover section={cover} errors={{ photo: errors["story.cover.asset_id"] ?? errors["story.cover.focus"], alt: errors["story.cover.alt"] }} disabled={disabled} onChange={(patch) => onChange({ cover: { ...cover, ...patch } })} />
           <FormField id={ids.date} label="Date" error={errors["story.date"]} hint="Stories show newest first. Left empty, it becomes the day you publish.">
             <DateField id={ids.date} label="Date" value={date} max={todayLocal()} placeholder="The day you publish" clearable disabled={disabled} invalid={!!errors["story.date"]} onChange={(v) => onChange({ date: v })} className="w-full sm:w-56" />
           </FormField>

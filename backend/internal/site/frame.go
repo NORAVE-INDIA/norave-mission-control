@@ -19,10 +19,16 @@ const maxFrameWord = 40
 // maxPromiseLine is the pre-order promise's limit (U6): a whole sentence under Reserve yours, not a button's name.
 const maxPromiseLine = 120
 
+// maxJournalIntro is the Journal's line under its title (R5), which search engines also show as its description.
+const maxJournalIntro = 160
+
 // frameMax is each word's limit: maxFrameWord, or longer for the few whole sentences.
 func frameMax(key string) int {
-	if key == "preorder_promise" {
+	switch key {
+	case "preorder_promise":
 		return maxPromiseLine
+	case "journal_intro":
+		return maxJournalIntro
 	}
 	return maxFrameWord
 }
@@ -53,22 +59,24 @@ type Frame struct {
 	// The pre-order promise (U6), read by both stores: under Reserve yours on a pre-order piece and in checkout's Pay
 	// step when the bag holds one, with a shield mark.
 	PreorderPromise string `json:"preorder_promise"`
+	// The line under the Journal's title (R5), read by both stores.
+	JournalIntro string `json:"journal_intro"`
 }
 
 func (f Frame) values() []string {
 	return []string{f.DockHome, f.DockOffers, f.DockBag, f.SearchLabel, f.SearchPlaceholder, f.Promise1, f.Promise2, f.Promise3, f.CodeArrived,
-		f.StockLow, f.StockLeft, f.OfferEnds, f.Delivery1, f.Delivery2, f.Delivery3, f.Delivery4, f.DeliveryRead, f.PreorderPromise}
+		f.StockLow, f.StockLeft, f.OfferEnds, f.Delivery1, f.Delivery2, f.Delivery3, f.Delivery4, f.DeliveryRead, f.PreorderPromise, f.JournalIntro}
 }
 
 // frameNames are the payload keys, in the order of values.
 var frameNames = []string{"dock_home", "dock_offers", "dock_bag", "search_label", "search_placeholder", "promise_1", "promise_2", "promise_3", "code_arrived",
-	"stock_low", "stock_left", "offer_ends", "delivery_1", "delivery_2", "delivery_3", "delivery_4", "delivery_read", "preorder_promise"}
+	"stock_low", "stock_left", "offer_ends", "delivery_1", "delivery_2", "delivery_3", "delivery_4", "delivery_read", "preorder_promise", "journal_intro"}
 
 // frameKeys are the readable fields of the frame words in the history and the diff.
 var frameKeys = []string{"frame_dock_home", "frame_dock_offers", "frame_dock_bag", "frame_search_label", "frame_search_placeholder",
 	"frame_promise_1", "frame_promise_2", "frame_promise_3", "frame_code_arrived",
 	"frame_stock_low", "frame_stock_left", "frame_offer_ends",
-	"frame_delivery_1", "frame_delivery_2", "frame_delivery_3", "frame_delivery_4", "frame_delivery_read", "frame_preorder_promise"}
+	"frame_delivery_1", "frame_delivery_2", "frame_delivery_3", "frame_delivery_4", "frame_delivery_read", "frame_preorder_promise", "frame_journal_intro"}
 
 // frameBlanks are the blanks the store fills in, which a person's words must keep, and what each one becomes.
 var (
@@ -109,7 +117,7 @@ func frameOf(payload map[string]any) Frame {
 		Promise1: str(f["promise_1"]), Promise2: str(f["promise_2"]), Promise3: str(f["promise_3"]), CodeArrived: str(f["code_arrived"]),
 		StockLow: str(f["stock_low"]), StockLeft: str(f["stock_left"]), OfferEnds: str(f["offer_ends"]),
 		Delivery1: str(f["delivery_1"]), Delivery2: str(f["delivery_2"]), Delivery3: str(f["delivery_3"]), Delivery4: str(f["delivery_4"]),
-		DeliveryRead: str(f["delivery_read"]), PreorderPromise: str(f["preorder_promise"])}
+		DeliveryRead: str(f["delivery_read"]), PreorderPromise: str(f["preorder_promise"]), JournalIntro: str(f["journal_intro"])}
 }
 
 // frameFlat adds the words as readable fields for the history and the diff, in the order of frameKeys.

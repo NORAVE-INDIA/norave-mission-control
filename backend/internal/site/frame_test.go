@@ -119,3 +119,18 @@ func TestFramePreorderPromise(t *testing.T) {
 		t.Fatalf("read back %+v", f)
 	}
 }
+
+// The Journal's line (R5) is a whole sentence too, with its own longer limit, and has a default of the store's own.
+func TestFrameJournalIntro(t *testing.T) {
+	long := strings.Repeat("a", maxJournalIntro)
+	got, bad := checkFrame(Frame{JournalIntro: long})
+	if len(bad) != 0 || frameOf(map[string]any{"frame": got}).JournalIntro != long {
+		t.Fatalf("a %d character line: %v %v", maxJournalIntro, got, bad)
+	}
+	if _, bad = checkFrame(Frame{JournalIntro: long + "a"}); !strings.Contains(bad["frame.journal_intro"], "160") {
+		t.Fatalf("one too many: %v", bad)
+	}
+	if d := SiteDefaults.Frame.JournalIntro; d == "" || len([]rune(d)) > maxJournalIntro {
+		t.Fatalf("default %q", d)
+	}
+}
