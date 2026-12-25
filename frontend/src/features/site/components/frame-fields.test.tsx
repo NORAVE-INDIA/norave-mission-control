@@ -15,7 +15,7 @@ describe("New store words", () => {
     const { container } = render(<FrameFields values={blank} errors={{}} disabled={false} onChange={() => {}} defaults={{ ...blank, dock_offers: "Deals", delivery_read: "Read in full", preorder_promise: "Paid in full today. If the batch is not made, every rupee comes back to you." }} />);
     const shown = [...container.querySelectorAll("[data-site-field]")].map((el) => el.getAttribute("data-site-field"));
     expect(shown.sort()).toEqual(FRAME_KEYS.map((k) => `frame.${k}`).sort());
-    for (const g of ["Dock and search", "Home page", "Notes on a piece", "Product page, Delivery and returns"]) expect(screen.getByRole("group", { name: g })).toBeInTheDocument();
+    for (const g of ["Dock and search", "Home page", "Notes on a piece", "Product page, Delivery and returns", "Pre-orders", "Journal"]) expect(screen.getByRole("group", { name: g })).toBeInTheDocument();
     expect(screen.getByLabelText("Deals button")).toHaveAttribute("placeholder", "Deals");
     expect(screen.getByLabelText("Words before the links")).toHaveAttribute("placeholder", "Read in full");
   });
