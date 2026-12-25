@@ -85,7 +85,8 @@ var SiteDefaults = Defaults{
 		Delivery1: "Packed by hand, sent with care", Delivery2: "Pre-orders leave on the date shown",
 		Delivery3: "Tracked to your door, step by step", Delivery4: "Refunds return the way you paid", DeliveryRead: "Read in full",
 		// The pre-order promise (U6): pre-orders are paid in full, and calling a batch off refunds every order first.
-		PreorderPromise: "Paid in full today. If the batch is not made, every rupee comes back to you."},
+		PreorderPromise: "Paid in full today. If the batch is not made, every rupee comes back to you.",
+		JournalIntro:    "How to choose, wear and care for western pieces, and the stories behind them."},
 	Home: HomeWords{
 		Eyebrow:  "ESTD 2026",
 		Headline: "Western wear, quietly made.",

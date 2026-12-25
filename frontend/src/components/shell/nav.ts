@@ -148,7 +148,7 @@ export const NAV: NavGroup[] = [
           { title: "Visit counting notice", id: "notice", keywords: ["cookies", "consent"] },
           { title: "Notify me words", id: "notify", keywords: ["coming soon"] },
           { title: "Checkout words", id: "checkout", keywords: ["pay", "reassurance"] },
-          { title: "New store words", id: "frame", keywords: ["dock", "deals", "search bar", "placeholder", "promise", "free delivery", "size exchange", "refund", "few left", "offer ends", "delivery and returns", "pre-order promise", "money back"] },
+          { title: "New store words", id: "frame", keywords: ["dock", "deals", "search bar", "placeholder", "promise", "free delivery", "size exchange", "refund", "few left", "offer ends", "delivery and returns", "pre-order promise", "money back", "journal line"] },
           { title: "Menu", id: "menu", keywords: ["navigation", "links"] },
           { title: "Home page", id: "home", keywords: ["hero", "photograph"] },
           { title: "Footer", id: "footer", keywords: ["social links"] },

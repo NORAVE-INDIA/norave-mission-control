@@ -118,6 +118,7 @@ var SiteFields = []Field{
 	{Key: "frame_delivery_4", Label: "New store, delivery and returns line 4", Kind: KindText},
 	{Key: "frame_delivery_read", Label: "New store, delivery and returns link words", Kind: KindText},
 	{Key: "frame_preorder_promise", Label: "Pre-order promise line", Kind: KindText},
+	{Key: "frame_journal_intro", Label: "Journal, line under its title", Kind: KindText},
 	{Key: "checkout_lede", Label: "Checkout, line under the title", Kind: KindText},
 	{Key: "checkout_note1_title", Label: "Checkout, reassurance 1 title", Kind: KindText},
 	{Key: "checkout_note1_line", Label: "Checkout, reassurance 1 line", Kind: KindText},

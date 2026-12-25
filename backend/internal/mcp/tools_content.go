@@ -71,8 +71,10 @@ func sectionsArg(args map[string]any) ([]map[string]any, bool, error) {
 
 var savePageCard = Card{
 	Name: "save_page", Title: "Save a page", Part: "Store content", Kind: Draft, Perm: auth.PermContentEdit,
-	Does:    "Saves one store page into the site's draft: its title, whether it is hidden, its search title and description, its sections and its Journal story, or makes a new page at a new address. slug home saves the home page's sections.",
-	When:    "Read the page with get_site part page first and send back only what changes; sections replace the page's sections in the order given. Use publish_site afterwards to make it live.",
+	Does: "Saves one store page into the site's draft: its title, whether it is hidden, its search title and description, its sections and its Journal story, or makes a new page at a new address. slug home saves the home page's sections.",
+	When: "Read the page with get_site part page first and send back only what changes; sections replace the page's sections in the order given. Use publish_site afterwards to make it live. " +
+		"To write a new Journal story: find its photographs with get_media or add them with upload_photo and finish_upload, then send a new slug with title, story true, excerpt, cover_id, cover_alt, seo_title, seo_description and sections. " +
+		"To change a story, send its slug and only the parts that change.",
 	Returns: "the saved draft's revision and whether the site has unpublished changes.",
 	Rules:   "Store text is Markdown. Run check_words on every text first. A section keeps its id; a new section is sent without one.",
 	Next:    "Tell the person it is saved as a draft, and offer publish_site.",
@@ -83,7 +85,7 @@ var savePageCard = Card{
 		"hidden":          map[string]any{"type": "boolean", "description": "true hides the page from the store."},
 		"seo_title":       text("The search title; check_words kind seo_title checks its length.", 120),
 		"seo_description": text("The search description; check_words kind seo_description checks its length.", 300),
-		"sections":        map[string]any{"type": "array", "items": map[string]any{"type": "object"}, "maxItems": 40, "description": "The page's sections in order, each as get_site returns it; leave out to keep them."},
+		"sections":        map[string]any{"type": "array", "items": map[string]any{"type": "object"}, "maxItems": 40, "description": "The page's sections in order, each as get_site returns it; leave out to keep them. The ones a story uses: {type: text, heading, body (Markdown, up to 2,000 letters), align: left}, {type: photo, asset_id, alt, caption} and {type: featured, product_slug} for one piece from the store."},
 		"story":           map[string]any{"type": "boolean", "description": "true shows the page as a story on the store's Journal (/journal) too, false takes it off the Journal and keeps its cover and excerpt."},
 		"story_date":      text("The story's day as YYYY-MM-DD, today or earlier; left out, publishing it the first time sets the day.", 10),
 		"excerpt":         text("Up to 200 letters of plain text under the story on the Journal; without it the search description shows.", 300),
@@ -206,7 +208,7 @@ var siteWordParts = []string{"footer", "announcement", "notice", "notify", "chec
 
 var updateSiteCard = Card{
 	Name: "update_site", Title: "Change site words and settings", Part: "Store content", Kind: Draft, Perm: auth.PermContentEdit,
-	Does:    "Saves one part of the site into its draft, from footer to redirects (the list in part). Theme holds the greys and the new store's highlight (red or ink); design is which store people see (current, team or everyone), moved only by owners and admins; frame is the new store's dock and search words, plus the piece notes every store shows (few left, how many left with {count}, when an offer ends with {date}) and the new product page's Delivery and returns lines (delivery_1 to delivery_4, delivery_read), and the pre-order promise under Reserve yours and in checkout's Pay step (preorder_promise, up to 120 characters). Opening or closing the store is set_store_mode, for owners only.",
+	Does:    "Saves one part of the site into its draft, from footer to redirects (the list in part). Theme holds the greys and the new store's highlight (red or ink); design is which store people see (current, team or everyone), moved only by owners and admins; frame is the new store's dock and search words, plus the piece notes every store shows (few left, how many left with {count}, when an offer ends with {date}) and the new product page's Delivery and returns lines (delivery_1 to delivery_4, delivery_read), and the pre-order promise under Reserve yours and in checkout's Pay step (preorder_promise, up to 120 characters), and the line under the Journal's title (journal_intro, up to 160). Opening or closing the store is set_store_mode, for owners only.",
 	When:    "Read the part with get_site first, change only what was asked, and send the whole part back. Pages and the home page use save_page. Use publish_site to make it live.",
 	Returns: "the saved draft's revision and whether the site has unpublished changes.",
 	Rules:   "Store text is Markdown with links only to store paths or https. Run check_words on every text first.",

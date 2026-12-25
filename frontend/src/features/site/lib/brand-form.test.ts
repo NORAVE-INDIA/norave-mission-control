@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { goodPhone, sameBrand, toBrandBody, validateBrand, type BrandValues } from "./brand-form";
 
-const blank: BrandValues = { name: "NORAVE", tagline: "", email: "", phone: "", hours: "", officer: { name: "", designation: "", email: "", phone: "" }, fonts: { heading: "house", body: "inter" }, theme: { greys: "neutral", accent: "red" }, design: "current", frame: { dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "", promise_1: "", promise_2: "", promise_3: "", code_arrived: "", stock_low: "", stock_left: "", offer_ends: "", delivery_1: "", delivery_2: "", delivery_3: "", delivery_4: "", delivery_read: "", preorder_promise: "" }, seo: { title: "NORAVE", template: "%s | NORAVE", description: "", aiTrainingOff: false, feedOff: false }, mode: { state: "open", title: "", body: "" } };
+const blank: BrandValues = { name: "NORAVE", tagline: "", email: "", phone: "", hours: "", officer: { name: "", designation: "", email: "", phone: "" }, fonts: { heading: "house", body: "inter" }, theme: { greys: "neutral", accent: "red" }, design: "current", frame: { dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "", promise_1: "", promise_2: "", promise_3: "", code_arrived: "", stock_low: "", stock_left: "", offer_ends: "", delivery_1: "", delivery_2: "", delivery_3: "", delivery_4: "", delivery_read: "", preorder_promise: "", journal_intro: "" }, seo: { title: "NORAVE", template: "%s | NORAVE", description: "", aiTrainingOff: false, feedOff: false }, mode: { state: "open", title: "", body: "" } };
 
 describe("brand and contact form", () => {
   it("accepts a name alone, and a full set of details", () => {
@@ -45,7 +45,8 @@ describe("brand and contact form", () => {
   });
 
   it("lets the pre-order promise run to 120 characters while the other words keep 40 (U6)", () => {
-    expect(validateBrand({ ...blank, frame: { ...blank.frame, preorder_promise: "a".repeat(120) } })).toEqual({});
+    expect(validateBrand({ ...blank, frame: { ...blank.frame, preorder_promise: "a".repeat(120), journal_intro: "a".repeat(160) } })).toEqual({});
+    expect(validateBrand({ ...blank, frame: { ...blank.frame, journal_intro: "a".repeat(161) } })["frame.journal_intro"]).toMatch(/160 char/);
     expect(validateBrand({ ...blank, frame: { ...blank.frame, preorder_promise: "a".repeat(121) } })["frame.preorder_promise"]).toMatch(/120 characters/);
     expect(validateBrand({ ...blank, frame: { ...blank.frame, stock_low: "a".repeat(41) } })["frame.stock_low"]).toMatch(/40 characters/);
   });

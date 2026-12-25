@@ -9,9 +9,11 @@ import { toModeState, validateMode, type ModeValues } from "./mode-form";
 
 /** The longest new store frame word, as the server and the store keep it (backend internal/site/frame.go). */
 export const FRAME_MAX = 40;
-export const FRAME_KEYS = ["dock_home", "dock_offers", "dock_bag", "search_label", "search_placeholder", "promise_1", "promise_2", "promise_3", "code_arrived", "stock_low", "stock_left", "offer_ends", "delivery_1", "delivery_2", "delivery_3", "delivery_4", "delivery_read", "preorder_promise"] as const;
-/** Each word's limit, as the server checks it: the pre-order promise (U6) is a whole sentence. */
-export const frameMax = (k: (typeof FRAME_KEYS)[number]) => (k === "preorder_promise" ? 120 : FRAME_MAX);
+export const FRAME_KEYS = ["dock_home", "dock_offers", "dock_bag", "search_label", "search_placeholder", "promise_1", "promise_2", "promise_3", "code_arrived", "stock_low", "stock_left", "offer_ends", "delivery_1", "delivery_2", "delivery_3", "delivery_4", "delivery_read", "preorder_promise", "journal_intro"] as const;
+/** The whole sentences among the words, and their limits as the server checks them: the pre-order promise (U6) and the Journal's line (R5). */
+const SENTENCES: Partial<Record<(typeof FRAME_KEYS)[number], number>> = { preorder_promise: 120, journal_intro: 160 };
+export const isSentence = (k: (typeof FRAME_KEYS)[number]) => k in SENTENCES;
+export const frameMax = (k: (typeof FRAME_KEYS)[number]) => SENTENCES[k] ?? FRAME_MAX;
 
 /** The note words' blanks the store fills in, and what goes there (backend internal/site/frame.go frameBlanks). */
 const FRAME_BLANKS = [
