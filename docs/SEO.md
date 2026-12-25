@@ -22,13 +22,16 @@ The store reads the material from the product's Details: the first row named Mat
 
 ## The Journal (R5)
 
-- **Where:** the page editor, the Journal card: a switch, the cover, the date and an excerpt of up to 200 letters. The Pages list marks a story "Journal".
+- **Where:** the page editor, the Journal card: a switch, the cover, the date and an excerpt of up to 200 letters. In Pages the stories have their own group, Journal, newest first with their day.
 - **How it is kept:** `story` on the page inside the site document (`internal/site/pages_story.go`), so there is no migration, and drafts, history, copies and a restore carry it. A page that never was a story stores nothing new. Switched off, the words are kept.
 - **The date:** left empty, the first publish sets that day (IST). A day to come is refused.
 - **Before publishing:** a story shown on the store needs a cover and its description (`STORY_COVER_MISSING`, `STORY_COVER_ALT_MISSING`). The excerpt is optional; the store then shows the search description.
 - **Changing the photo** (24 Dec 2026): a newly chosen photo brings its own description from Media, or an empty box when it has none, never the last photo's words. Moving only the focus point keeps the words. This is the same for every photo section and the home photo.
 - **The cover is a photo section**, so the media library counts it as in use and publishing refreshes its address.
 - **Links:** `/journal` is accepted and offered in the page picker only while a story is on the store. "journal" cannot be a page's own address.
+- **The line under its title** (26 Dec 2026): Site, Words, New store words, Journal: `frame.journal_intro`, up to 160 letters, with a default, Restore and the AI menu. Pages links to it. `update_site` takes it over MCP.
+- **Photo previews** (26 Dec 2026): under a chosen photo the editor shows, small, how the store cuts it (a photo on a phone and on a computer, a portrait, a story's cover) and follows the focus point. A photo inside a story says it is shown whole. The shapes are kept in `section-image-field.tsx`; change them there when the store's shapes change.
+- **Page rows are links** (26 Dec 2026): the row itself is the link. A button's link stretched over a row loses taps, because pressing the button moves its tap area.
 - **Who:** `content.edit` (owners, admins, editors). The others read it.
 - **MCP:** `save_page` takes `story`, `story_date`, `excerpt`, `cover_id` and `cover_alt`. A new `cover_id` drops the old photo's description, so a new one must be given.
 
