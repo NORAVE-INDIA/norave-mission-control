@@ -141,7 +141,8 @@ CREATE TABLE commerce.customer_profiles (
   gender text,
   picture text,
   photo bytea,
-  updated_at timestamp with time zone
+  updated_at timestamp with time zone,
+  home_app jsonb
 );
 
 CREATE TABLE commerce.customer_visitors (

@@ -35,11 +35,12 @@ export function AppFields({ values, errors, disabled, onChange, defaults, canRes
       <div className="flex min-h-11 items-center gap-3 sm:min-h-9">
         <Switch id={`${base}-on`} data-site-field="app" checked={values.on} disabled={disabled} onCheckedChange={(on) => onChange({ ...values, on })} aria-label="Offer the Home Screen app on the store" />
         <label htmlFor={`${base}-on`} className="text-sm text-pretty text-foreground">
-          {values.on ? "Shown to shoppers, with a link in the footer" : "Hidden. Icons already added keep working."}
+          <Reveal show={values.on}>Shown to shoppers, with a link in the footer</Reveal>
+          <Reveal show={!values.on}>Hidden. Icons already added keep working.</Reveal>
         </label>
       </div>
       {canRestore ? null : <p className="text-sm text-muted-foreground">Only owners, admins and editors change this.</p>}
-      {errors.app ? <p role="alert" className="text-sm text-danger">{errors.app}</p> : null}
+      <div role="alert" className="text-sm text-danger empty:hidden"><Reveal show={Boolean(errors.app)}>{errors.app}</Reveal></div>
       {APP_GROUPS.map((g) => {
         const wrong = g.words.some(({ key }) => errors[`app.${key}`]);
         const shown = wrong || open.includes(g.id);
