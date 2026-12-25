@@ -34,7 +34,8 @@ type PickerProps = {
   exclude?: readonly string[];
   confirmLabel?: string;
   /** Asset ids in the order they were picked. */
-  onPick: (assetIds: string[]) => void;
+  /** `alt` is the first photograph's description in the library, empty when it has none or is no longer in view. */
+  onPick: (assetIds: string[], alt: string) => void;
 };
 
 type TileProps = { item: MediaSummary; order: number; added: boolean; blocked: boolean; onToggle: (id: string) => void };
@@ -164,7 +165,7 @@ function PickerBody({ multiple, max, exclude, confirmLabel, onPick, onClose }: O
           <Button type="button" variant="outline" className="h-11 px-4 sm:h-9" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="button" className="h-11 px-4 sm:h-9" disabled={picked.length === 0} onClick={() => { onPick(picked); onClose(); }}>
+          <Button type="button" className="h-11 px-4 sm:h-9" disabled={picked.length === 0} onClick={() => { onPick(picked, data?.items.find((i) => i.id === picked[0])?.alt_text ?? ""); onClose(); }}>
             {confirmLabel ?? (multiple ? "Add images" : "Use this image")}
           </Button>
         </div>

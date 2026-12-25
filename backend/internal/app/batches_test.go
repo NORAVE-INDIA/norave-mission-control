@@ -2,19 +2,17 @@ package app_test
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/joho/godotenv"
 )
 
 // storeDB connects as the store's migrator (from the store's own .env), which may write store orders; nil when the
 // store's .env is not there, so the checks that need store orders are left out.
 func storeDB(t *testing.T) *pgx.Conn {
 	t.Helper()
-	env, err := godotenv.Read(filepath.Join("..", "..", "..", "..", "norave-store", "backend", ".env"))
+	env, err := readStoreEnv()
 	if err != nil || env["MIGRATION_DATABASE_URL"] == "" {
 		return nil
 	}

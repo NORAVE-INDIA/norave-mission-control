@@ -4,12 +4,10 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/joho/godotenv"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
@@ -23,7 +21,7 @@ import (
 // never deleted), its request closed and its booking removed.
 func TestReturnPickupHTTP(t *testing.T) {
 	e := newEnv(t)
-	storeEnv, err := godotenv.Read(filepath.Join("..", "..", "..", "..", "norave-store", "backend", ".env"))
+	storeEnv, err := readStoreEnv()
 	if err != nil || storeEnv["MIGRATION_DATABASE_URL"] == "" {
 		t.Skip("the store's .env is needed to make a delivered order")
 	}

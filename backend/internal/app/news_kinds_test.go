@@ -2,12 +2,10 @@ package app_test
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/joho/godotenv"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 )
@@ -53,7 +51,7 @@ func TestNewsStockLowCrossesTheLineOnce(t *testing.T) {
 // and is a Blinking Dot; one that left two days ago is neither.
 func TestNewsParcelLongOnTheRoad(t *testing.T) {
 	e := newEnv(t)
-	storeEnv, err := godotenv.Read(filepath.Join("..", "..", "..", "..", "norave-store", "backend", ".env"))
+	storeEnv, err := readStoreEnv()
 	if err != nil || storeEnv["MIGRATION_DATABASE_URL"] == "" {
 		t.Skip("the store's .env is needed to make test orders")
 	}

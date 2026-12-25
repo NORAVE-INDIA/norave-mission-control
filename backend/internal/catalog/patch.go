@@ -53,6 +53,26 @@ func sellStateName(s string) string {
 	return ""
 }
 
+// Who a product is for (R4). Google Shopping asks it of every product; men is the start.
+const (
+	MadeForMen      = "men"
+	MadeForWomen    = "women"
+	MadeForEveryone = "everyone"
+)
+
+// madeForName is the plain name of who a product is for, for the changes view.
+func madeForName(s string) string {
+	switch s {
+	case MadeForMen:
+		return "Men"
+	case MadeForWomen:
+		return "Women"
+	case MadeForEveryone:
+		return "Everyone"
+	}
+	return ""
+}
+
 // ProductPatch is the body of PATCH /products/{id}. Every key except version is optional.
 // To add a product field: add it here, to productEdit, to textRules (or the number part of apply), to
 // editFields, to editFromRow and to params.
@@ -91,6 +111,8 @@ type ProductPatch struct {
 	FitNote     Field[string] `json:"fit_note"`
 	// Pairs (U4): the Wear it with picks, product ids in the order the store shows them.
 	Pairs Field[[]string] `json:"pairs"`
+	// MadeFor (R4): men, women or everyone.
+	MadeFor Field[string] `json:"made_for"`
 }
 
 // productEdit is the working copy of a product's editable fields. Empty text means not set. The json names are
@@ -132,6 +154,8 @@ type productEdit struct {
 	FitNote     string `json:"fit_note"`
 	// Pairs (U4): the Wear it with picks, always a list.
 	Pairs []string `json:"pairs"`
+	// MadeFor (R4): men, women or everyone, never empty.
+	MadeFor string `json:"made_for"`
 }
 
 func percentOf(bp *int32) *int {
@@ -159,7 +183,7 @@ func editFromRow(r dbq.CatalogProduct) productEdit {
 		CareEmail: deref(r.CareEmail), UsesSize: r.UsesSize, UsesColour: r.UsesColour, LookbookEnabled: r.LookbookEnabled, SellState: r.SellState,
 		GSTRate: percentOf(r.GstRateBp), GSTOver: percentOf(r.GstOverRateBp), NetCount: intOf(r.NetQuantityCount), BandLimit: r.GstBandLimitPaise,
 		Details: detailsOf(r.Details), Questions: questionsOf(r.Questions), SizeChartID: deref(r.SizeChartID), FitNote: r.FitNote,
-		Pairs: listOf(r.Pairs),
+		Pairs: listOf(r.Pairs), MadeFor: r.MadeFor,
 	}
 	if r.MadeOn.Valid {
 		e.MadeMonth = r.MadeOn.Time.Format("2006-01")
@@ -198,7 +222,7 @@ func (e productEdit) params(id string) dbq.UpdateProductParams {
 		MadeOn: madeOn, MadeKind: nilIfEmpty(e.MadeKind), CareName: nilIfEmpty(e.CareName), CarePhone: nilIfEmpty(e.CarePhone),
 		CareEmail: nilIfEmpty(e.CareEmail), LookbookEnabled: e.LookbookEnabled, SellState: e.SellState,
 		Details: storyJSON(e.Details), Questions: storyJSON(e.Questions), SizeChartID: nilIfEmpty(e.SizeChartID), FitNote: e.FitNote,
-		Pairs: listOf(e.Pairs),
+		Pairs: listOf(e.Pairs), MadeFor: e.MadeFor,
 	}
 }
 
@@ -238,6 +262,7 @@ var editFields = []struct {
 	{"size_chart_id", func(e *productEdit) any { return e.SizeChartID }},
 	{"fit_note", func(e *productEdit) any { return e.FitNote }},
 	{"pairs", func(e *productEdit) any { return listOf(e.Pairs) }},
+	{"made_for", func(e *productEdit) any { return e.MadeFor }},
 }
 
 // diffEdits returns the changed fields before and after, for the audit row.
@@ -302,6 +327,8 @@ var textRules = []textRule[ProductPatch, productEdit]{
 		}},
 	{key: "sell_state", sent: func(p *ProductPatch) Field[string] { return p.SellState }, dst: func(e *productEdit) *string { return &e.SellState }, max: 10, required: true,
 		check: oneOf("Choose Notify me, Pre-order or Ready to ship.", SellNotify, SellPreorder, SellReady)},
+	{key: "made_for", sent: func(p *ProductPatch) Field[string] { return p.MadeFor }, dst: func(e *productEdit) *string { return &e.MadeFor }, max: 10, required: true,
+		check: oneOf("Choose Men, Women or Everyone.", MadeForMen, MadeForWomen, MadeForEveryone)},
 	{key: "seo_title", sent: func(p *ProductPatch) Field[string] { return p.SEOTitle }, dst: func(e *productEdit) *string { return &e.SEOTitle }, max: 70},
 	{key: "seo_description", sent: func(p *ProductPatch) Field[string] { return p.SEODescription }, dst: func(e *productEdit) *string { return &e.SEODescription }, max: 160},
 	{key: "hsn_code", sent: func(p *ProductPatch) Field[string] { return p.HSNCode }, dst: func(e *productEdit) *string { return &e.HSN }, max: 8,

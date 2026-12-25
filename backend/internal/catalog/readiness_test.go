@@ -131,3 +131,37 @@ func TestReadinessDetailsAreAWarningOnly(t *testing.T) {
 		t.Fatalf("a product without details gets one warning in its own section, got %v", items)
 	}
 }
+
+// R4: Google refuses a main photo under its minimum. What counts is the copy the store sends (the widest 4 by 5 cut,
+// else the uncropped one), because the saved copies step down: a photo 600 wide is only sent 320 wide.
+func TestReadinessSmallPhotoForGoogle(t *testing.T) {
+	size := func(ratio string, w, h int) string {
+		return `{"ratio":"` + ratio + `","width":` + itoa(w) + `,"height":` + itoa(h) + `,"key":"k"}`
+	}
+	tests := []struct {
+		name, variants string
+		small          bool
+	}{
+		{"large enough", `[` + size("4x5", 320, 400) + `,` + size("4x5", 640, 800) + `]`, false},
+		{"only the smallest copy", `[` + size("4x5", 320, 400) + `,` + size("orig", 640, 480) + `]`, true},
+		{"exactly the minimum", `[` + size("orig", 500, 500) + `]`, false},
+		{"one side short", `[` + size("orig", 960, 499) + `]`, true},
+		{"no copies known", `[]`, false},
+		{"not readable", `nope`, false},
+	}
+	for _, tt := range tests {
+		if got := smallForGoogle([]byte(tt.variants)); got != tt.small {
+			t.Errorf("%s: %v", tt.name, got)
+		}
+	}
+	p := completeProduct()
+	p.Images = []Image{{AssetID: "a", SmallForGoogle: true}, {AssetID: "b"}}
+	got := Readiness(p)
+	if len(got) != 1 || got[0].Code != "SMALL_PHOTO" || got[0].Level != "warning" || got[0].Section != "images" {
+		t.Errorf("a small first photo is one reminder on Images: %v", got)
+	}
+	p.Images = []Image{{AssetID: "b"}, {AssetID: "a", SmallForGoogle: true}}
+	if got := Readiness(p); len(got) != 0 {
+		t.Errorf("only the first photo counts: %v", got)
+	}
+}

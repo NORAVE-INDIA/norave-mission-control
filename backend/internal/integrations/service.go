@@ -256,7 +256,8 @@ func cleanValue(raw string, spaces bool) (string, string) {
 // so four characters never give away a large part of it.
 func hintOf(value string) *string {
 	runes := []rune(value)
-	if len(runes) < 16 {
+	// A key file ends the same way for everyone, so its tail says nothing.
+	if len(runes) < 16 || runes[0] == '{' {
 		return nil
 	}
 	tail := string(runes[len(runes)-4:])
@@ -284,6 +285,9 @@ func (s *Service) Save(ctx context.Context, actor Actor, key string, typed map[s
 		if f.Squash {
 			raw = strings.ReplaceAll(raw, " ", "")
 		}
+		if in.Key == GoogleSearchKey {
+			raw = oneLine(raw)
+		}
 		v, why := cleanValue(raw, f.Spaces)
 		switch {
 		case why == "TOO_LARGE":
@@ -292,6 +296,8 @@ func (s *Service) Save(ctx context.Context, actor Actor, key string, typed map[s
 			bad[k] = why
 		case (in.Key == RazorpayKey || s.isRazorpay(in.Key)) && k == "key_id" && v != "" && RazorpayMode(v) == "":
 			bad[k] = "A Razorpay key ID starts with rzp_test_ or rzp_live_."
+		case in.Key == GoogleSearchKey && v != "" && !isKeyFile(v):
+			bad[k] = "This is not a service account key. Copy everything in the file Google downloaded, from the first { to the last }."
 		case v != "":
 			changes[k] = v
 		}

@@ -19,6 +19,8 @@ type Image struct {
 	ThumbURL   string `json:"thumb_url"`
 	AltText    string `json:"alt_text"`
 	Position   int    `json:"position"`
+	// SmallForGoogle is true when the copy the store sends to Google Shopping is under its minimum, for Readiness (R4).
+	SmallForGoogle bool `json:"-"`
 }
 
 // Look is one look of the runway lookbook: a see-through picture of the model wearing the product, and the
@@ -137,7 +139,8 @@ type Product struct {
 	Questions          []Question        `json:"questions"`
 	SizeChartID        *string           `json:"size_chart_id"`
 	FitNote            string            `json:"fit_note"`
-	Pairs              []PairPick        `json:"pairs"` // Wear it with (U4), in the store's order
+	Pairs              []PairPick        `json:"pairs"`    // Wear it with (U4), in the store's order
+	MadeFor            string            `json:"made_for"` // men, women or everyone (R4)
 	Version            int               `json:"version"`
 	FirstPublishedAt   *time.Time        `json:"first_published_at"`
 	PublishedVersion   int               `json:"published_version"`

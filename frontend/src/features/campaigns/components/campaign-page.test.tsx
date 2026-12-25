@@ -134,6 +134,7 @@ describe("a campaign on its own page", () => {
     await user.click(screen.getByRole("button", { name: "Delete" }));
     await user.click(await screen.findByRole("button", { name: "Delete campaign" }));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/campaigns"));
+    await waitFor(() => expect(screen.queryByText("Delete Winter Barn?")).not.toBeInTheDocument());
     expect(calls.find((c) => c.init.method === "DELETE")?.url).toMatch(/\/v1\/campaigns\/c1\?version=3$/);
   });
 

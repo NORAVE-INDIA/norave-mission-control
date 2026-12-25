@@ -18,7 +18,8 @@ type Props = {
   taken: readonly string[];
   pending: boolean;
   error: string | null;
-  onCreate: (title: string, slug: string) => void;
+  /** done closes the form and clears it, once the page is made. */
+  onCreate: (title: string, slug: string, done: () => void) => void;
 };
 
 /** Pages most houses need, one tap to start (E8d). Only the title and address: the words are the team's own. */
@@ -40,18 +41,19 @@ export function NewPageDialog({ open, onOpenChange, taken, pending, error, onCre
   const titleError = tried && !title.trim() ? "Give the page a title." : tried && [...title.trim()].length > LIMITS.pageTitle ? `Keep the title to ${LIMITS.pageTitle} characters or fewer.` : undefined;
   const addressError = tried ? (slugError(slug, taken) ?? undefined) : undefined;
   const starts = STARTS.filter((s) => !taken.includes(s.slug));
+  const change = (o: boolean) => {
+    onOpenChange(o);
+    if (!o) {
+      setTitle("");
+      setSlug("");
+      setEdited(false);
+      setTried(false);
+    }
+  };
   return (
     <FormModal
       open={open}
-      onOpenChange={(o) => {
-        onOpenChange(o);
-        if (!o) {
-          setTitle("");
-          setSlug("");
-          setEdited(false);
-          setTried(false);
-        }
-      }}
+      onOpenChange={change}
       title="New page"
       description="It starts hidden from the store. Add its sections, then publish."
       submitLabel="Create page"
@@ -61,7 +63,7 @@ export function NewPageDialog({ open, onOpenChange, taken, pending, error, onCre
       onSubmit={() => {
         setTried(true);
         if (!title.trim() || [...title.trim()].length > LIMITS.pageTitle || slugError(slug, taken)) return;
-        onCreate(title.trim(), slug.trim());
+        onCreate(title.trim(), slug.trim(), () => change(false));
       }}
     >
       {starts.length > 0 && (

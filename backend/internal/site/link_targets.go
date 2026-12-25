@@ -39,7 +39,7 @@ func (s *Service) LinkTargets(ctx context.Context) ([]LinkTarget, error) {
 }
 
 // linkTargets puts the list together: the fixed pages first (All categories only when a category is on the store,
-// Contact only when it has details), then the content pages that are not hidden, the categories, then the products.
+// Contact only when it has details, the Journal only with a story), then the content pages that are not hidden, the categories, then the products.
 func linkTargets(payload map[string]any, cols []dbq.LinkCollectionsRow, prods []dbq.LinkProductsRow, thumb func([]byte) *string) []LinkTarget {
 	out := []LinkTarget{{Kind: "page", Label: "Home", Href: "/"}, {Kind: "page", Label: "Shop", Href: "/shop"}}
 	if len(cols) > 0 {
@@ -49,7 +49,11 @@ func linkTargets(payload map[string]any, cols []dbq.LinkCollectionsRow, prods []
 	if contactOf(payload).hasPage() {
 		out = append(out, LinkTarget{Kind: "page", Label: "Contact", Href: "/contact"})
 	}
-	for _, p := range pagesOf(payload).List {
+	doc := pagesOf(payload)
+	if hasStories(doc) {
+		out = append(out, LinkTarget{Kind: "page", Label: "Journal", Href: "/journal"})
+	}
+	for _, p := range doc.List {
 		if p.Hidden || p.Slug == "" {
 			continue
 		}
@@ -110,8 +114,8 @@ func LiveLinkProblems(ctx context.Context, q *dbq.Queries) ([]Item, error) {
 
 // pagesFor is how a payload's links are judged: its contact page and content pages, and the database for the rest.
 func pagesFor(q *dbq.Queries, payload map[string]any) pages {
-	c := contactOf(payload)
-	return pages{q: q, contact: c.hasPage(), officer: c.Grievance.Email != "", slugs: liveSlugs(pagesOf(payload))}
+	c, doc := contactOf(payload), pagesOf(payload)
+	return pages{q: q, contact: c.hasPage(), officer: c.Grievance.Email != "", slugs: liveSlugs(doc), journal: hasStories(doc)}
 }
 
 // linkProblems runs the link checks of readinessOf over one site payload and keeps only the broken links.

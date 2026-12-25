@@ -11,10 +11,10 @@ import (
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 )
 
-// QA accounts (@qa.invalid) work on development and staging, never on production.
+// QA accounts (@qa.invalid) work on development only, never on staging or production.
 // These tests run the same database through routers built for each environment.
-// A QA account must work on development and staging and look like a person who
-// does not exist on production, while real accounts behave the same on all.
+// A QA account must work on development and look like a person who
+// does not exist anywhere else, while real accounts behave the same on all.
 
 // envBrowser is a browser that talks to a router built for the named
 // environment over the same database.
@@ -222,20 +222,12 @@ func TestQAPasswordResetIsRefusedOnProduction(t *testing.T) {
 	}
 }
 
-func TestQAAccountWorksOnStaging(t *testing.T) {
+// Staging answers from the internet, so a QA account looks like a person who does not exist there too.
+func TestQAAccountRefusedOnStaging(t *testing.T) {
 	e := newEnv(t)
 	qa := e.qaJoin(auth.RoleOwner)
 	b := e.envBrowser("staging")
-	if r := b.get("/v1/auth/session"); r.code != 401 {
-		t.Fatalf("a visitor on staging: %d", r.code)
-	}
-	if r := b.post("/v1/auth/login", loginBody(qa.email, testPassword, goodTurnstile)); r.code != 200 {
-		t.Fatalf("a QA account must sign in on staging: %d %s", r.code, r.body)
-	}
-	if r := b.post("/v1/auth/login/2fa", map[string]string{"code": e.nextCode(qa)}); r.code != 200 {
-		t.Fatalf("a QA account 2fa on staging: %d %s", r.code, r.body)
-	}
-	if r := b.get("/v1/auth/session"); r.code != 200 || r.str("user", "email") != qa.email {
-		t.Fatalf("a QA session on staging: %d %s", r.code, r.body)
+	if r := b.post("/v1/auth/login", loginBody(qa.email, testPassword, goodTurnstile)); r.code != 401 || r.errCode() != "INVALID_CREDENTIALS" {
+		t.Fatalf("a QA account on staging: %d %s", r.code, r.body)
 	}
 }

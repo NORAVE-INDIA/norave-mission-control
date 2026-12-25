@@ -71,7 +71,7 @@ func sectionsArg(args map[string]any) ([]map[string]any, bool, error) {
 
 var savePageCard = Card{
 	Name: "save_page", Title: "Save a page", Part: "Store content", Kind: Draft, Perm: auth.PermContentEdit,
-	Does:    "Saves one store page into the site's draft: its title, whether it is hidden, its search title and description, and its sections, or makes a new page at a new address. slug home saves the home page's sections.",
+	Does:    "Saves one store page into the site's draft: its title, whether it is hidden, its search title and description, its sections and its Journal story, or makes a new page at a new address. slug home saves the home page's sections.",
 	When:    "Read the page with get_site part page first and send back only what changes; sections replace the page's sections in the order given. Use publish_site afterwards to make it live.",
 	Returns: "the saved draft's revision and whether the site has unpublished changes.",
 	Rules:   "Store text is Markdown. Run check_words on every text first. A section keeps its id; a new section is sent without one.",
@@ -84,6 +84,11 @@ var savePageCard = Card{
 		"seo_title":       text("The search title; check_words kind seo_title checks its length.", 120),
 		"seo_description": text("The search description; check_words kind seo_description checks its length.", 300),
 		"sections":        map[string]any{"type": "array", "items": map[string]any{"type": "object"}, "maxItems": 40, "description": "The page's sections in order, each as get_site returns it; leave out to keep them."},
+		"story":           map[string]any{"type": "boolean", "description": "true shows the page as a story on the store's Journal (/journal) too, false takes it off the Journal and keeps its cover and excerpt."},
+		"story_date":      text("The story's day as YYYY-MM-DD, today or earlier; left out, publishing it the first time sets the day.", 10),
+		"excerpt":         text("Up to 200 letters of plain text under the story on the Journal; without it the search description shows.", 300),
+		"cover_id":        text("The id of the story's cover photograph in Media; a story needs one before publishing.", 60),
+		"cover_alt":       text("What the cover shows, for people who cannot see it; a story needs it before publishing.", 200),
 	}),
 	Covers: []string{"GET /site", "PUT /site/draft"},
 	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
@@ -144,9 +149,41 @@ var savePageCard = Card{
 			if hasSections {
 				page["sections"] = sections
 			}
+			setStory(page, args)
 		}
 		return saveDraft(ctx, s, view, map[string]any{"pages": pages})
 	},
+}
+
+// setStory puts the Journal arguments that were sent on a page, keeping what it had for the rest.
+func setStory(page, args map[string]any) {
+	story, _ := page["story"].(map[string]any)
+	if story == nil {
+		story = map[string]any{"on": false}
+	}
+	cover, _ := story["cover"].(map[string]any)
+	if cover == nil {
+		cover = map[string]any{}
+	}
+	sent := false
+	set := func(into map[string]any, key, arg string) {
+		if v, ok := args[arg]; ok {
+			into[key], sent = v, true
+		}
+	}
+	set(story, "on", "story")
+	set(story, "date", "story_date")
+	set(story, "excerpt", "excerpt")
+	if id, ok := args["cover_id"]; ok && id != cover["asset_id"] {
+		// The old photograph's description and focus point say nothing true about a new one.
+		cover = map[string]any{}
+	}
+	set(cover, "asset_id", "cover_id")
+	set(cover, "alt", "cover_alt")
+	if sent {
+		story["cover"] = cover
+		page["story"] = story
+	}
 }
 
 // saveDraft saves parts of the site over the draft's current revision; a change someone else saved first gets the

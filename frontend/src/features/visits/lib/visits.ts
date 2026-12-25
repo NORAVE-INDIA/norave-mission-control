@@ -8,8 +8,12 @@ export const SOURCES = [
   { value: "instagram", label: "Instagram" },
   { value: "whatsapp", label: "WhatsApp" },
   { value: "google", label: "Google" },
+  { value: "bing", label: "Bing" },
+  { value: "duckduckgo", label: "DuckDuckGo" },
+  { value: "yahoo", label: "Yahoo" },
   { value: "ai", label: "AI assistants" },
   { value: "facebook", label: "Facebook" },
+  { value: "pinterest", label: "Pinterest" },
   { value: "direct", label: "Typed address" },
   { value: "other", label: "Another site" },
 ] as const;
@@ -128,9 +132,9 @@ export function presetRange(preset: string, now: Date = new Date()): Range | nul
   }
 }
 
-/** The range from the address. Anything missing or not a real day falls back to the last 7 days; to never comes before from. */
-export function parseRange(params: URLSearchParams, now: Date = new Date()): Range {
-  const fallback = presetRange("7", now) as Range;
+/** The range from the address. Anything missing or not a real day falls back to the usual days (the last 7); to never comes before from. */
+export function parseRange(params: URLSearchParams, now: Date = new Date(), usual: "7" | "30" = "7"): Range {
+  const fallback = presetRange(usual, now) as Range;
   const from = params.get("from");
   const to = params.get("to");
   const a = isDay(from) ? from : null;

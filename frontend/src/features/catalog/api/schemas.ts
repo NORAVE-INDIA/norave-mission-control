@@ -151,6 +151,8 @@ export const productSchema = z.object({
   /** The linked size chart and the fit line (Phase 4). */
   size_chart_id: z.string().nullish(),
   fit_note: z.string().default(""),
+  /** Who it is for (R4): men, women or everyone. */
+  made_for: z.string().default("men"),
   /** Wear it with (U4): up to four pieces shown under this one on the store, in order. */
   pairs: z.array(pairPickSchema).default([]),
   images: z.array(productImageSchema).default([]),

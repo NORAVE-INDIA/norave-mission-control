@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/publish"
 )
 
 func decodePatch(t *testing.T, body string) ProductPatch {
@@ -284,5 +285,46 @@ func TestApplyPatchPairs(t *testing.T) {
 	}
 	if p := e.params("x"); p.Pairs == nil {
 		t.Error("the saved list is never null, the column refuses null")
+	}
+}
+
+// Made for (R4): who a piece is for, one of three, never empty; it reaches the saved row, the audit row and the history.
+func TestApplyPatchMadeFor(t *testing.T) {
+	for madeFor, name := range map[string]string{MadeForMen: "Men", MadeForWomen: "Women", MadeForEveryone: "Everyone"} {
+		e := productEdit{Name: "Hat", Slug: "hat", Country: "India", MadeFor: "x"}
+		if bad := e.apply(decodePatch(t, `{"version":1,"made_for":"`+madeFor+`"}`), now); len(bad) != 0 || e.MadeFor != madeFor {
+			t.Errorf("%s: %q, problems %v", madeFor, e.MadeFor, bad)
+		}
+		if got := e.params("x").MadeFor; got != madeFor {
+			t.Errorf("%s: the row would save %q", madeFor, got)
+		}
+		if _, after := diffEdits(productEdit{MadeFor: "x"}, e); after["made_for"] != madeFor {
+			t.Errorf("%s: a change must reach the audit row, got %v", madeFor, after)
+		}
+		if m := productSnapshot(e, nil, nil, "", nil); m["made_for"] != madeFor || m["made_for_name"] != name {
+			t.Errorf("%s: snapshot %v %v", madeFor, m["made_for"], m["made_for_name"])
+		}
+	}
+	for _, body := range []string{`{"version":1,"made_for":"kids"}`, `{"version":1,"made_for":""}`, `{"version":1,"made_for":null}`} {
+		e := productEdit{Name: "Hat", Slug: "hat", Country: "India", MadeFor: MadeForWomen}
+		if bad := e.apply(decodePatch(t, body), now); bad["made_for"] == "" || e.MadeFor != MadeForWomen {
+			t.Errorf("%s must be refused and keep the old choice, got %q %v", body, e.MadeFor, bad)
+		}
+	}
+	// A working copy holds a changed Made for over the live one, and the merged product shows it.
+	live := editFromRow(dbq.CatalogProduct{Name: "Hat", MadeFor: MadeForMen})
+	merged := mergeEdit(live, workCopy{"made_for": json.RawMessage(`"women"`)})
+	if live.MadeFor != MadeForMen || merged.MadeFor != MadeForWomen {
+		t.Errorf("live %q merged %q", live.MadeFor, merged.MadeFor)
+	}
+	if got := productView(rowWithEdit(dbq.CatalogProduct{MadeFor: MadeForMen}, merged)).MadeFor; got != MadeForWomen {
+		t.Errorf("the editor shows %q", got)
+	}
+	// A version from before Made for has no such key: a restore keeps today's choice instead of clearing it.
+	if _, ok := restoreFields(publish.ProductFields, editKeys, map[string]any{"name": "Hat"})["made_for"]; ok {
+		t.Error("an old version must not carry an empty Made for into the product")
+	}
+	if got := restoreFields(publish.ProductFields, editKeys, map[string]any{"made_for": "women"})["made_for"]; string(got) != `"women"` {
+		t.Errorf("a restore brings Made for back, got %s", got)
 	}
 }

@@ -30,6 +30,7 @@ func TestFeedSentences(t *testing.T) {
 		{"no city, whatsapp", Who{Source: "WhatsApp"}, ev("page_view", "/", nil), "A visitor, from WhatsApp, opened the home page", true},
 		{"direct", Who{Source: "direct"}, ev("page_view", "/", nil), "A visitor, from a typed address, opened the home page", true},
 		{"returning", Who{City: "Delhi", Source: "google", Returning: true}, ev("page_view", "/contact", nil), "A returning visitor from Delhi, from Google, opened the contact page", true},
+		{"journal", Who{City: "Delhi", Source: "google", Returning: true}, ev("page_view", "/journal", nil), "A returning visitor from Delhi, from Google, opened the Journal", true},
 		{"campaign name", Who{Source: "newsletter", Campaign: "Diwali"}, ev("page_view", "/", nil), "A visitor, from Diwali, opened the home page", true},
 		{"other source", Who{Source: "example.com"}, ev("page_view", "/", nil), "A visitor, from example.com, opened the home page", true},
 		{"collection page", jaipur, ev("page_view", "/collections/belts", nil), "A visitor from Jaipur, from Instagram, opened the Belts collection", true},

@@ -606,6 +606,7 @@ type CatalogProduct struct {
 	SizeChartID       *string     `json:"size_chart_id"`
 	FitNote           string      `json:"fit_note"`
 	Pairs             []string    `json:"pairs"`
+	MadeFor           string      `json:"made_for"`
 }
 
 type CatalogProductImage struct {
@@ -715,6 +716,11 @@ type CatalogPublicLooksV1 struct {
 	Height   *int32 `json:"height"`
 	Variants []byte `json:"variants"`
 	Pieces   []byte `json:"pieces"`
+}
+
+type CatalogPublicProductAudienceV1 struct {
+	ID      string `json:"id"`
+	MadeFor string `json:"made_for"`
 }
 
 type CatalogPublicProductFitV1 struct {
@@ -2064,6 +2070,31 @@ type OpsDeliverySetting struct {
 	RoadDays       int32     `json:"road_days"`
 	CourierMinDays int32     `json:"courier_min_days"`
 	CourierMaxDays int32     `json:"courier_max_days"`
+}
+
+type OpsGoogleSearchDay struct {
+	Day     pgtype.Date `json:"day"`
+	Clicks  int32       `json:"clicks"`
+	Shown   int32       `json:"shown"`
+	Place   float64     `json:"place"`
+	AiShown *int32      `json:"ai_shown"`
+}
+
+type OpsGoogleSearchRow struct {
+	Day    pgtype.Date `json:"day"`
+	Kind   string      `json:"kind"`
+	Key    string      `json:"key"`
+	Clicks int32       `json:"clicks"`
+	Shown  int32       `json:"shown"`
+	Place  float64     `json:"place"`
+}
+
+type OpsGoogleSearchSync struct {
+	ID          int32       `json:"id"`
+	Through     pgtype.Date `json:"through"`
+	LastOkAt    *time.Time  `json:"last_ok_at"`
+	LastTryAt   *time.Time  `json:"last_try_at"`
+	LastProblem string      `json:"last_problem"`
 }
 
 type OpsLead struct {

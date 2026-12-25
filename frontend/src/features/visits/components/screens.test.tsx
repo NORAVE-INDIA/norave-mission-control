@@ -112,6 +112,14 @@ describe("Visitors", () => {
     expect(url).toContain("device=phone");
     expect(url).toContain("from=2026-11-10");
     expect(screen.getByRole("button", { name: "Instagram", pressed: true })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /typed into Google/ })).not.toBeInTheDocument();
+  });
+
+  it("leads from Google's visits to what those people typed, for the same days", async () => {
+    query = "source=google&from=2026-11-10&to=2026-11-15";
+    stubApi([(url) => (url.includes("/v1/analytics/visits?") ? [200, { visits: [visit()], total: 1 }] : undefined)]);
+    show(<VisitorsView />);
+    expect(await screen.findByRole("link", { name: "See what they typed into Google" })).toHaveAttribute("href", "/google-search?from=2026-11-10&to=2026-11-15");
   });
 
   it("puts a chosen filter in the address and opens a visit as a timeline", async () => {

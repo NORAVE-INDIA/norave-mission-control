@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/analytics"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
@@ -221,28 +222,16 @@ func toldOf(t pgtype.Timestamptz) *time.Time {
 	return &u
 }
 
-func campaignOr(source, campaign string) string {
-	return sourceLabel(source, campaign)
-}
-
-// sourceLabel says where a person first came from in plain words (the same words the visits use).
+// sourceLabel says where a person first came from, in the words the visits use, as a line of its own.
 func sourceLabel(source, campaign string) string {
-	switch strings.ToLower(strings.TrimSpace(source)) {
-	case "instagram", "ig":
-		return "Instagram"
-	case "whatsapp":
-		return "WhatsApp"
-	case "google":
-		return "Google"
-	case "facebook", "fb":
-		return "Facebook"
-	case "", "direct", "(direct)":
+	switch l := analytics.SourceLabel(source, campaign); l {
+	case "a typed address":
 		return "A typed address"
+	case "another site":
+		return "Another site"
+	default:
+		return l
 	}
-	if c := strings.TrimSpace(campaign); c != "" {
-		return c
-	}
-	return strings.TrimSpace(source)
 }
 
 func joinsOf(rows []dbq.PeopleJoinsRow) map[string][]Join {
@@ -320,7 +309,7 @@ func (s *Service) List(ctx context.Context, f Filter) (PersonList, error) {
 		ids = append(ids, r.ID)
 		out.People = append(out.People, Person{ID: r.ID, Name: r.FullName, Account: briefOf(r.SignedUpAt, r.SignInBlockedAt, r.HasGoogle),
 			Phone: MaskPhone(r.Phone), Email: MaskEmail(r.Email), ContactOK: r.ContactOk,
-			JoinedAt: utcOf(r.CreatedAt), Source: campaignOr(r.Source, r.Campaign), City: r.City, SignupPage: r.SignupPage, Lists: []Join{}})
+			JoinedAt: utcOf(r.CreatedAt), Source: sourceLabel(r.Source, r.Campaign), City: r.City, SignupPage: r.SignupPage, Lists: []Join{}})
 	}
 	if len(rows) == 0 && f.Page > 1 {
 		params.PageSize, params.PageOffset = 1, 0
@@ -398,7 +387,7 @@ func (s *Service) Get(ctx context.Context, actor Actor, sees Sees, id string) (P
 	out := PersonDetail{
 		Person: Person{ID: r.ID, Name: r.FullName, Account: briefOf(r.SignedUpAt, r.SignInBlockedAt, r.HasGoogle),
 			Phone: phone, Email: email, ContactOK: r.ContactOk, JoinedAt: utcOf(r.CreatedAt),
-			Source: campaignOr(r.Source, r.Campaign), City: r.City, SignupPage: r.SignupPage, Lists: []Join{}},
+			Source: sourceLabel(r.Source, r.Campaign), City: r.City, SignupPage: r.SignupPage, Lists: []Join{}},
 		Visits: make([]PersonVisit, 0, len(visits)),
 	}
 	if l := joinsOf(joins)[id]; l != nil {
@@ -431,7 +420,7 @@ func (s *Service) Get(ctx context.Context, actor Actor, sees Sees, id string) (P
 	}
 	for _, v := range visits {
 		out.Visits = append(out.Visits, PersonVisit{ID: v.ID, StartedAt: utcOf(v.StartedAt), LastAt: utcOf(v.LastAt),
-			Source: campaignOr(v.Source, v.Campaign), City: v.City, Device: v.Device, LandingPath: v.LandingPath, Pages: int(v.Pages)})
+			Source: sourceLabel(v.Source, v.Campaign), City: v.City, Device: v.Device, LandingPath: v.LandingPath, Pages: int(v.Pages)})
 	}
 	return out, nil
 }

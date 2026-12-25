@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { LayoutList, Plus, Settings2 } from "lucide-react";
+import { LayoutList, Newspaper, Plus, Settings2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
@@ -29,6 +29,7 @@ import { AddSectionSheet } from "./add-section-sheet";
 import { PageSettings } from "./page-settings";
 import { PartnersSwitch } from "./partners-switch";
 import { SectionList } from "./section-list";
+import { StorySettings } from "./story-settings";
 
 const SAVE_NOTE = "Some fields need a look. They are marked above.";
 
@@ -206,6 +207,17 @@ export function PageEditor({ site, id }: { site: Site; id: string }) {
             </header>
             <div className="p-4 sm:p-5">
               <PageSettings page={page} errors={shown} disabled={disabled} onChange={changePage} />
+            </div>
+          </section>
+        ) : null}
+        {page ? (
+          <section aria-labelledby="page-story-title" className="border border-border bg-background">
+            <header className="border-b border-border px-4 py-3 sm:px-5">
+              <h2 id="page-story-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Newspaper} />Journal</h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">Guides and stories people can read on the store, newest first.</p>
+            </header>
+            <div className="p-4 sm:p-5">
+              <StorySettings page={page} errors={shown} disabled={disabled} onChange={(patch) => changePage({ story: { ...page.story, ...patch } })} />
             </div>
           </section>
         ) : null}

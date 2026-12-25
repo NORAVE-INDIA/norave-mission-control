@@ -96,7 +96,7 @@ export function HeroField({ hero, disabled, error, onChange, copy = HERO_COPY, s
           {error}
         </p>
       ) : null}
-      <MediaPicker open={picking} onOpenChange={setPicking} title={copy.picker} confirmLabel="Use this photograph" exclude={hero ? [hero.assetId] : []} onPick={(ids) => ids[0] && onChange({ assetId: ids[0], x: 50, y: 50, url: "", alt: "" })} />
+      <MediaPicker open={picking} onOpenChange={setPicking} title={copy.picker} confirmLabel="Use this photograph" exclude={hero ? [hero.assetId] : []} onPick={(ids, alt) => ids[0] && onChange({ assetId: ids[0], x: 50, y: 50, url: "", alt })} />
     </div>
   );
 }

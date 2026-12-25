@@ -45,7 +45,7 @@ func TestCampaignJourneysHTTP(t *testing.T) {
 	// Everyone who sees campaigns reads the journeys; finance does not.
 	r := viewer.b.get("/v1/campaigns/journeys")
 	mustCode(t, "viewer reads", r, 200, "")
-	if len(r.arr("items")) != 4 || boolAt(r, "can_edit") || boolAt(r, "can_switch") {
+	if len(r.arr("items")) != 5 || boolAt(r, "can_edit") || boolAt(r, "can_switch") {
 		t.Errorf("viewer reads: %s", r.body)
 	}
 	if j := journeyIn(t, r, "batch_opening"); j["batch"] != true || !strings.Contains(j["words"].(map[string]any)["subject"].(string), "{product}") {

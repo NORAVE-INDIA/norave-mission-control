@@ -70,7 +70,7 @@ export function StorySection({ product, disabled }: { product: Product; disabled
       <div className="grid gap-8">
         <fieldset disabled={off} className="grid gap-3">
           <legend className={LABEL}>Details</legend>
-          <p className="text-sm text-muted-foreground">One fact per line, like Material, Lining, Sole, Brim width or Care.</p>
+          <p className="text-sm text-muted-foreground">One fact per line, like Material, Lining, Sole, Brim width or Care. Name what it is made of Material or Leather, so Google Shopping can read it.</p>
           {errors.details ? <p className="text-sm text-danger">{errors.details}</p> : null}
           <ul className="grid gap-3">
             {details.map((d, i) => (
