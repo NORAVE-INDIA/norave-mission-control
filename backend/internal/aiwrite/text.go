@@ -115,6 +115,7 @@ var Fields = map[string]Field{
 	"site.frame.delivery_4":         {"the fourth short line in a product page's Delivery and returns tab, about refunds; no day counts or promises not in the refunds page", 40, false, false, auth.PermContentEdit},
 	"site.frame.delivery_read":      {"the two or three words before the links to the shipping and refunds pages in full, in a product page's Delivery and returns tab", 40, false, false, auth.PermContentEdit},
 	"site.frame.preorder_promise":   {"one calm sentence under Reserve yours on a pre-order piece and in checkout's Pay step: the piece is paid in full now, and if the batch is not made every rupee comes back; never promise a date or anything else", 120, false, false, auth.PermContentEdit},
+	"site.frame.journal_intro":      {"one calm sentence under the title of the Journal, the store's guides and stories about western pieces, saying what a reader finds there; search engines show it as the page's description", 160, false, false, auth.PermContentEdit},
 	"site.frame.code_arrived":       {"the words after a redeem code, like WALK10, when a shopper arrives through a link that carries it, saying it is kept and comes off at checkout", 40, false, false, auth.PermContentEdit},
 }
 
