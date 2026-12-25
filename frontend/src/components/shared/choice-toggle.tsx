@@ -32,10 +32,13 @@ export function ChoiceToggle<T extends string>({ label, options, value, onChange
   const usable = options.filter((o) => !o.disabled);
   const id = useId();
   const reduce = useReducedMotion();
-  const move = (step: number) => {
+  const move = (step: number, row: HTMLElement | null) => {
     const i = usable.findIndex((o) => o.value === value);
     const next = usable[(i + step + usable.length) % usable.length];
-    if (next && next.value !== value) onChange(next.value);
+    if (!next || next.value === value) return;
+    onChange(next.value);
+    // The keyboard goes with the choice, so the focus ring is never left on the one just left.
+    row?.querySelectorAll("button")[options.indexOf(next)]?.focus();
   };
   return (
     <div role="radiogroup" aria-label={label} aria-describedby={describedBy} className={cn("grid grid-cols-2 gap-1 border border-border bg-surface p-1", className)}>
@@ -53,7 +56,7 @@ export function ChoiceToggle<T extends string>({ label, options, value, onChange
             onKeyDown={(e) => {
               if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
                 e.preventDefault();
-                move(e.key === "ArrowRight" ? 1 : -1);
+                move(e.key === "ArrowRight" ? 1 : -1, e.currentTarget.parentElement);
               }
             }}
             className={cn(

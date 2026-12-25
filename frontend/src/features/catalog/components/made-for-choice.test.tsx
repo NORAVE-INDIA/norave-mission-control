@@ -31,6 +31,7 @@ describe("Made for", () => {
     expect(screen.getByRole("radio", { name: "Women" })).toBeChecked();
     await user.keyboard("{ArrowRight}");
     expect(picked.mock.calls).toEqual([["women"], ["everyone"]]);
+    expect(screen.getByRole("radio", { name: "Everyone" })).toHaveFocus();
   });
 
   it("shows the choice but takes no tap from a role that only looks", async () => {

@@ -39,13 +39,16 @@ export function EditorHeader({ name, inTrash, statusBadge, publishButton, publis
         <ArrowLeft aria-hidden strokeWidth={1.5} className="size-3.5" />
         Products
       </Link>
-      <div className="flex items-center justify-between gap-3 pb-2 lg:pb-0">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
-          <h1 className="min-w-0 truncate font-display text-xl text-foreground sm:text-2xl">{name || "Untitled product"}</h1>
-          {statusBadge}
-          <span role="status" aria-live="polite" className="text-xs text-muted-foreground">
-            {indicator}
-          </span>
+      {/* On a phone the status has its own line under the name and the buttons, so it never slides under the star. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pb-2 sm:flex-nowrap lg:pb-0">
+        <div className="contents min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 sm:flex">
+          <h1 className="min-w-0 flex-1 truncate font-display text-xl text-foreground sm:flex-none sm:text-2xl">{name || "Untitled product"}</h1>
+          <div className="order-1 flex w-full items-center gap-3 sm:order-none sm:w-auto">
+            {statusBadge}
+            <span role="status" aria-live="polite" className="text-xs text-muted-foreground">
+              {indicator}
+            </span>
+          </div>
         </div>
         <div className="flex shrink-0 items-center gap-2">
         {star}
