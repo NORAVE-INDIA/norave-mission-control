@@ -228,6 +228,27 @@ func (n Names) action(e Event) (string, bool) {
 			return "reviewed " + n.product(str(p["slug"])) + ", 1 star", true
 		}
 		return fmt.Sprintf("reviewed %s, %d stars", n.product(str(p["slug"])), int(stars)), true
+	// The store kept on a Home Screen or in a computer's Dock (HS6).
+	case "app_card":
+		place := "Home Screen"
+		if sys := str(p["system"]); sys == "mac" || sys == "windows" || sys == "other" {
+			place = "computer"
+		}
+		switch str(p["step"]) {
+		case "shown":
+			return "saw the card to add the store to their " + place, true
+		case "steps":
+			return "opened the steps to add the store to their " + place, true
+		case "dismissed":
+			return "closed the card to add the store to their " + place, true
+		case "added":
+			return "added the store to their " + place, true
+		case "first_open":
+			return "opened the store as an app for the first time", true
+		case "open":
+			return "opened the store as an app", true
+		}
+		return "", false
 	case "notice":
 		switch str(p["choice"]) {
 		case "all":

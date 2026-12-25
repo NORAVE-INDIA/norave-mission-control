@@ -4,7 +4,7 @@ import Link from "next/link";
 import {
   Heart,
   ArrowUpDown, BellPlus, BookOpen, CircleMinus, ExternalLink, Eye, FileText, GalleryHorizontal, History, Images, Info, KeyRound,
-  LayoutGrid, LogIn, LogOut, Rows3, Ruler, Search, Shirt, ShoppingBag, SlidersHorizontal, UserRoundPlus, UserRoundX, type LucideIcon,
+  LayoutGrid, LogIn, LogOut, Rows3, Ruler, Search, Shirt, ShoppingBag, SlidersHorizontal, Smartphone, UserRoundPlus, UserRoundX, type LucideIcon,
 } from "lucide-react";
 
 import { DetailSheet } from "@/components/shared/detail-sheet";
@@ -46,6 +46,7 @@ const EVENT_ICONS: Record<string, LucideIcon> = {
   rail_open: GalleryHorizontal,
   recent_open: History,
   pair_open: Shirt,
+  app_card: Smartphone,
   link_out: ExternalLink,
   list_join: BellPlus,
   signup: BellPlus,
