@@ -117,6 +117,11 @@ var Fields = map[string]Field{
 	"site.frame.preorder_promise":   {"one calm sentence under Reserve yours on a pre-order piece and in checkout's Pay step: the piece is paid in full now, and if the batch is not made every rupee comes back; never promise a date or anything else", 120, false, false, auth.PermContentEdit},
 	"site.frame.journal_intro":      {"one calm sentence under the title of the Journal, the store's guides and stories about western pieces, saying what a reader finds there; search engines show it as the page's description", 160, false, false, auth.PermContentEdit},
 	"site.frame.code_arrived":       {"the words after a redeem code, like WALK10, when a shopper arrives through a link that carries it, saying it is kept and comes off at checkout", 40, false, false, auth.PermContentEdit},
+	// Only the Home Screen app card's selling lines: its steps name the phone's own buttons, so a bot must not reword them.
+	"site.app.title":         {"the short title of a small card that offers to add the store to a phone's Home Screen or a computer", 40, false, false, auth.PermContentEdit},
+	"site.app.line_phone":    {"one calm sentence under that title, on a phone: add the store to the Home Screen and open it in one tap; never say download or free", 120, false, false, auth.PermContentEdit},
+	"site.app.line_computer": {"one calm sentence under that title, on a computer: add the store to the computer and open it in one click; never say download or free", 120, false, false, auth.PermContentEdit},
+	"site.app.signin_line":   {"one calm sentence shown when the store is opened from its Home Screen icon and nobody is signed in: sign in once to see your orders", 120, false, false, auth.PermContentEdit},
 }
 
 // TextDraft is the reworked words, and any house rule they still break after one retry.

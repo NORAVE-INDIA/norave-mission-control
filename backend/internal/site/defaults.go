@@ -41,6 +41,7 @@ type Defaults struct {
 	Notify       Notify               `json:"notify"`
 	Checkout     Checkout             `json:"checkout"`
 	Frame        Frame                `json:"frame"`
+	App          App                  `json:"app"`
 	Home         HomeWords            `json:"home"`
 	Footer       FooterWords          `json:"footer"`
 	SEO          SEOWords             `json:"seo"`
@@ -87,6 +88,7 @@ var SiteDefaults = Defaults{
 		// The pre-order promise (U6): pre-orders are paid in full, and calling a batch off refunds every order first.
 		PreorderPromise: "Paid in full today. If the batch is not made, every rupee comes back to you.",
 		JournalIntro:    "How to choose, wear and care for western pieces, and the stories behind them."},
+	App: defaultApp(),
 	Home: HomeWords{
 		Eyebrow:  "ESTD 2026",
 		Headline: "Western wear, quietly made.",
