@@ -30,8 +30,8 @@ export const APP_GROUPS: { id: "card" | "iphone" | "others" | "inside"; title: s
     title: "Steps on an iPhone or iPad",
     words: [
       { key: "steps_phone", max: 50, label: "Title of the steps", hint: "On every phone and tablet." },
-      { key: "recall_menu", max: 60, label: "All the steps in one line, from the menu", hint: "iOS 26 and 27. Shoppers remember this once the steps are covered." },
-      { key: "recall_share", max: 60, label: "All the steps in one line, from Share", hint: "Older iPhones, iPads and other browsers." },
+      { key: "recall_menu", max: 60, label: "All in one line, from the menu", hint: "iOS 26 and 27. Shoppers remember this once the steps are covered." },
+      { key: "recall_share", max: 60, label: "All in one line, from Share", hint: "Older iPhones, iPads and other browsers." },
       { key: "menu_27", max: 120, label: "Menu, iOS 27", hint: "The first step." },
       { key: "menu_26", max: 120, label: "Menu, iOS 26", hint: "The first step." },
       { key: "menu_tip", max: 120, label: "Tip under the menu step", hint: "For a phone set to show Share in the bar." },
