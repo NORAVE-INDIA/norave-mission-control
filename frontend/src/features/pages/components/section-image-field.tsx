@@ -4,10 +4,10 @@ import { createContext, useContext, useId } from "react";
 
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { LetterCount } from "@/components/shared/letter-count";
+import { Reveal } from "@/components/shared/reveal";
 import { Input } from "@/components/ui/input";
 import { HeroField, useHeroImage, type HeroCopy } from "@/features/site/components/hero-field";
 import type { HeroValue } from "@/features/site/lib/home-form";
-
 import { cn } from "@/lib/utils";
 
 import { LIMITS } from "../lib/sections";
@@ -67,7 +67,9 @@ export function SectionImageField({ section, errors, disabled, onChange, cover =
           onChange({ assetId: h.assetId, x: h.x, y: h.y, image: h.url, alt });
         }}
       />
-      {url && !whole ? <CropPreviews url={url} x={section.x} y={section.y} crops={CROPS[cover ? "cover" : section.type === "person" ? "person" : "photo"]} /> : null}
+      <Reveal show={url !== null && !whole} className="-mx-1 px-1 py-1">
+        {url ? <CropPreviews url={url} x={section.x} y={section.y} crops={CROPS[cover ? "cover" : section.type === "person" ? "person" : "photo"]} /> : null}
+      </Reveal>
       <FormField id={altId} label="Description of the photograph" error={errors.alt} hint={<>Read out to people who cannot see it, and shown if it does not load. <LetterCount n={[...section.alt.trim()].length} max={LIMITS.alt} /></>}>
         <Input {...fieldProps(altId, errors.alt, true)} value={section.alt} disabled={disabled} onChange={(e) => onChange({ alt: e.target.value })} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />
       </FormField>
