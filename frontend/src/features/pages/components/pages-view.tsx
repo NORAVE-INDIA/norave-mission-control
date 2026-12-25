@@ -1,6 +1,6 @@
 "use client";
 
-import { CloudUpload, FileText, Home, Plus } from "lucide-react";
+import { BookOpen, CloudUpload, FileText, Home, PenLine, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -8,12 +8,14 @@ import { useState } from "react";
 import { EmptyState } from "@/components/shared/empty-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { Reveal } from "@/components/shared/reveal";
+import { TitleIcon } from "@/components/shared/title-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useSession } from "@/features/auth/components/session-provider";
 import { useSite } from "@/features/site/api/hooks";
 import type { PageDoc } from "@/features/site/api/schemas";
 import { ApiError, errorMessage } from "@/lib/api/client";
+import { formatDay } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { usePagesSave } from "../api/hooks";
@@ -28,7 +30,7 @@ function Row({ href, icon: Icon, title, line, badges }: { href: string; icon: ty
   // A role that only looks opens the page to read it, so the button says so.
   const action = useSession().can("content.edit") ? "Edit" : "View";
   return (
-    <li className="flex min-w-0 items-center gap-3 px-4 py-3 sm:px-5">
+    <li className="relative flex min-w-0 items-center gap-3 px-4 py-3 transition-colors duration-(--duration-fast) hover:bg-surface sm:px-5">
       <Icon aria-hidden strokeWidth={1.5} className="size-5 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
@@ -37,7 +39,8 @@ function Row({ href, icon: Icon, title, line, badges }: { href: string; icon: ty
         </p>
         <p className="truncate text-sm text-muted-foreground">{line}</p>
       </div>
-      <Link href={href} aria-label={`${action} ${title}`} className={cn(buttonVariants({ variant: "outline" }), "h-11 px-4 sm:h-9")}>
+      {/* The whole row opens the page: the button's link is stretched over it. */}
+      <Link href={href} aria-label={`${action} ${title}`} className={cn(buttonVariants({ variant: "outline" }), "h-11 px-4 after:absolute after:inset-0 sm:h-9")}>
         {action}
       </Link>
     </li>
@@ -45,10 +48,16 @@ function Row({ href, icon: Icon, title, line, badges }: { href: string; icon: ty
 }
 
 function PageRow({ page }: { page: PageDoc }) {
-  return <Row href={`/pages/${page.id}`} icon={FileText} title={page.title.trim() || "Untitled page"} line={`/pages/${page.slug} · ${count(page.sections.length)}`} badges={<>{page.story?.on ? <Badge variant="outline">Journal</Badge> : null}{page.hidden ? <Badge variant="outline">Hidden</Badge> : null}</>} />;
+  const { story } = page;
+  // A story says its day, as the Journal does; any other page its address.
+  const where = story?.on ? (story.date ? formatDay(story.date) : "Dated the day you publish") : `/pages/${page.slug}`;
+  return <Row href={`/pages/${page.id}`} icon={story?.on ? BookOpen : FileText} title={page.title.trim() || "Untitled page"} line={`${where} · ${count(page.sections.length)}`} badges={page.hidden ? <Badge variant="outline">Hidden</Badge> : null} />;
 }
 
-/** The Pages list: the home page first, then every page, and a button to make a new one. */
+/** Newest first, as the Journal shows them; a story still without a day will be the newest. */
+const byDay = (a: PageDoc, b: PageDoc) => (b.story?.date || "9999").localeCompare(a.story?.date || "9999");
+
+/** The Pages list: the home page first, then every page, then the Journal's stories under their own heading, and a button to make a new one. */
 export function PagesView() {
   const site = useSite();
   const { can } = useSession();
@@ -57,6 +66,8 @@ export function PagesView() {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pages = site.data?.pages;
+  const stories = pages?.list.filter((p) => p.story?.on).sort(byDay) ?? [];
+  const others = pages?.list.filter((p) => !p.story?.on) ?? [];
   const full = (pages?.list.length ?? 0) >= LIMITS.pages;
 
   const create = (title: string, slug: string, done: () => void) => {
@@ -112,11 +123,27 @@ export function PagesView() {
           <EmptyState icon={FileText} title="The pages did not load" text={errorMessage(site.error)} action={<Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => void site.refetch()}>Try again</Button>} />
         </div>
       ) : (
-        <ul aria-label="Pages" className="divide-y divide-border border border-border">
-          <Row href={`/pages/${HOME_ID}`} icon={Home} title="Home page" line={pages && pages.home.sections.length > 0 ? `The front of the store · ${count(pages.home.sections.length)}` : "The front of the store · Uses the home text set in Site"} />
-          {pages?.list.map((p) => <PageRow key={p.id} page={p} />)}
-          {pages?.list.length === 0 ? <li className="px-4 py-6 text-sm text-muted-foreground sm:px-5">No other pages yet. Make one for your story, shipping or care advice.</li> : null}
-        </ul>
+        <div className="grid gap-8">
+          <ul aria-label="Pages" className="divide-y divide-border border border-border">
+            <Row href={`/pages/${HOME_ID}`} icon={Home} title="Home page" line={pages && pages.home.sections.length > 0 ? `The front of the store · ${count(pages.home.sections.length)}` : "The front of the store · Uses the home text set in Site"} />
+            {others.map((p) => <PageRow key={p.id} page={p} />)}
+            {others.length === 0 ? <li className="px-4 py-6 text-sm text-muted-foreground sm:px-5">No other pages yet. Make one for your story, shipping or care advice.</li> : null}
+          </ul>
+          {stories.length > 0 ? (
+            <section aria-labelledby="journal-title" className="grid gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                <h2 id="journal-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={BookOpen} />Journal</h2>
+                <Link href="/site?part=words#frame" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline sm:min-h-9">
+                  <PenLine aria-hidden strokeWidth={1.5} className="size-3.5" />
+                  {can("content.edit") ? "Write the line under its title" : "See the line under its title"}
+                </Link>
+              </div>
+              <ul aria-label="Journal stories" className="divide-y divide-border border border-border">
+                {stories.map((p) => <PageRow key={p.id} page={p} />)}
+              </ul>
+            </section>
+          ) : null}
+        </div>
       )}
       <NewPageDialog open={creating} onOpenChange={(o) => { setCreating(o); if (!o) setError(null); }} taken={pages?.list.map((p) => p.slug) ?? []} pending={isPending} error={error} onCreate={create} />
     </>
