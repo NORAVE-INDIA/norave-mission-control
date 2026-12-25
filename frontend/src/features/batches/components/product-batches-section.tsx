@@ -67,7 +67,16 @@ export function ProductBatchesSection({ productId, productName, live, deleted }:
         )}
       </div>
       {planning ? (
-        <BatchPlanDialog productId={productId} productName={productName} onClose={() => setPlanning(false)} onSaved={(b) => router.push(`/batches/${b.id}`)} />
+        <BatchPlanDialog
+          productId={productId}
+          productName={productName}
+          onClose={() => setPlanning(false)}
+          onSaved={(b) => {
+            // The form closes first: this page stays alive behind the batch, so Back must not find it open.
+            setPlanning(false);
+            router.push(`/batches/${b.id}`);
+          }}
+        />
       ) : null}
     </EditorSection>
   );

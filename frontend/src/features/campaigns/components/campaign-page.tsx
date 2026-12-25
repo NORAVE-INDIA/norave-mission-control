@@ -154,7 +154,7 @@ export function CampaignEditor({ campaign }: { campaign: Campaign }) {
         pending={remove.isPending}
         destructive
         error={remove.error ? (deleteStale ? "Someone changed this campaign since it opened. Reload the page first." : errorMessage(remove.error)) : null}
-        onConfirm={() => remove.mutate({ id: campaign.id, version: form.version }, { onSuccess: () => router.replace("/campaigns") })}
+        onConfirm={() => remove.mutate({ id: campaign.id, version: form.version }, { onSuccess: () => { setDeleting(false); router.replace("/campaigns"); } })}
       />
     </>
   );

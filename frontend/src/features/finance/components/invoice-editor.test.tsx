@@ -10,9 +10,10 @@ import { InvoiceEditor } from "./invoice-editor";
 import { sellerPage } from "./seller-fixtures";
 
 let granted: string[] = [];
+const push = vi.fn();
 const replace = vi.fn();
 vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => ({ can: (p: string) => granted.includes(p) }) }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace }), usePathname: () => "/invoices/new", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace }), usePathname: () => "/invoices/new", useSearchParams: () => new URLSearchParams() }));
 
 const signed = { signature: { id: "sig-1", width: 300, height: 100, method: "drawn" } };
 const zero = { taxable_paise: 0, cgst_paise: 0, sgst_paise: 0, igst_paise: 0, total_paise: 0 };
@@ -98,6 +99,20 @@ describe("InvoiceEditor", () => {
     show();
     expect(await screen.findByText(/Add a signature in the seller details before issuing\./)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open seller details" })).toHaveAttribute("href", "/invoices/seller");
+  });
+
+  it("closes the discard question once the draft is gone, so Back never finds it open", async () => {
+    const user = userEvent.setup();
+    stubApi([
+      (u) => (u.includes("/v1/finance/seller") ? [200, sellerPage(signed)] : undefined),
+      preview,
+      (u, init) => (u.endsWith("/v1/finance/invoices/inv-1/discard") && init.method === "POST" ? [204, null] : undefined),
+    ]);
+    show(draft());
+    await user.click(screen.getByRole("button", { name: /Discard/ }));
+    await user.click(await screen.findByRole("button", { name: "Discard draft" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/invoices"));
+    await waitFor(() => expect(screen.queryByText("Discard this draft?")).not.toBeInTheDocument());
   });
 
   it("warns before leaving with unsaved changes", async () => {

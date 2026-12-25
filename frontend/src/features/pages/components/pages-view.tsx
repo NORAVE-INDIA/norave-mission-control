@@ -59,13 +59,17 @@ export function PagesView() {
   const pages = site.data?.pages;
   const full = (pages?.list.length ?? 0) >= LIMITS.pages;
 
-  const create = (title: string, slug: string) => {
+  const create = (title: string, slug: string, done: () => void) => {
     if (!site.data) return;
     const values = toPagesForm(site.data);
     const page = { ...blankPage(title, slug), hidden: true };
     setError(null);
     save({ ...values, list: [...values.list, page] }, site.data.draft_revision ?? null, {
-      onSuccess: () => router.push(`/pages/${page.id}`),
+      onSuccess: () => {
+        // The form closes first: this list stays alive behind the new page, so Back must not find it open.
+        done();
+        router.push(`/pages/${page.id}`);
+      },
       onError: (e) => setError(e instanceof ApiError && e.code === "STALE_VERSION" ? "Someone else changed the site content. Reload this page and try again." : (mapPagesError(e, values, page.id).rest ?? "The page could not be created. Check the title and web address.")),
     });
   };
@@ -114,7 +118,7 @@ export function PagesView() {
           {pages?.list.length === 0 ? <li className="px-4 py-6 text-sm text-muted-foreground sm:px-5">No other pages yet. Make one for your story, shipping or care advice.</li> : null}
         </ul>
       )}
-      <NewPageDialog open={creating} onOpenChange={setCreating} taken={pages?.list.map((p) => p.slug) ?? []} pending={isPending} error={error} onCreate={create} />
+      <NewPageDialog open={creating} onOpenChange={(o) => { setCreating(o); if (!o) setError(null); }} taken={pages?.list.map((p) => p.slug) ?? []} pending={isPending} error={error} onCreate={create} />
     </>
   );
 }

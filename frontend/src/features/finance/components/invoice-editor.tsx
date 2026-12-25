@@ -331,7 +331,7 @@ export function InvoiceEditor({ invoice, initialSource }: Props) {
         pending={discard.isPending}
         destructive
         error={discard.error ? errorMessage(discard.error) : null}
-        onConfirm={() => discard.mutateAsync().then(() => router.push("/invoices"), () => undefined)}
+        onConfirm={() => discard.mutateAsync().then(() => { setDiscarding(false); router.push("/invoices"); }, () => undefined)}
       />
     </div>
   );

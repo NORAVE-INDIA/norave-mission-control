@@ -252,7 +252,7 @@ export function CollectionEditorBody({ collection }: { collection: Collection })
         pending={del.isPending}
         error={deleteError}
         destructive
-        onConfirm={() => del.mutate(collection.id, { onSuccess: () => router.push("/collections"), onError: (e) => setDeleteError(errorMessage(e)) })}
+        onConfirm={() => del.mutate(collection.id, { onSuccess: () => { setDeleting(false); router.push("/collections"); }, onError: (e) => setDeleteError(errorMessage(e)) })}
       />
       <PublishDialogs
         facts={facts}
