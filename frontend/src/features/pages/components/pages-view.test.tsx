@@ -52,6 +52,8 @@ describe("the pages list", () => {
     expect(within(rows[1]).getByText("Hidden")).toBeInTheDocument();
     expect(within(rows[1]).getByRole("link", { name: "Edit Our story" })).toHaveAttribute("href", "/pages/p_story001");
     expect(within(rows[0]).getByRole("link", { name: "Edit Home page" })).toHaveAttribute("href", "/pages/home");
+    // The row is the link, not a button stretched over it: pressing that button moved its tap area and lost the tap.
+    expect(within(rows[0]).getByText("Home page").closest("a")).toHaveAttribute("href", "/pages/home");
   });
 
   it("keeps the Journal's stories in a list of their own, newest first, each with its day", async () => {

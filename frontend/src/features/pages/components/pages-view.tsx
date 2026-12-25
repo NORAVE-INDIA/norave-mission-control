@@ -30,18 +30,18 @@ function Row({ href, icon: Icon, title, line, badges }: { href: string; icon: ty
   // A role that only looks opens the page to read it, so the button says so.
   const action = useSession().can("content.edit") ? "Edit" : "View";
   return (
-    <li className="relative flex min-w-0 items-center gap-3 px-4 py-3 transition-colors duration-(--duration-fast) hover:bg-surface sm:px-5">
-      <Icon aria-hidden strokeWidth={1.5} className="size-5 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
-          <span className="min-w-0 truncate">{title}</span>
-          {badges}
-        </p>
-        <p className="truncate text-sm text-muted-foreground">{line}</p>
-      </div>
-      {/* The whole row opens the page: the button's link is stretched over it. */}
-      <Link href={href} aria-label={`${action} ${title}`} className={cn(buttonVariants({ variant: "outline" }), "h-11 px-4 after:absolute after:inset-0 sm:h-9")}>
-        {action}
+    <li>
+      {/* The row itself is the link, so a tap anywhere on it opens the page. */}
+      <Link href={href} aria-label={`${action} ${title}`} className="group flex min-w-0 items-center gap-3 px-4 py-3 -outline-offset-2 transition-colors duration-(--duration-fast) hover:bg-surface focus-visible:outline-2 focus-visible:outline-ring sm:px-5">
+        <Icon aria-hidden strokeWidth={1.5} className="size-5 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
+            <span className="min-w-0 truncate">{title}</span>
+            {badges}
+          </span>
+          <span className="block truncate text-sm text-muted-foreground">{line}</span>
+        </span>
+        <span aria-hidden className={cn(buttonVariants({ variant: "outline" }), "h-11 px-4 group-hover:bg-muted sm:h-9")}>{action}</span>
       </Link>
     </li>
   );
