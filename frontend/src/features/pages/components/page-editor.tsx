@@ -28,6 +28,7 @@ import { type SectionType } from "../lib/sections";
 import { AddSectionSheet } from "./add-section-sheet";
 import { PageSettings } from "./page-settings";
 import { PartnersSwitch } from "./partners-switch";
+import { InStory } from "./section-image-field";
 import { SectionList } from "./section-list";
 import { StorySettings } from "./story-settings";
 
@@ -242,7 +243,9 @@ export function PageEditor({ site, id }: { site: Site; id: string }) {
             ) : null}
             <PartnersSwitch sections={sections} disabled={disabled} onChange={setSections} />
             {sections.length > 0 ? (
-              <SectionList sections={sections} errors={shown} disabled={!canEdit} pending={isPending} justAdded={justAdded} home={isHome} onChange={setSections} />
+              <InStory value={page?.story.on ?? false}>
+                <SectionList sections={sections} errors={shown} disabled={!canEdit} pending={isPending} justAdded={justAdded} home={isHome} onChange={setSections} />
+              </InStory>
             ) : (
               <div className="grid justify-items-start gap-3 text-sm text-muted-foreground">
                 <p>{isHome ? "The home page has no sections yet, so the store shows the home text set in Site." : "This page has no sections yet."}</p>
