@@ -94,6 +94,8 @@ var Jobs = []Job{
 	// Campaign emails (Phase 15): the store sends what is due, a few per call, while this gives it up to 3 minutes
 	// (the day's share is about a minute of calls). After everything but Razorpay, so it holds up nothing else.
 	{Name: "store_messages", Title: "Send campaign emails", Every: EveryTick},
+	// What Google Search Console says about the store (R8b). Asked each tick, read once a day.
+	{Name: "google_search", Title: "Read Google search numbers", Every: EveryTick},
 	// Razorpay's payouts and their rows, this month and last (Phase 10). Last, so a slow Razorpay never holds up prices
 	// or the calls to the store.
 	{Name: "razorpay_settlements", Title: "Read Razorpay payouts", Every: EveryTick, Loud: true},

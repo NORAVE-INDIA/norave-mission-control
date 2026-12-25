@@ -122,6 +122,17 @@ describe("toPagesForm and toPagesBody", () => {
   });
 });
 
+describe("the Journal part of a page", () => {
+  it("is left out for a page that never was a story, so an untouched page is never a change", () => {
+    expect(toPagesBody({ home: [], list: [blankPage("Our story", "our-story")] }).list[0]).not.toHaveProperty("story");
+  });
+  it("refuses an excerpt over the limit", () => {
+    const p = blankPage("Hat size", "hat-size");
+    p.story.excerpt = "é".repeat(201);
+    expect(validatePage({ home: [], list: [p] }, p.id)).toEqual({ "story.excerpt": "Keep the excerpt to 200 characters or fewer." });
+  });
+});
+
 describe("samePages", () => {
   it("ignores spaces and picture addresses, notices real changes", () => {
     const a = toPagesForm(site({ list: [{ id: "p_story001", slug: "story", title: "Story", sections: [] }] }));

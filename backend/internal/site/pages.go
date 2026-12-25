@@ -40,6 +40,7 @@ func checkPages(in PagesDoc) (map[string]any, map[string]string) {
 		page.Title = cleanLine(p.Title, maxPageTitle, path+".title", "title", bad)
 		page.SEO.Title = cleanLine(p.SEO.Title, maxPageSEOTitle, path+".seo.title", "search title", bad)
 		page.SEO.Description = cleanLine(p.SEO.Description, maxPageSEODesc, path+".seo.description", "search description", bad)
+		page.Story = checkStory(p.Story, path+".story", bad)
 		doc.List = append(doc.List, page)
 	}
 	return pagesMap(doc), bad

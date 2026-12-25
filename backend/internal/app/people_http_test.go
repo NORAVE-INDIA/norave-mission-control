@@ -397,7 +397,9 @@ func TestPeopleHTTP(t *testing.T) {
 		cascades := map[string]bool{"commerce.list_joins": true, "commerce.customer_tokens": true, "commerce.customer_visitors": true,
 			"commerce.customer_identities": true, "commerce.shopper_sessions": true, "commerce.sign_ins": true, "commerce.bags": true,
 			"commerce.customer_passwords": true, "commerce.addresses": true, "commerce.customer_sizes": true, "commerce.saved_pieces": true,
-			"commerce.consents": true, "commerce.message_sends": true}
+			"commerce.consents": true, "commerce.message_sends": true,
+			// The reviews they wrote (with the days they wrote on) and their onboarding answers and picture.
+			"commerce.reviews": true, "commerce.review_writes": true, "commerce.customer_profiles": true}
 		n := 0
 		for rows.Next() {
 			var table, name, rule string

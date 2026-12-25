@@ -2,11 +2,9 @@ package app_test
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/joho/godotenv"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
 )
@@ -16,7 +14,7 @@ import (
 // Like TestFulfilHTTP, the store's migrator makes the paid test orders, which stay as test orders.
 func TestChangeAddressHTTP(t *testing.T) {
 	e := newEnv(t)
-	storeEnv, err := godotenv.Read(filepath.Join("..", "..", "..", "..", "norave-store", "backend", ".env"))
+	storeEnv, err := readStoreEnv()
 	if err != nil || storeEnv["MIGRATION_DATABASE_URL"] == "" {
 		t.Skip("the store's .env is needed to make paid test orders")
 	}

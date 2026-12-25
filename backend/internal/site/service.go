@@ -494,7 +494,7 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 	}
 	if raw, ok := parts["pages"]; ok {
 		var err error
-		if parts["pages"], err = s.bakedPages(ctx, raw); err != nil {
+		if parts["pages"], err = s.bakedPages(ctx, raw, false); err != nil {
 			return nil, err
 		}
 	}

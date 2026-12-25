@@ -7,6 +7,7 @@ import { error, stubApi } from "@/test/api-mock";
 
 import { BatchDetailView } from "./batch-detail-view";
 import { BatchesView } from "./batches-view";
+import { ProductBatchesSection } from "./product-batches-section";
 
 let role = "owner";
 vi.mock("@/features/auth/components/session-provider", () => ({
@@ -131,6 +132,23 @@ describe("Batches", () => {
     expect(await screen.findByRole("table", { name: "Batches" })).toBeInTheDocument();
     expect(calls.some((c) => c.url.includes("show="))).toBe(false);
     expect(screen.getByRole("button", { name: "Every batch" })).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+describe("Planning a batch from its product", () => {
+  it("closes the form before opening the batch, so Back does not find it open", async () => {
+    const user = userEvent.setup();
+    stubApi([
+      (_url, init) => (init.method === "POST" ? [200, detail({ id: "b9", state: "planned" })] : undefined),
+      (url) => (url.includes("/v1/batches?") ? [200, { total: 0, page: 1, size: 100, totals: { open: 0, reserved: 0, due: 0 }, items: [] }] : undefined),
+    ]);
+    show(<ProductBatchesSection productId="p1" productName="Ranch Hat" live deleted={false} />);
+    await user.click(screen.getByRole("button", { name: "Plan a batch" }));
+    await user.type(screen.getByLabelText("Pieces in the batch"), "30");
+    await user.type(screen.getByLabelText("Made once this many are reserved"), "20");
+    await user.click(screen.getByRole("button", { name: "Plan batch" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/batches/b9"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 });
 

@@ -47,14 +47,14 @@ const ONE_SIZE = [PANEL_PAGE] as const;
 const PAD = "px-4 py-5 sm:px-5";
 
 /** A panel's page, kept in the address under its own key so each ranked list pages on its own. */
-function usePanelPage(key: string, total: number) {
+export function usePanelPage(key: string, total: number) {
   const { params, go } = useListParams();
   const asked = Math.max(1, Math.floor(Number(params.get(key))) || 1);
   return { page: Math.min(asked, pageCount(total, PANEL_PAGE)), setPage: (p: number) => go({ [key]: p > 1 ? String(p) : "" }) };
 }
 
 /** Previous and next under a ranked list, only when it has more than one page. */
-function PanelPager({ page, total, onPage }: { page: number; total: number; onPage: (p: number) => void }) {
+export function PanelPager({ page, total, onPage }: { page: number; total: number; onPage: (p: number) => void }) {
   if (total <= PANEL_PAGE) return null;
   return <Pagination page={page} size={PANEL_PAGE} total={total} sizes={ONE_SIZE} onPageChange={onPage} onSizeChange={() => {}} />;
 }

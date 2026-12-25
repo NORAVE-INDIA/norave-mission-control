@@ -30,7 +30,7 @@ describe("MediaPicker", () => {
     await user.click(screen.getByRole("button", { name: /Front of the hat/ }));
     expect(screen.getByText("2 of 3 picked")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Add images" }));
-    expect(onPick).toHaveBeenCalledWith(["c", "a"]);
+    expect(onPick).toHaveBeenCalledWith(["c", "a"], "Brim of the hat");
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
@@ -51,7 +51,7 @@ describe("MediaPicker", () => {
     await user.click(screen.getByRole("button", { name: /Brim of the hat/ }));
     expect(screen.getByRole("button", { name: /Side of the hat/ })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Use as cover" }));
-    expect(onPick).toHaveBeenCalledWith(["c"]);
+    expect(onPick).toHaveBeenCalledWith(["c"], "Brim of the hat");
   });
 
   it("has Upload new and starts with nothing picked, so the button is off", async () => {

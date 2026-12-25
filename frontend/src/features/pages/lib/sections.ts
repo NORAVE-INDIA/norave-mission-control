@@ -25,13 +25,15 @@ export const LIMITS = {
   personWords: 600,
   caption: 200,
   alt: 200,
+  /** The few words under a story on the Journal. */
+  excerpt: 200,
   ctaLabel: 30,
   /** The most pieces a products section shows; the rest are on the shop page. */
   showCount: 24,
 } as const;
 
 /** Store addresses a page may not take. "shipping-policy" is allowed. */
-export const RESERVED_SLUGS: readonly string[] = ["contact", "products", "collections", "track", "cart", "checkout", "account", "search", "api", "media", "preview", "admin", "home", "pages"];
+export const RESERVED_SLUGS: readonly string[] = ["contact", "products", "collections", "track", "cart", "checkout", "account", "search", "api", "media", "preview", "admin", "home", "pages", "journal"];
 
 export const SECTION_TYPES = ["hero", "band", "featured", "products", "trending", "photo", "text", "lookbook", "document", "person", "tiles", "signup"] as const;
 export type SectionType = (typeof SECTION_TYPES)[number];

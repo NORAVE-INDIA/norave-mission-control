@@ -1,6 +1,7 @@
 "use client";
 
-import { MonitorSmartphone, Users } from "lucide-react";
+import { MonitorSmartphone, SearchCheck, Users } from "lucide-react";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { EmptyState } from "@/components/shared/empty-state";
@@ -8,6 +9,7 @@ import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shar
 import { FilterChips } from "@/components/shared/filter-chips";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
+import { Reveal } from "@/components/shared/reveal";
 import { Button } from "@/components/ui/button";
 import { useListParams } from "@/features/amazon/lib/use-list-params";
 import { formatClock, formatDateIst } from "@/lib/format";
@@ -75,6 +77,12 @@ export function VisitorsView() {
       <VisitorsCharts range={range} />
       <div className="mb-4 grid min-w-0 gap-4">
         <FilterChips label="Where they came from" allLabel="Any source" options={SOURCE_CHIPS} value={source} onChange={(v) => go({ source: v, page: "" })} />
+        <Reveal show={source === "google"}>
+          <Link href={`/google-search?from=${range.from}&to=${range.to}`} className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline sm:min-h-0">
+            <SearchCheck aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
+            See what they typed into Google
+          </Link>
+        </Reveal>
         <FilterChips label="Which device" allLabel="Any device" allIcon={MonitorSmartphone} options={DEVICE_CHIPS} value={device} onChange={(v) => go({ device: v, page: "" })} />
       </div>
       {list.isPending ? (

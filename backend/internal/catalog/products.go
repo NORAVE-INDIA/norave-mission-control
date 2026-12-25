@@ -151,7 +151,7 @@ func (s *Service) fillProduct(ctx context.Context, p *Product, wc workCopy) erro
 		for _, i := range imgs {
 			p.Images = append(p.Images, Image{
 				AssetID: i.AssetID, Position: int(i.Position), AltText: i.AltText,
-				URLOrig640: s.imageURL(i.Variants, 640), ThumbURL: s.imageURL(i.Variants, 320),
+				URLOrig640: s.imageURL(i.Variants, 640), ThumbURL: s.imageURL(i.Variants, 320), SmallForGoogle: smallForGoogle(i.Variants),
 			})
 		}
 	}
@@ -213,7 +213,7 @@ func productView(r dbq.CatalogProduct) *Product {
 		CountryOfOrigin: r.CountryOfOrigin, MakerKind: deref(r.MakerKind), MakerName: deref(r.MakerName), MakerAddress: deref(r.MakerAddress),
 		NetQuantityCount: intOf(r.NetQuantityCount), NetQuantityUnit: deref(r.NetQuantityUnit), MadeKind: deref(r.MadeKind),
 		CareName: deref(r.CareName), CarePhone: deref(r.CarePhone), CareEmail: deref(r.CareEmail), Version: int(r.Version),
-		Details: detailsOf(r.Details), Questions: questionsOf(r.Questions), SizeChartID: r.SizeChartID, FitNote: r.FitNote,
+		Details: detailsOf(r.Details), Questions: questionsOf(r.Questions), SizeChartID: r.SizeChartID, FitNote: r.FitNote, MadeFor: r.MadeFor,
 		FirstPublishedAt: utc(r.FirstPublishedAt), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(), DeletedAt: utc(r.DeletedAt),
 		CanEdit: r.Status != publish.Archived && r.DeletedAt == nil,
 		Images:  []Image{}, Lookbook: Lookbook{Enabled: r.LookbookEnabled, Looks: []Look{}},

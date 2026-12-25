@@ -11,9 +11,8 @@
 // with mode 0600, and never to the terminal or the logs.
 //
 // It refuses unless APP_ENV is set to development, and refuses a file inside a
-// git working tree. The accounts work on development and staging, which share
-// one database. The sign in code treats a @qa.invalid address on production as
-// an email nobody has.
+// git working tree. The accounts work on development only. The sign in code
+// treats a @qa.invalid address on staging and production as an email nobody has.
 //
 // Every change goes through the same code as a real person joining, and is
 // audited with the actor "command line (<your os user>)".

@@ -32,7 +32,7 @@ type Settings struct {
 	SessionSecret string
 	TOTPKey       []byte
 	Dev           bool
-	// AllowQA lets @qa.invalid test accounts work: development and staging only, never production.
+	// AllowQA lets @qa.invalid test accounts work: development only, never staging or production.
 	// The zero value blocks them.
 	AllowQA bool
 	// DevSkip2FA: local development only (config refuses it elsewhere). The code step

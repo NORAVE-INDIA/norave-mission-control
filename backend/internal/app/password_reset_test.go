@@ -53,7 +53,7 @@ func TestForgotPasswordEmailsALinkThatWorksOnce(t *testing.T) {
 	}
 	m := e.mailer.sent[len(e.mailer.sent)-1]
 	match := resetLink.FindStringSubmatch(m.Text)
-	if m.To != p.email || match == nil || !strings.Contains(m.HTML, "Choose a new password") || !strings.Contains(m.Subject, "Reset your NORAVE Mission Control password") {
+	if m.To != p.email || match == nil || !strings.Contains(m.HTML, "Choose a new password") || !strings.Contains(m.Subject, "Reset your NORAVÉ Mission Control password") {
 		t.Fatalf("reset email: to %s subject %q text %q", m.To, m.Subject, m.Text)
 	}
 	token := match[1]

@@ -793,8 +793,8 @@ func TestGarbageAddressHeadersNeverBreakFailedSignIn(t *testing.T) {
 	    AND created_at >= $2::timestamptz`, auth.MaskEmail(p.email), since); n != 3 {
 		t.Fatalf("three failures without an address should be audited with a NULL address, got %d", n)
 	}
-	if n := e.queryInt(`SELECT failed_logins FROM admin.staff_users WHERE id = $1::uuid`, p.id); n != 0 || !e.isLocked(p.id) {
-		t.Fatalf("five counted failures must have locked the account (counter reset to 0, got %d)", n)
+	if n := e.queryInt(`SELECT failed_logins FROM admin.staff_users WHERE id = $1::uuid`, p.id); n != 5 || e.isLocked(p.id) {
+		t.Fatalf("all five failures must count on the account, which stays open below its own limit, got %d", n)
 	}
 
 	// Sign in works through the same garbage and records a session with a NULL address.

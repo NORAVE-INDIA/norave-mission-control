@@ -1,5 +1,12 @@
 package catalog
 
+import (
+	"encoding/json"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media/process"
+)
+
 // Editor sections a readiness item points at.
 const (
 	sectionBasics   = "basics"
@@ -25,6 +32,31 @@ type readinessCheck struct {
 	missing                       func(p *Product, active []Variant) bool
 }
 
+// googleMinSide is the least pixels a side Google Shopping takes in a product's main photo: 500 by 500 for every kind of
+// product, enforced from 31 Jan 2027 (Merchant Center product data specification update 2026).
+const googleMinSide = 500
+
+// smallForGoogle tells whether the copy of a photo the store sends to Google is under its minimum. The store sends its
+// widest 4 by 5 cut, else the widest uncropped one (buildImageOf in the store's catalog). False when no copy is known.
+func smallForGoogle(raw []byte) bool {
+	var vs []media.VariantInfo
+	if json.Unmarshal(raw, &vs) != nil {
+		return false
+	}
+	for _, ratio := range []string{"4x5", process.RatioOrig} {
+		var widest media.VariantInfo
+		for _, v := range vs {
+			if v.Ratio == ratio && v.Width > widest.Width {
+				widest = v
+			}
+		}
+		if widest.Width > 0 {
+			return widest.Width < googleMinSide || widest.Height < googleMinSide
+		}
+	}
+	return false
+}
+
 func has(s string) bool { return s != "" }
 
 // readinessChecks is the one place that says what a product needs. To add or change a rule, change this list.
@@ -33,6 +65,9 @@ var readinessChecks = []readinessCheck{
 		func(p *Product, _ []Variant) bool { return !has(p.Description) }},
 	{"NO_IMAGE", "Add at least one image.", sectionImages, levelRequired,
 		func(p *Product, _ []Variant) bool { return len(p.Images) == 0 }},
+	// R4: a warning only. Google leaves a product out when its main photo is too small.
+	{"SMALL_PHOTO", "The first photo is too small for Google Shopping. Choose a larger one.", sectionImages, levelWarning,
+		func(p *Product, _ []Variant) bool { return len(p.Images) > 0 && p.Images[0].SmallForGoogle }},
 	{"NO_VARIANT", "Add at least one variant.", sectionVariants, levelRequired,
 		func(_ *Product, active []Variant) bool { return len(active) == 0 }},
 	{"NO_PRICE", "Set a price for every variant.", sectionPrices, levelRequired,
