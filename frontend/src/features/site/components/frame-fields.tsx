@@ -80,8 +80,8 @@ export function FrameFields({ values, errors, disabled, onChange, defaults, canR
             return (
               <FormField key={k} id={id} restore={r(k)} ai={a(k, `site.frame.${k}`)} label={LABELS[k].label} error={err} hint={<>{LABELS[k].hint} {letters(values[k])} of {frameMax(k)}</>}>
                 {isSentence(k) ? (
-                  // A whole sentence, so two lines show it in full; a typed line break becomes a space, as the store shows one line.
-                  <Textarea {...fieldProps(id, err, true)} data-site-field={`frame.${k}`} value={values[k]} disabled={disabled} placeholder={defaults?.[k]} rows={2} onChange={(e) => set(k, e.target.value.replace(/\s*\n\s*/g, " "))} className="min-h-16 text-base sm:text-sm" />
+                  // A whole sentence, so its box shows it in full, on a phone too; a typed line break becomes a space, as the store shows one line.
+                  <Textarea {...fieldProps(id, err, true)} data-site-field={`frame.${k}`} value={values[k]} disabled={disabled} placeholder={defaults?.[k]} rows={frameMax(k) > 120 ? 3 : 2} onChange={(e) => set(k, e.target.value.replace(/\s*\n\s*/g, " "))} className="min-h-16 text-base sm:text-sm" />
                 ) : (
                   <Input {...fieldProps(id, err, true)} data-site-field={`frame.${k}`} value={values[k]} disabled={disabled} placeholder={defaults?.[k]} onChange={(e) => set(k, e.target.value)} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />
                 )}
