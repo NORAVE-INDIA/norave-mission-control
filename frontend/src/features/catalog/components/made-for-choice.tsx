@@ -21,7 +21,7 @@ export function MadeForChoice({ value, onChange, disabled, describedBy }: Props)
       onChange={onChange}
       disabled={disabled}
       describedBy={describedBy}
-      className="grid-cols-3"
+      className="grid-cols-[auto_auto_auto] sm:grid-cols-3" // on a phone each choice is as wide as its word needs
       itemClassName="items-center justify-center px-2 sm:items-start sm:px-4"
     />
   );
