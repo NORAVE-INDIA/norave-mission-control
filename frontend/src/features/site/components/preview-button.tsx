@@ -21,8 +21,8 @@ type Props = {
   onProblem: (message: string | null) => void;
   /** True while something else is running, such as a save. */
   disabled?: boolean;
-  /** Shows the draft, or the published site when none waits, with this season look, whatever its dates say. */
-  look?: "christmas" | "new_year";
+  /** Shows the draft, or the published site when none waits, with this season look, whatever its dates say. "midnight" opens at Christmas and turns to the New Year a few seconds later. */
+  look?: "christmas" | "new_year" | "midnight";
   /** Opens in a window the size of a phone. */
   phone?: boolean;
   label?: string;

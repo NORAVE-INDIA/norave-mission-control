@@ -52,6 +52,12 @@ describe("Preview on the store", () => {
     expect(open.mock.calls[0][2]).toBe("popup,width=390,height=844");
     await waitFor(() => expect(tab.location.href).toBe(`${LINK}&look=new_year`));
   });
+  it("plays midnight, which the store turns from Christmas to the New Year", async () => {
+    stubApi([(url, init) => ok(url.replace("?published=1", ""), init)]);
+    show({ look: "midnight", label: "Midnight, computer" });
+    await userEvent.click(screen.getByRole("button", { name: "Midnight, computer" }));
+    await waitFor(() => expect(tab.location.href).toBe(`${LINK}&look=midnight`));
+  });
   it("shows a season look on the published site when no draft waits", async () => {
     const { calls } = stubApi([(url, init) => ok(url.replace("?published=1", ""), init)]);
     show({ hasDraft: false, look: "christmas", label: "Christmas, computer" });

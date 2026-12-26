@@ -77,6 +77,7 @@ describe("the Season part (W2)", () => {
     expect(card("Season look").getByText("Owners and admins run the season. Editors change its words.")).toBeInTheDocument();
     for (const b of card("Season words").getAllByRole("textbox", { name: "Button" })) expect(b).toBeDisabled();
     expect(screen.queryByRole("group", { name: "Preview Christmas" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Play midnight" })).not.toBeInTheDocument();
   });
 
   it("leaves the season out when something else is saved, so an old page never switches it", async () => {
