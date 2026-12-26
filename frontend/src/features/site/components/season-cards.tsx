@@ -126,8 +126,13 @@ export function SeasonLookCard({ values, errors, disabled, canEdit, onChange, pr
                   <PreviewButton {...preview} look={l.id} phone label="Phone" icon={Smartphone} />
                 </div>
               ))}
+              <div role="group" aria-label="Play midnight" className="flex items-center gap-2">
+                <p aria-hidden className="w-18 shrink-0 text-sm text-muted-foreground">Midnight</p>
+                <PreviewButton {...preview} look="midnight" label="Computer" icon={Monitor} />
+                <PreviewButton {...preview} look="midnight" phone label="Phone" icon={Smartphone} />
+              </div>
             </div>
-            <Note>Opens the store with your saved changes in that look, whatever the dates say. Only you see it.</Note>
+            <Note>Opens the store with your saved changes in that look, whatever the dates say. Midnight opens at Christmas and turns to the New Year a few seconds later. Only you see it.</Note>
           </div>
         ) : null}
         <nav aria-label="Related screens" className="flex flex-wrap gap-x-5 border-t border-border pt-2">
@@ -264,10 +269,10 @@ export function SeasonLightsCard({ values, errors, disabled, canEdit, onChange }
         </div>
         <PiecePick id={`${base}-ledge`} label="Piece in the window" empty="The house hat stands there" hint="A piece needs a see-through photo to stand there." field="season.ledge" value={values.ledge} error={errors["season.ledge"]} disabled={shut} onChange={(ledge) => onChange({ ...values, ledge })} />
         <div className="grid gap-3 border-t border-border pt-2">
-          <SwitchRow label="Midnight on 31 December" text="A short count to the new year for anyone on the store, then a button to the first piece." checked={values.midnight.on} disabled={shut} onChange={(on) => onChange({ ...values, midnight: { ...values.midnight, on } })} />
+          <SwitchRow label="Midnight on 31 December" text="For anyone on the home page as the year turns: the window's lights go out one by one, the ribbon leaves the hat and the New Year lights come up. Later visitors in the dark store see the new lights brighten once." checked={values.midnight.on} disabled={shut} onChange={(on) => onChange({ ...values, midnight: { ...values.midnight, on } })} />
           <Reveal show={values.midnight.on} className="-mx-1 px-1">
             <div className="pb-1">
-              <PiecePick id={`${base}-midnight`} label="Piece midnight opens" empty="Opens the home page's own link" hint="Make sure it can be bought or reserved by then." field="season.midnight.product" value={values.midnight.product} error={errors["season.midnight.product"]} disabled={shut} onChange={(product) => onChange({ ...values, midnight: { ...values.midnight, product } })} />
+              <PiecePick id={`${base}-midnight`} label="Piece the New Year button opens" empty="Opens the home page's own link" hint="Make sure it can be bought or reserved by then." field="season.midnight.product" value={values.midnight.product} error={errors["season.midnight.product"]} disabled={shut} onChange={(product) => onChange({ ...values, midnight: { ...values.midnight, product } })} />
             </div>
           </Reveal>
         </div>
