@@ -157,8 +157,16 @@ type Filter struct {
 	From, To string // YYYY-MM-DD in IST, "" for today
 	Source   string
 	Device   string
+	Did      string // one thing of the season (deeds), "" for every visit
 	Page     int
 	Size     int
+}
+
+// deeds are what the visitors list can be narrowed to (W6): the event, and what it must carry.
+var deeds = map[string]struct{ name, props string }{
+	"lights_off":       {"lights", `{"on": false}`},
+	"midnight_seen":    {"midnight", `{"step": "seen"}`},
+	"midnight_skipped": {"midnight", `{"step": "skipped"}`},
 }
 
 func invalid(fields map[string]string) *httpapi.Problem {
@@ -329,22 +337,30 @@ func (s *Service) List(ctx context.Context, f Filter) (VisitList, error) {
 	if len(f.Source) > 60 {
 		bad["source"] = "That source is too long."
 	}
+	deed, known := deeds[f.Did]
+	if f.Did != "" && !known {
+		bad["did"] = "Use lights_off, midnight_seen or midnight_skipped."
+	}
 	if len(bad) > 0 {
 		return VisitList{}, invalid(bad)
 	}
-	var source, device *string
+	var source, device, did *string
+	var didProps []byte
 	if f.Source != "" {
 		source = &f.Source
 	}
 	if f.Device != "" {
 		device = &f.Device
 	}
-	total, err := s.q.AnalyticsCountVisits(ctx, dbq.AnalyticsCountVisitsParams{FromAt: from, ToAt: to, Source: source, Device: device})
+	if known {
+		did, didProps = &deed.name, []byte(deed.props)
+	}
+	total, err := s.q.AnalyticsCountVisits(ctx, dbq.AnalyticsCountVisitsParams{FromAt: from, ToAt: to, Source: source, Device: device, Did: did, DidProps: didProps})
 	if err != nil {
 		return VisitList{}, fmt.Errorf("count visits: %w", err)
 	}
 	rows, err := s.q.AnalyticsListVisits(ctx, dbq.AnalyticsListVisitsParams{
-		FromAt: from, ToAt: to, Source: source, Device: device, PageSize: int32(f.Size), PageOffset: int32((f.Page - 1) * f.Size), //nolint:gosec // checked by the handler
+		FromAt: from, ToAt: to, Source: source, Device: device, Did: did, DidProps: didProps, PageSize: int32(f.Size), PageOffset: int32((f.Page - 1) * f.Size), //nolint:gosec // checked by the handler
 	})
 	if err != nil {
 		return VisitList{}, fmt.Errorf("read visits: %w", err)

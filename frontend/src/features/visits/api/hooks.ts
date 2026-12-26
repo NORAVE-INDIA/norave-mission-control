@@ -4,7 +4,7 @@ import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 
 import { apiGet, apiSend, noContent } from "@/lib/api/client";
 
-import { audienceSchema, bagsLeftSchema, daysSchema, demandSchema, funnelSchema, googleSearchSchema, heatSchema, minutesSchema, todaySchema, liveSchema, teamLinkSchema, visitDetailSchema, visitListSchema } from "./schemas";
+import { audienceSchema, bagsLeftSchema, daysSchema, demandSchema, funnelSchema, googleSearchSchema, heatSchema, minutesSchema, seasonResultSchema, todaySchema, liveSchema, teamLinkSchema, visitDetailSchema, visitListSchema } from "./schemas";
 
 export const visitKeys = {
   all: ["visits"] as const,
@@ -22,6 +22,7 @@ export const visitKeys = {
   google: (from: string, to: string) => [...visitKeys.all, "google", from, to] as const,
   minutes: () => [...visitKeys.all, "minutes"] as const,
   days: (from: string, to: string) => [...visitKeys.all, "days", from, to] as const,
+  season: () => [...visitKeys.all, "season"] as const,
   heat: (from: string, to: string) => [...visitKeys.all, "heat", from, to] as const,
 };
 
@@ -107,6 +108,15 @@ export function useDays(from: string, to: string, enabled = true) {
     queryFn: ({ signal }) => apiGet(`/v1/analytics/days?${new URLSearchParams({ from, to })}`, daysSchema, signal),
     enabled,
     placeholderData: (previous) => previous,
+  });
+}
+
+/** What the festive looks did (W6). `enabled` is false without the right to look. */
+export function useSeasonResult(enabled = true) {
+  return useQuery({
+    queryKey: visitKeys.season(),
+    queryFn: ({ signal }) => apiGet("/v1/analytics/season", seasonResultSchema, signal),
+    enabled,
   });
 }
 

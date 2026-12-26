@@ -157,6 +157,7 @@ export const NAV: NavGroup[] = [
           { title: "Fonts", id: "fonts", keywords: ["typeface", "type"] },
           { title: "Greys", id: "greys", keywords: ["colour", "color", "theme", "highlight", "red", "accent"] },
           { title: "Season look", id: "season", keywords: ["christmas", "new year", "festive", "holiday", "lights", "dates", "preview", "play midnight"] },
+          { title: "What the season did", id: "season-result", keywords: ["christmas", "new year", "festive", "visits at christmas", "what it did", "lights switched off", "midnight", "result"] },
           { title: "Season words", id: "season-words", keywords: ["christmas", "new year", "festive headline", "closing line", "footer line", "ribbon", "greeting"] },
           { title: "Where the lights show", id: "season-lights", keywords: ["glow", "window", "midnight", "countdown", "new year button", "first piece", "evening", "dark theme", "lamps", "header line", "diamond", "buttons", "rail", "ribbon", "bow", "garland", "fairy lights"] },
           { title: "Emails", id: "emails", keywords: ["mail", "order email"] },

@@ -35,6 +35,9 @@ FROM analytics.visits
 WHERE started_at >= sqlc.arg(from_at)::timestamptz AND started_at < sqlc.arg(to_at)::timestamptz
   AND (sqlc.narg(source)::text IS NULL OR lower(source) = lower(sqlc.narg(source)::text))
   AND (sqlc.narg(device)::text IS NULL OR device = sqlc.narg(device)::text)
+  -- Only the visits that did one thing of the season (W6).
+  AND (sqlc.narg(did)::text IS NULL OR EXISTS (SELECT 1 FROM analytics.events e WHERE e.visit_id = visits.id
+       AND e.name = sqlc.narg(did)::text AND e.props @> sqlc.arg(did_props)::jsonb))
 ORDER BY started_at DESC, id DESC
 LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 
@@ -42,7 +45,9 @@ LIMIT sqlc.arg(page_size)::int OFFSET sqlc.arg(page_offset)::int;
 SELECT count(*)::bigint FROM analytics.visits
 WHERE started_at >= sqlc.arg(from_at)::timestamptz AND started_at < sqlc.arg(to_at)::timestamptz
   AND (sqlc.narg(source)::text IS NULL OR lower(source) = lower(sqlc.narg(source)::text))
-  AND (sqlc.narg(device)::text IS NULL OR device = sqlc.narg(device)::text);
+  AND (sqlc.narg(device)::text IS NULL OR device = sqlc.narg(device)::text)
+  AND (sqlc.narg(did)::text IS NULL OR EXISTS (SELECT 1 FROM analytics.events e WHERE e.visit_id = visits.id
+       AND e.name = sqlc.narg(did)::text AND e.props @> sqlc.arg(did_props)::jsonb));
 
 -- name: AnalyticsGetVisit :one
 SELECT id::text AS id, started_at, last_at, COALESCE(source, '')::text AS source, COALESCE(campaign, '')::text AS campaign,
@@ -171,3 +176,26 @@ WHERE read_at >= sqlc.arg(from_at)::timestamptz AND read_at < sqlc.arg(to_at)::t
     ELSE true END
 ORDER BY read_at DESC, id DESC
 LIMIT 50;
+
+-- name: SeasonDays :many
+-- Visits per IST day for the season's result (W6), with what they did in them. The product and bag steps are the
+-- Funnel's own, so the two screens agree. Days with none are filled in Go.
+WITH per AS (
+  SELECT v.id, (v.started_at AT TIME ZONE 'Asia/Kolkata')::date AS day,
+         COALESCE(bool_or(e.name = 'product_view'), false) AS product,
+         COALESCE(bool_or(e.name IN ('list_join', 'bag_add')), false) AS bag,
+         COALESCE(bool_or(e.name = 'lights' AND e.props @> '{"on": false}'), false) AS lights_off,
+         COALESCE(bool_or(e.name = 'midnight' AND e.props @> '{"step": "seen"}'), false) AS seen,
+         COALESCE(bool_or(e.name = 'midnight' AND e.props @> '{"step": "skipped"}'), false) AS skipped
+  FROM analytics.visits v
+  LEFT JOIN analytics.events e ON e.visit_id = v.id AND e.name IN ('product_view', 'list_join', 'bag_add', 'lights', 'midnight')
+  WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
+  GROUP BY v.id, day
+)
+SELECT to_char(day, 'YYYY-MM-DD')::text AS day, count(*)::bigint AS visits,
+       count(*) FILTER (WHERE product)::bigint AS products, count(*) FILTER (WHERE bag)::bigint AS bags,
+       count(*) FILTER (WHERE lights_off)::bigint AS lights_off,
+       count(*) FILTER (WHERE seen)::bigint AS seen, count(*) FILTER (WHERE skipped)::bigint AS skipped
+FROM per
+GROUP BY day
+ORDER BY day;

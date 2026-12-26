@@ -95,6 +95,11 @@ func TestFeedSentences(t *testing.T) {
 		{"account deleted", jaipur, ev("account_deleted", "/account", nil), "A visitor from Jaipur, from Instagram, deleted their account", true},
 		{"bag change", jaipur, ev("bag_change", "", map[string]any{"slug": "ranch-belt", "size": "32", "quantity": 3.0}), "A visitor from Jaipur, from Instagram, changed Ranch Belt in size 32 to 3 in the bag", true},
 		{"bag remove no size", jaipur, ev("bag_remove", "", map[string]any{"slug": "ranch-belt", "quantity": 1.0}), "A visitor from Jaipur, from Instagram, removed Ranch Belt from the bag", true},
+		{"lights off", jaipur, ev("lights", "/shop", map[string]any{"on": false}), "A visitor from Jaipur, from Instagram, switched the festive lights off", true},
+		{"lights on again", jaipur, ev("lights", "/shop", map[string]any{"on": true}), "A visitor from Jaipur, from Instagram, switched the festive lights on", true},
+		{"midnight seen", jaipur, ev("midnight", "/", map[string]any{"step": "seen"}), "A visitor from Jaipur, from Instagram, saw the store turn to the New Year at midnight", true},
+		{"midnight ended early", jaipur, ev("midnight", "/", map[string]any{"step": "skipped"}), "A visitor from Jaipur, from Instagram, ended the midnight moment early", true},
+		{"midnight unknown", jaipur, ev("midnight", "/", nil), "", false},
 		{"unknown event", jaipur, ev("made_up", "", nil), "", false},
 	}
 	for _, tt := range tests {

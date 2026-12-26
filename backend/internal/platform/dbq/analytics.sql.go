@@ -46,13 +46,17 @@ SELECT count(*)::bigint FROM analytics.visits
 WHERE started_at >= $1::timestamptz AND started_at < $2::timestamptz
   AND ($3::text IS NULL OR lower(source) = lower($3::text))
   AND ($4::text IS NULL OR device = $4::text)
+  AND ($5::text IS NULL OR EXISTS (SELECT 1 FROM analytics.events e WHERE e.visit_id = visits.id
+       AND e.name = $5::text AND e.props @> $6::jsonb))
 `
 
 type AnalyticsCountVisitsParams struct {
-	FromAt time.Time `json:"from_at"`
-	ToAt   time.Time `json:"to_at"`
-	Source *string   `json:"source"`
-	Device *string   `json:"device"`
+	FromAt   time.Time `json:"from_at"`
+	ToAt     time.Time `json:"to_at"`
+	Source   *string   `json:"source"`
+	Device   *string   `json:"device"`
+	Did      *string   `json:"did"`
+	DidProps []byte    `json:"did_props"`
 }
 
 func (q *Queries) AnalyticsCountVisits(ctx context.Context, arg AnalyticsCountVisitsParams) (int64, error) {
@@ -61,6 +65,8 @@ func (q *Queries) AnalyticsCountVisits(ctx context.Context, arg AnalyticsCountVi
 		arg.ToAt,
 		arg.Source,
 		arg.Device,
+		arg.Did,
+		arg.DidProps,
 	)
 	var column_1 int64
 	err := row.Scan(&column_1)
@@ -261,8 +267,11 @@ FROM analytics.visits
 WHERE started_at >= $1::timestamptz AND started_at < $2::timestamptz
   AND ($3::text IS NULL OR lower(source) = lower($3::text))
   AND ($4::text IS NULL OR device = $4::text)
+  -- Only the visits that did one thing of the season (W6).
+  AND ($5::text IS NULL OR EXISTS (SELECT 1 FROM analytics.events e WHERE e.visit_id = visits.id
+       AND e.name = $5::text AND e.props @> $6::jsonb))
 ORDER BY started_at DESC, id DESC
-LIMIT $6::int OFFSET $5::int
+LIMIT $8::int OFFSET $7::int
 `
 
 type AnalyticsListVisitsParams struct {
@@ -270,6 +279,8 @@ type AnalyticsListVisitsParams struct {
 	ToAt       time.Time `json:"to_at"`
 	Source     *string   `json:"source"`
 	Device     *string   `json:"device"`
+	Did        *string   `json:"did"`
+	DidProps   []byte    `json:"did_props"`
 	PageOffset int32     `json:"page_offset"`
 	PageSize   int32     `json:"page_size"`
 }
@@ -296,6 +307,8 @@ func (q *Queries) AnalyticsListVisits(ctx context.Context, arg AnalyticsListVisi
 		arg.ToAt,
 		arg.Source,
 		arg.Device,
+		arg.Did,
+		arg.DidProps,
 		arg.PageOffset,
 		arg.PageSize,
 	)
@@ -751,6 +764,73 @@ func (q *Queries) SearchReadings(ctx context.Context, arg SearchReadingsParams) 
 			&i.Results,
 			&i.Understood,
 			&i.Closed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const seasonDays = `-- name: SeasonDays :many
+WITH per AS (
+  SELECT v.id, (v.started_at AT TIME ZONE 'Asia/Kolkata')::date AS day,
+         COALESCE(bool_or(e.name = 'product_view'), false) AS product,
+         COALESCE(bool_or(e.name IN ('list_join', 'bag_add')), false) AS bag,
+         COALESCE(bool_or(e.name = 'lights' AND e.props @> '{"on": false}'), false) AS lights_off,
+         COALESCE(bool_or(e.name = 'midnight' AND e.props @> '{"step": "seen"}'), false) AS seen,
+         COALESCE(bool_or(e.name = 'midnight' AND e.props @> '{"step": "skipped"}'), false) AS skipped
+  FROM analytics.visits v
+  LEFT JOIN analytics.events e ON e.visit_id = v.id AND e.name IN ('product_view', 'list_join', 'bag_add', 'lights', 'midnight')
+  WHERE v.started_at >= $1::timestamptz AND v.started_at < $2::timestamptz
+  GROUP BY v.id, day
+)
+SELECT to_char(day, 'YYYY-MM-DD')::text AS day, count(*)::bigint AS visits,
+       count(*) FILTER (WHERE product)::bigint AS products, count(*) FILTER (WHERE bag)::bigint AS bags,
+       count(*) FILTER (WHERE lights_off)::bigint AS lights_off,
+       count(*) FILTER (WHERE seen)::bigint AS seen, count(*) FILTER (WHERE skipped)::bigint AS skipped
+FROM per
+GROUP BY day
+ORDER BY day
+`
+
+type SeasonDaysParams struct {
+	FromAt time.Time `json:"from_at"`
+	ToAt   time.Time `json:"to_at"`
+}
+
+type SeasonDaysRow struct {
+	Day       string `json:"day"`
+	Visits    int64  `json:"visits"`
+	Products  int64  `json:"products"`
+	Bags      int64  `json:"bags"`
+	LightsOff int64  `json:"lights_off"`
+	Seen      int64  `json:"seen"`
+	Skipped   int64  `json:"skipped"`
+}
+
+// Visits per IST day for the season's result (W6), with what they did in them. The product and bag steps are the
+// Funnel's own, so the two screens agree. Days with none are filled in Go.
+func (q *Queries) SeasonDays(ctx context.Context, arg SeasonDaysParams) ([]SeasonDaysRow, error) {
+	rows, err := q.db.Query(ctx, seasonDays, arg.FromAt, arg.ToAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SeasonDaysRow{}
+	for rows.Next() {
+		var i SeasonDaysRow
+		if err := rows.Scan(
+			&i.Day,
+			&i.Visits,
+			&i.Products,
+			&i.Bags,
+			&i.LightsOff,
+			&i.Seen,
+			&i.Skipped,
 		); err != nil {
 			return nil, err
 		}
