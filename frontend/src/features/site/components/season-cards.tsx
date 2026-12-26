@@ -122,11 +122,14 @@ export function SeasonLookCard({ values, errors, disabled, canEdit, onChange, pr
         {canEdit ? (
           <div className="grid gap-2 border-t border-border pt-4">
             <p className="text-sm font-medium text-foreground">See it before shoppers do</p>
-            <div className="grid grid-cols-2 gap-2 @xl:flex @xl:flex-wrap">
-              {LOOKS.flatMap((l) => [
-                <PreviewButton key={l.id} {...preview} look={l.id} label={`${l.name}, computer`} icon={Monitor} />,
-                <PreviewButton key={`${l.id}-phone`} {...preview} look={l.id} phone label={`${l.name}, phone`} icon={Smartphone} />,
-              ])}
+            <div className="grid gap-x-8 gap-y-2 @xl:grid-cols-2">
+              {LOOKS.map((l) => (
+                <div key={l.id} role="group" aria-label={`Preview ${l.name}`} className="flex items-center gap-2">
+                  <p aria-hidden className="w-18 shrink-0 text-sm text-muted-foreground">{l.name}</p>
+                  <PreviewButton {...preview} look={l.id} label="Computer" icon={Monitor} />
+                  <PreviewButton {...preview} look={l.id} phone label="Phone" icon={Smartphone} />
+                </div>
+              ))}
             </div>
             <Note>Opens the store with your saved changes in that look, whatever the dates say. Only you see it.</Note>
           </div>
@@ -175,7 +178,7 @@ function LookDates({ name, field, value, errors, disabled, onChange }: DatesProp
           </motion.div>
         </AnimatePresence>
       </div>
-      <div className="grid gap-4 @2xl:grid-cols-2">
+      <div className="grid gap-4 @4xl:grid-cols-2">
         {([["from", "Starts"], ["to", "Ends"]] as const).map(([k, label]) => {
           const id = `${base}-${k}`;
           const error = errors[`${field}.${k}`];
