@@ -19,7 +19,7 @@ import { sameRedirects, type RedirectValues } from "./redirect-form";
 export const SITE_PARTS = [
   { id: "mode", title: "Store mode", text: "Open for shoppers, or one page while the store gets ready. Which store people see.", sections: ["mode", "design"], previews: [] },
   { id: "brand", title: "Brand and contact", text: "The name on every page, and how shoppers reach you.", sections: ["brand", "contact"], previews: ["top", "contact"] },
-  { id: "words", title: "Words on the store", text: "The announcement bar, the visit notice, Notify me, checkout and the new store's words.", sections: ["announcement", "notice", "notify", "checkout", "frame"], previews: ["top"] },
+  { id: "words", title: "Words on the store", text: "The announcement bar, the visit notice, Notify me, checkout, the new store's words and the Home Screen app.", sections: ["announcement", "notice", "notify", "checkout", "frame", "app"], previews: ["top"] },
   { id: "menu", title: "Menu and footer", text: "The links across the top and at the foot of every page.", sections: ["menu", "footer"], previews: ["top", "footer"] },
   { id: "home", title: "Home page", text: "The words and photograph at the top of the store.", sections: ["home"], previews: ["home"] },
   { id: "look", title: "Look", text: "The fonts and the shade of grey across the store.", sections: ["fonts", "greys"], previews: ["top", "home", "footer"] },
@@ -63,7 +63,7 @@ export function partPreviews(part: SitePartId): readonly SitePreview[] {
 
 // Field names of the site form and of the server's refusals, by what they start with (the home's have no prefix).
 const FIELD_PART: [string, SitePartId][] = [
-  ["footer", "menu"], ["nav", "menu"], ["announcement", "words"], ["notice", "words"], ["notify", "words"], ["checkout", "words"], ["frame", "words"],
+  ["footer", "menu"], ["nav", "menu"], ["announcement", "words"], ["notice", "words"], ["notify", "words"], ["checkout", "words"], ["frame", "words"], ["app", "words"],
   ["redirects", "redirects"], ["emails", "emails"], ["brand", "brand"], ["contact", "brand"], ["fonts", "look"], ["theme", "look"], ["seo", "seo"], ["mode", "mode"], ["design", "mode"],
 ];
 
@@ -126,7 +126,7 @@ export function changedParts(now: SiteForms, was: SiteForms, emailsChanged: bool
   const o = was.brand;
   if (differs(b.mode, o.mode) || b.design !== o.design) out.add("mode");
   if (differs([b.name, b.tagline, b.email, b.phone, b.hours, b.officer], [o.name, o.tagline, o.email, o.phone, o.hours, o.officer])) out.add("brand");
-  if (!sameAnnouncement(now.announcement, was.announcement) || !sameNotice(now.notice, was.notice) || !sameNotify(now.notify, was.notify) || !sameCheckout(now.checkout, was.checkout) || differs(b.frame, o.frame)) out.add("words");
+  if (!sameAnnouncement(now.announcement, was.announcement) || !sameNotice(now.notice, was.notice) || !sameNotify(now.notify, was.notify) || !sameCheckout(now.checkout, was.checkout) || differs([b.frame, b.app], [o.frame, o.app])) out.add("words");
   if (!sameMenu(now.menu, was.menu) || !sameFooter(now.footer, was.footer)) out.add("menu");
   if (!sameForm(now.form, was.form)) out.add("home");
   if (differs([b.fonts, b.theme], [o.fonts, o.theme])) out.add("look");
