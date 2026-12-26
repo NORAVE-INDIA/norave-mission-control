@@ -1090,6 +1090,7 @@ type CommerceCustomerProfile struct {
 	Picture    *string            `json:"picture"`
 	Photo      []byte             `json:"photo"`
 	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+	HomeApp    []byte             `json:"home_app"`
 }
 
 type CommerceCustomerVisitor struct {

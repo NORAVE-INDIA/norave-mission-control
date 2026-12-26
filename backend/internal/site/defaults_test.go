@@ -33,6 +33,8 @@ func TestDefaultsPass(t *testing.T) {
 	noProblems("frame", bad)
 	_, bad = checkApp(d.App)
 	noProblems("app", bad)
+	_, bad = checkSeason(Season{Look: seasonOff, Strength: seasonFull, Words: d.Season})
+	noProblems("season", bad)
 	_, bad = checkFooter(Footer{Note: d.Footer.Note})
 	noProblems("footer", bad)
 	_, bad = checkSEO(SEO{Title: d.SEO.Title, TitleTemplate: d.SEO.TitleTemplate, Description: d.SEO.Description})
@@ -61,6 +63,9 @@ func TestDefaultsPass(t *testing.T) {
 		d.Footer.Note, d.SEO.Title, d.SEO.TitleTemplate, d.SEO.Description}
 	for _, w := range appWords {
 		words = append(words, w.text)
+	}
+	for _, w := range []SeasonWords{d.Season.Christmas, d.Season.NewYear} {
+		words = append(words, w.Headline, w.Line, w.Button)
 	}
 	for _, w := range words {
 		if strings.TrimSpace(w) == "" {

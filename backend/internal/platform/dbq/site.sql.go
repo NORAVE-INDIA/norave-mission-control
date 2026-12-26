@@ -397,6 +397,34 @@ func (q *Queries) PublishSiteDraft(ctx context.Context, arg PublishSiteDraftPara
 	return err
 }
 
+const seasonPiece = `-- name: SeasonPiece :one
+SELECT EXISTS (SELECT 1 FROM catalog_public.products_v1 WHERE slug = $1::text)::boolean AS on_store,
+       EXISTS (SELECT 1 FROM catalog_public.products_v1 p
+                WHERE p.slug = $1::text
+                  AND ((p.sell_state = 'ready' AND EXISTS (SELECT 1 FROM catalog_public.variants_v1 v WHERE v.product_id = p.id AND v.available > 0))
+                    OR (p.sell_state = 'preorder' AND EXISTS (SELECT 1 FROM catalog_public.batches_v1 b WHERE b.product_id = p.id AND b.taking))))::boolean AS can_buy,
+       EXISTS (SELECT 1 FROM catalog_public.products_v1 p
+                 JOIN catalog.media_assets a ON a.id IN (SELECT pi.asset_id FROM catalog.product_images pi WHERE pi.product_id = p.id
+                                                         UNION ALL SELECT r.front_asset_id FROM catalog.clothing_rail r WHERE r.product_id = p.id)
+                WHERE p.slug = $1::text AND a.status = 'ready' AND a.deleted_at IS NULL
+                  AND coalesce(a.clear_corners, a.has_alpha, false))::boolean AS see_through
+`
+
+type SeasonPieceRow struct {
+	OnStore    bool `json:"on_store"`
+	CanBuy     bool `json:"can_buy"`
+	SeeThrough bool `json:"see_through"`
+}
+
+// What the season's warnings need to know of one piece: on the store, can be bought right now (in stock, or its batch
+// still takes reservations), and has a see-through photo for the window (its own, or its front cut-out on the rail).
+func (q *Queries) SeasonPiece(ctx context.Context, slug string) (SeasonPieceRow, error) {
+	row := q.db.QueryRow(ctx, seasonPiece, slug)
+	var i SeasonPieceRow
+	err := row.Scan(&i.OnStore, &i.CanBuy, &i.SeeThrough)
+	return i, err
+}
+
 const siteHeroAsset = `-- name: SiteHeroAsset :one
 SELECT id, alt_text, variants FROM catalog.media_assets WHERE id = $1
 `

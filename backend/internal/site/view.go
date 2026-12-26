@@ -17,6 +17,7 @@ func (v *View) fill(payload map[string]any) {
 	v.Design = designOf(payload)
 	v.Frame = frameOf(payload)
 	v.App = appOf(payload)
+	v.Season = seasonOf(payload)
 	v.Redirects = redirectsOf(payload)
 	v.Pages = pagesOf(payload)
 }
@@ -38,6 +39,7 @@ func partsFlat(payload, out map[string]any) {
 	designFlat(designOf(payload), out)
 	frameFlat(frameOf(payload), out)
 	appFlat(appOf(payload), out)
+	seasonFlat(seasonOf(payload), out)
 	redirectsFlat(redirectsOf(payload), out)
 	pagesFlat(pagesOf(payload), out)
 }
