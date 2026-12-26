@@ -42,7 +42,7 @@ const STRENGTHS = [
 
 const PLACES = [
   { key: "home", label: "Home page", text: "The lit window at the top, when the home page opens with the hat." },
-  { key: "rail", label: "Trending rail", text: "Fairy lights wound round the rail that sway as it turns, with fir at Christmas, and lamp light behind each piece." },
+  { key: "rail", label: "Trending rail", text: "Fairy lights wound round the rail that sway as it turns, with fir at Christmas." },
   { key: "product", label: "Product page", text: "Light behind the photos, and behind each piece and collection in the shop." },
   { key: "buttons", label: "Buttons", text: "A warm edge on the main buttons and the phone dock, and a light that travels to the bag." },
   { key: "header", label: "Header and ribbon", text: "The ribbon and its bow across the top corner of every page, and a thin line that grows as people read." },
