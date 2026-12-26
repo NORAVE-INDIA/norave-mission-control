@@ -109,6 +109,15 @@ Opening keeps the closed page's words for the next closure. `update_site` refuse
 refuses a draft that changes the mode unless the caller is an owner. Blinking Dot: none, the version history and
 audit log record the publish, and the store itself shows the change.
 
+## The Christmas and New Year look (W2)
+
+`get_site` part season reads it and `update_site` part season drafts it: the look (off, christmas, new_year or dates),
+each look's dates, strength, where the lights show, the pieces and the words. While a look runs, its words stand in
+for the home page's opening words, and the piece in `ledge` stands in the lit window when it has a see-through photo
+(`catalog_public.product_cutouts_v1`: the clothing rail's front cut-out first, then the product's own photos), else the
+house hat does. It is saved whole, so the agent
+reads it first and sends it all back. The server refuses anything but the words from anyone who is not an owner or admin, on save and on publish.
+
 ## Approvals (F3a)
 
 A step the screens guard with a fresh code (changing a barcode once set) is an Approval tool. Its first call stores

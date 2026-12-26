@@ -63,6 +63,7 @@ type View struct {
 	Design           string          `json:"design"`
 	Frame            Frame           `json:"frame"`
 	App              App             `json:"app"`
+	Season           Season          `json:"season"`
 	Redirects        []Redirect      `json:"redirects"`
 	Pages            PagesDoc        `json:"pages"`
 	DraftRevision    *int            `json:"draft_revision"`
@@ -96,6 +97,7 @@ type DraftInput struct {
 	Design       *string                   `json:"design"`
 	Frame        *Frame                    `json:"frame"`
 	App          *App                      `json:"app"`
+	Season       *Season                   `json:"season"`
 	Redirects    *[]Redirect               `json:"redirects"`
 	Pages        *PagesDoc                 `json:"pages"`
 }

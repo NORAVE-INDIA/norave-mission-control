@@ -1772,6 +1772,72 @@ func (q *Queries) NewsReviewsWaiting(ctx context.Context, arg NewsReviewsWaiting
 	return items, nil
 }
 
+const newsSeasonLook = `-- name: NewsSeasonLook :many
+WITH v AS (
+  SELECT version, published_at, published_by,
+         CASE WHEN payload->'season'->>'look' IN ('christmas', 'new_year', 'dates') THEN payload->'season'->>'look' ELSE 'off' END AS look,
+         CASE WHEN payload->'season'->>'look' = 'dates' THEN concat_ws('|', payload->'season'->'christmas'->>'from', payload->'season'->'christmas'->>'to',
+           payload->'season'->'new_year'->>'from', payload->'season'->'new_year'->>'to') ELSE '' END AS dates
+  FROM content.site_versions
+  WHERE status <> 'draft' AND published_at IS NOT NULL
+), moved AS (
+  SELECT version, published_at, published_by, look, dates,
+         lag(look) OVER (ORDER BY version) AS look_before, lag(dates) OVER (ORDER BY version) AS dates_before FROM v
+)
+SELECT m.version::text AS item_key, m.look::text AS look, (m.look = m.look_before)::boolean AS only_dates,
+       coalesce(u.full_name, '')::text AS full_name, m.published_at::timestamptz AS at
+FROM moved m LEFT JOIN admin.staff_users u ON u.id = m.published_by
+WHERE m.look_before IS NOT NULL AND (m.look <> m.look_before OR m.dates <> m.dates_before)
+  AND m.published_at >= $1::timestamptz
+  AND m.published_by IS DISTINCT FROM $2::uuid
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $2::uuid AND s.kind = 'season_look' AND s.item_key = m.version::text)
+ORDER BY m.published_at DESC
+LIMIT 100
+`
+
+type NewsSeasonLookParams struct {
+	Since   time.Time `json:"since"`
+	StaffID string    `json:"staff_id"`
+}
+
+type NewsSeasonLookRow struct {
+	ItemKey   string    `json:"item_key"`
+	Look      string    `json:"look"`
+	OnlyDates bool      `json:"only_dates"`
+	FullName  string    `json:"full_name"`
+	At        time.Time `json:"at"`
+}
+
+// The season's look turned on or off, or its dates moved while it runs by dates, in a published version (W2): news to
+// every role, as the store looks different or soon will. Not for the person who published it. The first version ever
+// published is not a move. Dates saved while the look does not use them are not news.
+func (q *Queries) NewsSeasonLook(ctx context.Context, arg NewsSeasonLookParams) ([]NewsSeasonLookRow, error) {
+	rows, err := q.db.Query(ctx, newsSeasonLook, arg.Since, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsSeasonLookRow{}
+	for rows.Next() {
+		var i NewsSeasonLookRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.Look,
+			&i.OnlyDates,
+			&i.FullName,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const newsSeenOf = `-- name: NewsSeenOf :many
 SELECT item_key FROM admin.news_seen
 WHERE staff_id = $1::uuid AND kind = $2::text AND item_key = ANY ($3::text[])

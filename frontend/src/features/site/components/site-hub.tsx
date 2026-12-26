@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ChevronRight, Gem, House, Mail, Megaphone, Menu, Palette, Search, Signpost, Store, type LucideIcon } from "lucide-react";
+import { ArrowLeft, ChevronRight, Gem, House, Mail, Megaphone, Menu, Palette, Search, Signpost, Sparkles, Store, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { memo } from "react";
 
@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 import { partSummary, readinessPart, SITE_PARTS, type HubValues, type SitePartId } from "../lib/site-parts";
 
-const ICON: Record<SitePartId, LucideIcon> = { mode: Store, brand: Gem, words: Megaphone, menu: Menu, home: House, look: Palette, emails: Mail, seo: Search, redirects: Signpost };
+const ICON: Record<SitePartId, LucideIcon> = { mode: Store, brand: Gem, words: Megaphone, menu: Menu, home: House, look: Palette, season: Sparkles, emails: Mail, seo: Search, redirects: Signpost };
 
 type CardProps = { part: (typeof SITE_PARTS)[number]; summary: string; changed: boolean; replace: boolean };
 
@@ -31,6 +31,7 @@ const HubCard = memo(function HubCard({ part, summary, changed, replace }: CardP
             {part.title}
             {/* The store design switch's news lives in Store mode, so its dot shows on the card too. */}
             {part.id === "mode" ? <RowDot tab="/site" row="design" /> : null}
+            {part.id === "season" ? <RowDot tab="/site" row="season" /> : null}
             {changed ? <span className="border border-border-strong px-1.5 py-px font-sans text-[0.65rem] uppercase tracking-label text-foreground">Not saved</span> : null}
           </span>
           <span className="truncate text-sm text-foreground">{summary}</span>

@@ -375,6 +375,15 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// W2: the season's look turned on or off, or its dates moved, in a published site. Every role, on the Season part.
+	{name: "season_look", perm: auth.PermContentView, tab: "/site", part: "season", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsSeasonLook(ctx, dbq.NewsSeasonLookParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: "season", Line: seasonLookLine(r.Look, r.OnlyDates, r.FullName), At: r.At})
+		}
+		return out, err
+	}},
 	// E1d: a link on the live site leads to a page no longer on the store. Owners, admins and editors, who can fix it;
 	// loud, as shoppers land on a missing page until it is fixed. Worked out on read.
 	{name: "site_link_broken", perm: auth.PermContentEdit, tab: "/site", part: "links", loud: true, read: siteLinkBroken},
@@ -398,6 +407,22 @@ func storeDesignLine(design, who string) string {
 	what := map[string]string{"team": "Team devices now see the new store", "everyone": "Everyone now sees the new store"}[design]
 	if what == "" {
 		what = "Everyone sees today's store again"
+	}
+	if who == "" {
+		return what
+	}
+	return what + ", published by " + who
+}
+
+// seasonLookLine says what the season now does on the store and who published it.
+func seasonLookLine(look string, onlyDates bool, who string) string {
+	what := map[string]string{"christmas": "The Christmas look is switched on", "new_year": "The New Year look is switched on",
+		"dates": "The store's Christmas and New Year looks now follow their dates"}[look]
+	switch {
+	case onlyDates:
+		what = "The season's dates moved"
+	case what == "":
+		what = "The season's look is off and the everyday store is back"
 	}
 	if who == "" {
 		return what

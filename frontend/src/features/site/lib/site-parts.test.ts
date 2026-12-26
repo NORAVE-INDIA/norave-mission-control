@@ -28,7 +28,7 @@ const values = (): HubValues => ({ home: toForm(site), brand: toBrandForm(site),
 
 describe("Site hub parts", () => {
   it("puts every card of the page in exactly one part", () => {
-    const src = readFileSync(join(__dirname, "../components/site-editor.tsx"), "utf8") + readFileSync(join(__dirname, "../components/new-store-cards.tsx"), "utf8");
+    const src = readFileSync(join(__dirname, "../components/site-editor.tsx"), "utf8") + readFileSync(join(__dirname, "../components/new-store-cards.tsx"), "utf8") + readFileSync(join(__dirname, "../components/season-cards.tsx"), "utf8");
     const onPage = [...src.matchAll(/<section\s+id="([a-z-]+)"\s+aria-labelledby="\1-title"/g)].map((m) => m[1]);
     const inParts = SITE_PARTS.flatMap((p) => p.sections as readonly string[]);
     expect(onPage.length).toBeGreaterThan(10);
@@ -41,6 +41,7 @@ describe("Site hub parts", () => {
     expect(sectionHref("greys")).toBe("/site?part=look#greys");
     expect(sectionHref("nowhere")).toBe("/site");
     expect(partOf("design")).toBe("mode");
+    expect(sectionHref("season-lights")).toBe("/site?part=season#season-lights");
     expect(readPart("look")).toBe("look");
     expect(readPart("vault")).toBeNull();
     expect(readPart(null)).toBeNull();
@@ -50,6 +51,7 @@ describe("Site hub parts", () => {
     expect(readinessPart("text")).toBe("home");
     expect(readinessPart("contact")).toBe("brand");
     expect(readinessPart("footer")).toBe("menu");
+    expect(readinessPart("season")).toBe("season");
     expect(readinessPart("pages")).toBeNull();
   });
 
@@ -61,6 +63,7 @@ describe("Site hub parts", () => {
     expect(partSummary("menu", v)).toBe("1 menu link, 0 footer links");
     expect(partSummary("redirects", v)).toBe("1 old address leads somewhere new");
     expect(partSummary("emails", v)).toBe("4 emails");
+    expect(partSummary("season", v)).toBe("Off, the everyday store");
     expect(partSummary("mode", v)).toBe("Open for shoppers");
     expect(partSummary("mode", { ...v, brand: { ...v.brand, design: "everyone" } })).toBe("Open for shoppers, everyone sees the new store");
     expect(partSummary("words", { ...v, announcement: { ...v.announcement, on: false } })).toBe("The announcement bar is off");
@@ -75,6 +78,7 @@ describe("Site hub parts", () => {
     expect(fieldPart("theme.greys")).toBe("look");
     expect(fieldPart("emails.order_paid.subject")).toBe("emails");
     expect(fieldPart("design")).toBe("mode");
+    expect(fieldPart("season.christmas.to")).toBe("season");
     expect(partNames(new Set(["look", "brand"]))).toBe("Brand and contact, Look");
     expect(partNames(new Set(["seo"]))).toBe("Search results");
     expect(partPreviews("menu")).toEqual(["top", "footer"]);
@@ -87,7 +91,7 @@ describe("Site hub parts", () => {
     expect([...changedParts(forms(), was, false)]).toEqual([]);
     const now = forms();
     now.announcement = { ...now.announcement, text: "Back in stock" };
-    now.brand = { ...now.brand, fonts: { ...now.brand.fonts, body: "other" }, mode: { ...now.brand.mode, state: "maintenance" } };
-    expect([...changedParts(now, was, true)].sort()).toEqual(["emails", "look", "mode", "words"]);
+    now.brand = { ...now.brand, fonts: { ...now.brand.fonts, body: "other" }, mode: { ...now.brand.mode, state: "maintenance" }, season: { ...now.brand.season, look: "christmas" } };
+    expect([...changedParts(now, was, true)].sort()).toEqual(["emails", "look", "mode", "season", "words"]);
   });
 });

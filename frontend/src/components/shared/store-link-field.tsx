@@ -168,7 +168,7 @@ function PickerBody({ value, optional, outside, products, onPick }: BodyProps) {
           ) : null}
           {optional && value ? (
             <Button type="button" variant="ghost" className="h-11 justify-self-start px-3 sm:h-9" onClick={() => onPick("")}>
-              No link
+              {products ? "No piece" : "No link"}
             </Button>
           ) : null}
         </footer>
@@ -207,7 +207,7 @@ export function StoreLinkField({ field, value, disabled, optional = false, outsi
   const isOutside = value.startsWith("https://");
   const missing = value.startsWith("/") && list.data !== undefined && !target;
   const title = target?.label ?? (isOutside ? value.replace(/^https:\/\//, "").split("/")[0] : value ? (products ? "A piece not on the store now" : value) : products ? "Choose a product" : "Choose a page");
-  const sub = target ? (products ? "On the store" : target.href) : isOutside ? value : value ? (products ? "Choose another piece" : "Not on the store now") : optional ? "No link" : products ? "Pick the piece it shows" : "Pick where this link goes";
+  const sub = target ? (products ? "On the store" : target.href) : isOutside ? value : value ? (products ? "Choose another piece" : "Not on the store now") : optional ? (products ? "No piece" : "No link") : products ? "Pick the piece it shows" : "Pick where this link goes";
   return (
     <div className="grid gap-1.5">
       <button
@@ -235,7 +235,7 @@ export function StoreLinkField({ field, value, disabled, optional = false, outsi
         {missing ? (
           <motion.p key="missing" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: duration.fast, ease }} className="flex items-start gap-1.5 text-xs text-danger">
             <TriangleAlert aria-hidden strokeWidth={1.5} className="mt-px size-3.5 shrink-0" />
-            {products ? "This piece is not on the store now, so the page cannot be published with it. Choose another piece." : `${value} is not on the store now, so shoppers would land on a missing page. Choose another page.`}
+            {products ? (optional ? "This piece is not on the store now. Choose another piece." : "This piece is not on the store now, so the page cannot be published with it. Choose another piece.") : `${value} is not on the store now, so shoppers would land on a missing page. Choose another page.`}
           </motion.p>
         ) : null}
       </AnimatePresence>

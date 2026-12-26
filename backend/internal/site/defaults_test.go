@@ -33,6 +33,8 @@ func TestDefaultsPass(t *testing.T) {
 	noProblems("frame", bad)
 	_, bad = checkApp(d.App)
 	noProblems("app", bad)
+	_, bad = checkSeason(Season{Look: seasonOff, Strength: seasonFull, Words: d.Season})
+	noProblems("season", bad)
 	_, bad = checkFooter(Footer{Note: d.Footer.Note})
 	noProblems("footer", bad)
 	_, bad = checkSEO(SEO{Title: d.SEO.Title, TitleTemplate: d.SEO.TitleTemplate, Description: d.SEO.Description})
@@ -62,6 +64,9 @@ func TestDefaultsPass(t *testing.T) {
 	for _, w := range appWords {
 		words = append(words, w.text)
 	}
+	for _, w := range []SeasonWords{d.Season.Christmas, d.Season.NewYear} {
+		words = append(words, w.Headline, w.Line, w.Button)
+	}
 	for _, w := range words {
 		if strings.TrimSpace(w) == "" {
 			t.Error("a default is empty")
@@ -72,7 +77,7 @@ func TestDefaultsPass(t *testing.T) {
 	}
 }
 
-// TestDefaultsMatchTheStore: Checkout, Notify me and the visit counting notice defaults are the words the store shows
+// TestDefaultsMatchTheStore: Checkout, Notify me, season and the visit counting notice defaults are the words the store shows
 // when a box is empty, so a restored box and an empty one read the same. The store keeps its copy in its own repo,
 // beside this one; the test is skipped when it is not there (CI checks out one repo).
 func TestDefaultsMatchTheStore(t *testing.T) {
@@ -115,6 +120,9 @@ func TestDefaultsMatchTheStore(t *testing.T) {
 		"note3_line": d.Checkout.Note3Line, "pay_line": d.Checkout.PayLine, "gift_line": d.Checkout.GiftLine, "closing": d.Checkout.Closing})
 	same("notify", read("notify-defaults.ts", "NOTIFY_DEFAULTS"), map[string]string{"button": d.Notify.Button, "line": d.Notify.Line, "done": d.Notify.Done})
 	same("notice", read("analytics/notice-defaults.ts", "NOTICE_DEFAULTS"), map[string]string{"text": d.Notice.Text, "allow": d.Notice.Allow, "day": d.Notice.Day})
+	for block, w := range map[string]SeasonWords{"CHRISTMAS_WORDS": d.Season.Christmas, "NEW_YEAR_WORDS": d.Season.NewYear} {
+		same("season "+block, read("season-words.ts", block), map[string]string{"headline": w.Headline, "line": w.Line, "button": w.Button})
+	}
 	app := read("app-words.ts", "APP_WORDS")
 	same("app", app, d.App.Words)
 	if len(app) != len(d.App.Words) {
