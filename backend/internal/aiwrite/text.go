@@ -117,10 +117,10 @@ var Fields = map[string]Field{
 	"site.frame.preorder_promise":   {"one calm sentence under Reserve yours on a pre-order piece and in checkout's Pay step: the piece is paid in full now, and if the batch is not made every rupee comes back; never promise a date or anything else", 120, false, false, auth.PermContentEdit},
 	"site.frame.journal_intro":      {"one calm sentence under the title of the Journal, the store's guides and stories about western pieces, saying what a reader finds there; search engines show it as the page's description", 160, false, false, auth.PermContentEdit},
 	"site.frame.code_arrived":       {"the words after a redeem code, like WALK10, when a shopper arrives through a link that carries it, saying it is kept and comes off at checkout", 40, false, false, auth.PermContentEdit},
+	"site.season.headline":          {"the headline of the store's opening while its Christmas or New Year look runs, over a lit window at night; quiet and warm, never says the store opens on a date and never promises an offer", 60, true, false, auth.PermContentEdit},
+	"site.season.line":              {"one calm sentence under that festive headline; never says the store opens on a date and never promises an offer", 160, true, false, auth.PermContentEdit},
+	"site.season.button":            {"the two to four words on the button of the store's festive opening", 30, false, false, auth.PermContentEdit},
 	// Only the Home Screen app card's selling lines: its steps name the phone's own buttons, so a bot must not reword them.
-	"site.season.headline":   {"the headline of the store's opening while its Christmas or New Year look runs, over a lit window at night; quiet and warm, never says the store opens on a date and never promises an offer", 60, true, false, auth.PermContentEdit},
-	"site.season.line":       {"one calm sentence under that festive headline; never says the store opens on a date and never promises an offer", 160, true, false, auth.PermContentEdit},
-	"site.season.button":     {"the two to four words on the button of the store's festive opening", 30, false, false, auth.PermContentEdit},
 	"site.app.title":         {"the short title of a small card that offers to add the store to a phone's Home Screen or a computer", 40, false, false, auth.PermContentEdit},
 	"site.app.line_phone":    {"one calm sentence under that title, on a phone: add the store to the Home Screen and open it in one tap; never say download or free", 120, false, false, auth.PermContentEdit},
 	"site.app.line_computer": {"one calm sentence under that title, on a computer: add the store to the computer and open it in one click; never say download or free", 120, false, false, auth.PermContentEdit},

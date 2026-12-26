@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/auth"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
 // TestSiteSeasonHTTP covers the season (W2): every role reads it, owners and admins turn it on, an editor changes only
@@ -105,4 +106,51 @@ func TestSiteSeasonHTTP(t *testing.T) {
 	if got := owner.b.get("/v1/site"); got.str("season", "look") != "dates" || got.str("season", "words", "christmas", "headline") != "" {
 		t.Errorf("a restore left the season at %q with %q", got.str("season", "look"), got.str("season", "words", "christmas", "headline"))
 	}
+}
+
+// TestSeasonPiece reads what the season's warnings know of a piece, step by step from nothing to a batch taking
+// reservations. All of it is rolled back, so no row and no batch is ever seen by a worker.
+func TestSeasonPiece(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	tx, err := e.mig.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // nothing to keep
+	slug := "test-" + e.run + "-season-hat"
+	want := func(step string, onStore, canBuy, seeThrough bool) {
+		t.Helper()
+		got, err := dbq.New(tx).SeasonPiece(ctx, slug)
+		if err != nil || got != (dbq.SeasonPieceRow{OnStore: onStore, CanBuy: canBuy, SeeThrough: seeThrough}) {
+			t.Errorf("%s: %+v, err %v", step, got, err)
+		}
+	}
+	do := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := tx.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	const piece = `(SELECT id FROM catalog.products WHERE slug = $1::text)`
+
+	want("no such piece", false, false, false)
+	do(`INSERT INTO catalog.products (slug, name, status, sell_state) VALUES ($1::text, $1::text, 'active', 'ready')`, slug)
+	do(`INSERT INTO catalog.variants (product_id, sku, size) VALUES (`+piece+`, upper($1::text), 'M')`, slug)
+	want("sold out", true, false, false)
+	do(`UPDATE catalog.variants SET stock_on_hand = 1 WHERE product_id = `+piece, slug)
+	want("in stock", true, true, false)
+	do(`WITH a AS (INSERT INTO catalog.media_assets (status, original_filename, alt_text, declared_type, declared_bytes, has_alpha, clear_corners)
+	                VALUES ('ready', $1::text, 'A test hat', 'image/png', 1, true, false) RETURNING id)
+	    INSERT INTO catalog.product_images (product_id, asset_id, position) SELECT `+piece+`, id, 0 FROM a`, slug)
+	want("a photo with a solid corner", true, true, false)
+	do(`UPDATE catalog.media_assets SET clear_corners = true WHERE original_filename = $1::text`, slug)
+	want("a cut-out photo", true, true, true)
+	do(`UPDATE catalog.products SET sell_state = 'preorder' WHERE slug = $1::text`, slug)
+	want("reserve only, no batch", true, false, true)
+	do(`INSERT INTO catalog.batches (product_id, number, pieces, go_ahead, opens_at, closes_at, dispatch_by, state)
+	    VALUES (`+piece+`, 1, 5, 1, now() - interval '1 day', now() + interval '1 day', current_date + 30, 'open')`, slug)
+	want("its batch takes reservations", true, true, true)
+	do(`UPDATE catalog.products SET status = 'archived' WHERE slug = $1::text`, slug)
+	want("off the store", false, false, false)
 }
