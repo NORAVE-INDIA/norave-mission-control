@@ -115,7 +115,7 @@ export type App = z.infer<typeof appSchema>;
 
 /** The store's Christmas and New Year look (FESTIVE-WINDOW-PLAN.md W2), as the server keeps it (backend internal/site/season.go). */
 const seasonDatesSchema = z.object({ from: z.string().default(""), to: z.string().default("") }).default({ from: "", to: "" });
-const seasonWordsSchema = z.object({ headline: z.string().default(""), line: z.string().default(""), button: z.string().default("") }).default({ headline: "", line: "", button: "" });
+const seasonWordsSchema = z.object({ headline: z.string().default(""), line: z.string().default(""), button: z.string().default(""), closing: z.string().default("") }).default({ headline: "", line: "", button: "", closing: "" });
 const seasonWordSetSchema = z.object({ christmas: seasonWordsSchema, new_year: seasonWordsSchema });
 export const seasonSchema = z.object({
   look: z.enum(["off", "christmas", "new_year", "dates"]).catch("off"),

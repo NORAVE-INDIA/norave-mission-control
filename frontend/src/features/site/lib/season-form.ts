@@ -16,7 +16,7 @@ export const LOOKS = [
   { id: "new_year", name: "New Year" },
 ] as const satisfies readonly { id: SeasonLook; name: string }[];
 
-export const SEASON_MAX = { headline: 60, line: 160, button: 30 } as const;
+export const SEASON_MAX = { headline: 60, line: 160, button: 30, closing: 80 } as const;
 
 const MINUTE = 60_000;
 const stamp = (ms: number) => new Date(ms).toISOString().replace(".000Z", "Z");
@@ -38,7 +38,7 @@ const toMinute = (iso: string) => {
   return Number.isNaN(at) ? iso : stamp(Math.floor(at / MINUTE) * MINUTE);
 };
 const minutes = (d: SeasonDates): SeasonDates => ({ from: toMinute(d.from), to: toMinute(d.to) });
-const words = (w: Season["words"][SeasonLook]) => ({ headline: w.headline.trim(), line: w.line.trim(), button: w.button.trim() });
+const words = (w: Season["words"][SeasonLook]) => ({ headline: w.headline.trim(), line: w.line.trim(), button: w.button.trim(), closing: w.closing.trim() });
 
 /** The season as the server stores it, so the same choice never reads as a change. */
 export function trimSeason(s: Season): Season {
@@ -66,7 +66,7 @@ export function validateSeason(s: Season): Record<string, string> {
     else if (d.to && !d.from) e[`season.${id}.from`] = "Set the start too, or clear the end.";
     else if (at && at.to <= at.from) e[`season.${id}.to`] = "The end must be after the start.";
     const w = s.words[id];
-    for (const [key, name] of [["headline", "headline"], ["line", "line"], ["button", "button text"]] as const) {
+    for (const [key, name] of [["headline", "headline"], ["line", "line"], ["button", "button text"], ["closing", "closing line"]] as const) {
       const text = w[key].trim();
       const field = `season.words.${id}.${key}`;
       if (/\p{Cc}/u.test(text)) e[field] = "Remove the special characters.";

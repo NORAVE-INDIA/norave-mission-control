@@ -120,6 +120,7 @@ var Fields = map[string]Field{
 	"site.season.headline":          {"the headline of the store's opening while its Christmas or New Year look runs, over a lit window at night; quiet and warm, never says the store opens on a date and never promises an offer", 60, true, false, auth.PermContentEdit},
 	"site.season.line":              {"one calm sentence under that festive headline; never says the store opens on a date and never promises an offer", 160, true, false, auth.PermContentEdit},
 	"site.season.button":            {"the two to four words on the button of the store's festive opening", 30, false, false, auth.PermContentEdit},
+	"site.season.closing":           {"one short goodbye line at the foot of the store's pages while its Christmas or New Year look runs; quiet and warm, never says the store opens or closes and never promises an offer", 80, true, false, auth.PermContentEdit},
 	// Only the Home Screen app card's selling lines: its steps name the phone's own buttons, so a bot must not reword them.
 	"site.app.title":         {"the short title of a small card that offers to add the store to a phone's Home Screen or a computer", 40, false, false, auth.PermContentEdit},
 	"site.app.line_phone":    {"one calm sentence under that title, on a phone: add the store to the Home Screen and open it in one tap; never say download or free", 120, false, false, auth.PermContentEdit},

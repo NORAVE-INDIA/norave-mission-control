@@ -121,7 +121,7 @@ func TestDefaultsMatchTheStore(t *testing.T) {
 	same("notify", read("notify-defaults.ts", "NOTIFY_DEFAULTS"), map[string]string{"button": d.Notify.Button, "line": d.Notify.Line, "done": d.Notify.Done})
 	same("notice", read("analytics/notice-defaults.ts", "NOTICE_DEFAULTS"), map[string]string{"text": d.Notice.Text, "allow": d.Notice.Allow, "day": d.Notice.Day})
 	for block, w := range map[string]SeasonWords{"CHRISTMAS_WORDS": d.Season.Christmas, "NEW_YEAR_WORDS": d.Season.NewYear} {
-		same("season "+block, read("season-words.ts", block), map[string]string{"headline": w.Headline, "line": w.Line, "button": w.Button})
+		same("season "+block, read("season-words.ts", block), map[string]string{"headline": w.Headline, "line": w.Line, "button": w.Button, "closing": w.Closing})
 	}
 	app := read("app-words.ts", "APP_WORDS")
 	same("app", app, d.App.Words)
