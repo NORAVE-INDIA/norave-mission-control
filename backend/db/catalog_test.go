@@ -103,6 +103,9 @@ var publicColumns = []string{
 	"looks_v1.width integer", "looks_v1.height integer", "looks_v1.variants jsonb", "looks_v1.pieces jsonb",
 	// 00116: who each live product is for (R4).
 	"product_audience_v1.id uuid", "product_audience_v1.made_for text",
+	// 00118: a product's see-through picture, for the season's window.
+	"product_cutouts_v1.product_id uuid", "product_cutouts_v1.variants jsonb", "product_cutouts_v1.width integer",
+	"product_cutouts_v1.height integer",
 	// 00060: each live product's fit note and size chart (Phase 4).
 	"product_fit_v1.id uuid", "product_fit_v1.fit_note text", "product_fit_v1.chart_kind text", "product_fit_v1.chart_columns jsonb",
 	"product_fit_v1.chart_rows jsonb", "product_fit_v1.chart_note text",

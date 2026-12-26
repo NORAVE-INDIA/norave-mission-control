@@ -151,6 +151,13 @@ func TestSeasonPiece(t *testing.T) {
 	do(`INSERT INTO catalog.batches (product_id, number, pieces, go_ahead, opens_at, closes_at, dispatch_by, state)
 	    VALUES (`+piece+`, 1, 5, 1, now() - interval '1 day', now() + interval '1 day', current_date + 30, 'open')`, slug)
 	want("its batch takes reservations", true, true, true)
+	do(`WITH a AS (INSERT INTO catalog.media_assets (status, original_filename, alt_text, declared_type, declared_bytes, has_alpha, width, height)
+	                VALUES ('ready', $1::text || '-front', 'A test front', 'image/png', 1, true, 7, 5) RETURNING id)
+	    INSERT INTO catalog.clothing_rail (product_id, position, front_asset_id, added_by_name, updated_by_name) SELECT `+piece+`, 11, id, 'Test', 'Test' FROM a`, slug)
+	var width *int32
+	if err := tx.QueryRow(ctx, `SELECT width FROM catalog_public.product_cutouts_v1 WHERE product_id = `+piece, slug).Scan(&width); err != nil || width == nil || *width != 7 {
+		t.Errorf("the window's picture: width %v, err %v (want the rail's front cut-out, once)", width, err)
+	}
 	do(`UPDATE catalog.products SET status = 'archived' WHERE slug = $1::text`, slug)
 	want("off the store", false, false, false)
 }

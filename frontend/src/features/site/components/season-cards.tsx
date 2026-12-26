@@ -48,9 +48,6 @@ const PLACES = [
   { key: "header", label: "Top line", text: "A thin line of light under the menu." },
 ] as const satisfies readonly { key: keyof Season["where"]; label: string; text: string }[];
 
-// Goes with W3, when the lights reach the store (FESTIVE-WINDOW-PLAN.md).
-const NOT_YET = "The lights are still being made. Until they reach the store, shoppers see no change.";
-
 const PIECE = "/products/";
 const slugOf = (href: string) => (href.startsWith(PIECE) ? href.slice(PIECE.length) : "");
 
@@ -99,7 +96,6 @@ export function SeasonLookCard({ values, errors, disabled, canEdit, onChange, pr
             className="@xl:grid-cols-4"
           />
           <p id={`${id}-says`} className="text-sm text-pretty text-foreground">{seasonLine(values, now)}. <span className="text-muted-foreground">It changes when you publish.</span></p>
-          <p className="text-xs text-pretty text-muted-foreground">{NOT_YET}</p>
           <div role="alert" className="text-sm text-danger empty:hidden"><Reveal show={Boolean(problem)}>{problem}</Reveal></div>
           {note ? <Note>{note}</Note> : null}
         </div>
@@ -256,7 +252,7 @@ export function SeasonLightsCard({ values, errors, disabled, canEdit, onChange }
             <SwitchRow key={p.key} label={p.label} text={p.text} checked={values.where[p.key]} disabled={shut} onChange={(on) => onChange({ ...values, where: { ...values.where, [p.key]: on } })} />
           ))}
         </div>
-        <PiecePick id={`${base}-ledge`} label="Piece in the window" empty="The house hat stands there" hint="A piece with a see-through photo looks best." field="season.ledge" value={values.ledge} error={errors["season.ledge"]} disabled={shut} onChange={(ledge) => onChange({ ...values, ledge })} />
+        <PiecePick id={`${base}-ledge`} label="Piece in the window" empty="The house hat stands there" hint="It needs a see-through photo. Without one the house hat stands there." field="season.ledge" value={values.ledge} error={errors["season.ledge"]} disabled={shut} onChange={(ledge) => onChange({ ...values, ledge })} />
         <div className="grid gap-3 border-t border-border pt-2">
           <SwitchRow label="Midnight on 31 December" text="A short count to the new year for anyone on the store, then a button to the first piece." checked={values.midnight.on} disabled={shut} onChange={(on) => onChange({ ...values, midnight: { ...values.midnight, on } })} />
           <Reveal show={values.midnight.on} className="-mx-1 px-1">

@@ -95,8 +95,5 @@ SELECT EXISTS (SELECT 1 FROM catalog_public.products_v1 WHERE slug = sqlc.arg(sl
                 WHERE p.slug = sqlc.arg(slug)::text
                   AND ((p.sell_state = 'ready' AND EXISTS (SELECT 1 FROM catalog_public.variants_v1 v WHERE v.product_id = p.id AND v.available > 0))
                     OR (p.sell_state = 'preorder' AND EXISTS (SELECT 1 FROM catalog_public.batches_v1 b WHERE b.product_id = p.id AND b.taking))))::boolean AS can_buy,
-       EXISTS (SELECT 1 FROM catalog_public.products_v1 p
-                 JOIN catalog.media_assets a ON a.id IN (SELECT pi.asset_id FROM catalog.product_images pi WHERE pi.product_id = p.id
-                                                         UNION ALL SELECT r.front_asset_id FROM catalog.clothing_rail r WHERE r.product_id = p.id)
-                WHERE p.slug = sqlc.arg(slug)::text AND a.status = 'ready' AND a.deleted_at IS NULL
-                  AND coalesce(a.clear_corners, a.has_alpha, false))::boolean AS see_through;
+       EXISTS (SELECT 1 FROM catalog_public.products_v1 p JOIN catalog_public.product_cutouts_v1 c ON c.product_id = p.id
+                WHERE p.slug = sqlc.arg(slug)::text)::boolean AS see_through;

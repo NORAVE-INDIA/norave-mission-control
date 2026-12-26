@@ -723,6 +723,13 @@ type CatalogPublicProductAudienceV1 struct {
 	MadeFor string `json:"made_for"`
 }
 
+type CatalogPublicProductCutoutsV1 struct {
+	ProductID string `json:"product_id"`
+	Variants  []byte `json:"variants"`
+	Width     *int32 `json:"width"`
+	Height    *int32 `json:"height"`
+}
+
 type CatalogPublicProductFitV1 struct {
 	ID           string  `json:"id"`
 	FitNote      string  `json:"fit_note"`

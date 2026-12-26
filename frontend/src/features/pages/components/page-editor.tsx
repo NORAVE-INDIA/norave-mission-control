@@ -228,6 +228,7 @@ export function PageEditor({ site, id }: { site: Site; id: string }) {
             <div className="min-w-0">
               <h2 id="page-sections-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={LayoutList} />Sections</h2>
               <p className="mt-0.5 text-sm text-muted-foreground">{isHome ? "What the home page shows, from top to bottom." : "What this page shows, from top to bottom."}</p>
+              {isHome ? <p className="mt-0.5 text-sm text-muted-foreground">While the Christmas or New Year look runs, its own words stand in for the opening&apos;s.</p> : null}
               {isHome ? (
                 <Link href="/site?part=season" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline sm:min-h-9">
                   <Sparkles aria-hidden strokeWidth={1.5} className="size-3.5 text-muted-foreground" />
