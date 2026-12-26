@@ -723,6 +723,14 @@ type CatalogPublicProductAudienceV1 struct {
 	MadeFor string `json:"made_for"`
 }
 
+type CatalogPublicProductCutoutsV1 struct {
+	ProductID  string  `json:"product_id"`
+	Variants   []byte  `json:"variants"`
+	Width      *int32  `json:"width"`
+	Height     *int32  `json:"height"`
+	SubjectBox []int32 `json:"subject_box"`
+}
+
 type CatalogPublicProductFitV1 struct {
 	ID           string  `json:"id"`
 	FitNote      string  `json:"fit_note"`
@@ -1090,6 +1098,7 @@ type CommerceCustomerProfile struct {
 	Picture    *string            `json:"picture"`
 	Photo      []byte             `json:"photo"`
 	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+	HomeApp    []byte             `json:"home_app"`
 }
 
 type CommerceCustomerVisitor struct {

@@ -20,7 +20,7 @@ import (
 //	v1.<keyId>.<base64url(json)>.<base64url(hmac)>
 //
 // base64url is the unpadded URL alphabet. The json is {"p":"site-preview","v":<draft version>,"r":<draft
-// revision>,"e":<expiry, unix seconds>,"b":<back address, https only, may be empty>}, in that field order. The
+// revision, or 0 and 0 for the published site>,"e":<expiry, unix seconds>,"b":<back address, https only, may be empty>}, in that field order. The
 // hmac is HMAC-SHA256 over "NORAVE-PREVIEW-V1\n" + keyId + "\n" + the third segment exactly as written, so it can
 // never be confused with a call signature.
 const (

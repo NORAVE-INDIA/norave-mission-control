@@ -8,7 +8,7 @@ package site
 func (in DraftInput) empty() bool {
 	return in.Home == nil && in.Footer == nil && in.Announcement == nil && in.Notice == nil && in.Notify == nil && in.Checkout == nil && in.Nav == nil && in.Brand == nil &&
 		in.Contact == nil && in.Fonts == nil && in.SEO == nil && in.Mode == nil && in.Redirects == nil && in.Pages == nil && in.Theme == nil && in.Emails == nil &&
-		in.Design == nil && in.Frame == nil && in.App == nil
+		in.Design == nil && in.Frame == nil && in.App == nil && in.Season == nil
 }
 
 // checkParts validates every part sent with a save, except the home text, and returns each as the payload stores
@@ -83,6 +83,10 @@ func checkParts(in DraftInput) (map[string]any, map[string]string) {
 	if in.App != nil {
 		v, more := checkApp(*in.App)
 		add("app", v, more) // nil when it is off with nothing written: the store then offers nothing
+	}
+	if in.Season != nil {
+		v, more := checkSeason(*in.Season)
+		add("season", v, more) // all but its words moved only by owners and admins (seasonAllowed)
 	}
 	if in.Redirects != nil {
 		v, more := checkRedirects(*in.Redirects)

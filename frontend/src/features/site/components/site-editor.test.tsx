@@ -243,7 +243,7 @@ describe("the Site hub (E5)", () => {
     show(site());
     const hub = screen.getByRole("list", { name: "Parts of the site" });
     const cards = within(hub).getAllByRole("link");
-    expect(cards.map((a) => a.getAttribute("href"))).toEqual(["mode", "brand", "words", "menu", "home", "look", "emails", "seo", "redirects"].map((p) => `/site?part=${p}`));
+    expect(cards.map((a) => a.getAttribute("href"))).toEqual(["mode", "brand", "words", "menu", "home", "look", "season", "emails", "seo", "redirects"].map((p) => `/site?part=${p}`));
     expect(within(hub).getByRole("link", { name: /^Home page/ })).toHaveTextContent("Boots made to last");
     expect(within(hub).getByRole("link", { name: /^Brand and contact/ })).toHaveTextContent("NORAVE");
     expect(screen.queryByRole("region", { name: "Home page" })).not.toBeInTheDocument();

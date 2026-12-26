@@ -296,6 +296,9 @@ func (s *Service) readinessOf(ctx context.Context, d document, flat map[string]a
 		func() ([]Item, error) { return navReadiness(ctx, p, navOf(d.payload)) },
 		func() ([]Item, error) { return redirectsReadiness(ctx, p, redirectsOf(d.payload)) },
 		func() ([]Item, error) { return pagesReadiness(ctx, p, doc, pubDoc) },
+		func() ([]Item, error) {
+			return seasonReadiness(seasonOf(d.payload), s.now(), func(slug string) (dbq.SeasonPieceRow, error) { return s.q.SeasonPiece(ctx, slug) })
+		},
 	} {
 		more, err := part()
 		if err != nil {
@@ -518,6 +521,9 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 		if err := designAllowed(actor, base, parts); err != nil {
 			return err
 		}
+		if err := seasonAllowed(actor, base, parts); err != nil {
+			return err
+		}
 		keepAccent(base, parts)
 		payload := withHome(base, home)
 		for k, v := range parts {
@@ -607,6 +613,7 @@ func changedFields(a, b map[string]any) []string {
 	keys = append(keys, checkoutKeys...)
 	keys = append(keys, frameKeys...)
 	keys = append(keys, appKeys()...)
+	keys = append(keys, seasonKeys...)
 	keys = append(keys, emailKeys()...)
 	keys = append(keys, pageKeys(a, b)...)
 	out := []string{}
