@@ -18,7 +18,7 @@ describe("the season's form (W2)", () => {
   });
 
   it("says the same dates are the same, however they were typed", () => {
-    const typed = season({ christmas: { from: "2026-12-19T18:30:00.000Z", to: "2026-12-31T18:29:00.000Z" }, ledge: " a-hat ", words: { ...season().words, christmas: { headline: " Lit ", line: "", button: "", closing: "" } } });
+    const typed = season({ christmas: { from: "2026-12-19T18:30:00.000Z", to: "2026-12-31T18:29:00.000Z" }, ledge: " a-hat ", words: { ...season().words, christmas: { headline: " Lit ", line: "", button: "", closing: "", ribbon: "" } } });
     const t = trimSeason(typed);
     expect(t.christmas).toEqual(DATES.christmas);
     expect(t.ledge).toBe("a-hat");
@@ -44,9 +44,9 @@ describe("the season's form (W2)", () => {
 
   it("checks the words of both looks by the letters a shopper reads", () => {
     const words = season().words;
-    expect(validateSeason(season({ words: { ...words, christmas: { headline: `*${"a".repeat(60)}*`, line: "", button: "", closing: "" } } }))).toEqual({});
-    const e = validateSeason(season({ words: { christmas: { headline: "a".repeat(61), line: "a".repeat(161), button: "", closing: "a".repeat(81) }, new_year: { headline: "", line: "", button: "a".repeat(31), closing: "" } } }));
-    expect(Object.keys(e).sort()).toEqual(["season.words.christmas.closing", "season.words.christmas.headline", "season.words.christmas.line", "season.words.new_year.button"]);
+    expect(validateSeason(season({ words: { ...words, christmas: { headline: `*${"a".repeat(60)}*`, line: "", button: "", closing: "", ribbon: "" } } }))).toEqual({});
+    const e = validateSeason(season({ words: { christmas: { headline: "a".repeat(61), line: "a".repeat(161), button: "", closing: "a".repeat(81), ribbon: "a".repeat(61) }, new_year: { headline: "", line: "", button: "a".repeat(31), closing: "", ribbon: "" } } }));
+    expect(Object.keys(e).sort()).toEqual(["season.words.christmas.closing", "season.words.christmas.headline", "season.words.christmas.line", "season.words.christmas.ribbon", "season.words.new_year.button"]);
     expect(e["season.words.new_year.button"]).toBe("Keep the button text to 30 characters or fewer.");
   });
 

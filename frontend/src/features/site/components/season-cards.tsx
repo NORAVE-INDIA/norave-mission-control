@@ -42,10 +42,10 @@ const STRENGTHS = [
 
 const PLACES = [
   { key: "home", label: "Home page", text: "The lit window at the top, when the home page opens with the hat." },
-  { key: "rail", label: "Trending rail", text: "Lamp light behind each piece, brighter as it comes to the middle." },
+  { key: "rail", label: "Trending rail", text: "Fairy lights wound round the rail that sway as it turns, with fir at Christmas, and lamp light behind each piece." },
   { key: "product", label: "Product page", text: "Light behind the photos, and behind each piece and collection in the shop." },
   { key: "buttons", label: "Buttons", text: "A warm edge on the main buttons and the phone dock, and a light that travels to the bag." },
-  { key: "header", label: "Header line", text: "A thin line that grows as people read. At the end the diamond lights." },
+  { key: "header", label: "Header and ribbon", text: "The ribbon and its bow across the top corner of every page, and a thin line that grows as people read." },
 ] as const satisfies readonly { key: keyof Season["where"]; label: string; text: string }[];
 
 const PIECE = "/products/";
@@ -189,19 +189,19 @@ function LookDates({ name, field, value, errors, disabled, onChange }: DatesProp
   );
 }
 
-/** The words of the opening and the closing line while a look runs. */
+/** The words of the opening, the closing line and the ribbon while a look runs. */
 export function SeasonWordsCard({ values, errors, disabled, canEdit, defaults, onChange }: Props & { defaults?: Season["words"] }) {
   return (
     <section id="season-words" aria-labelledby="season-words-title" className="scroll-mt-20 border border-border bg-background">
       <header className="border-b border-border px-4 py-3 sm:px-5">
         <h2 id="season-words-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Type} />Season words</h2>
-        <p className="mt-0.5 text-sm text-muted-foreground">What the top of the home page and the foot of the store say while each look runs. The everyday words come back by themselves.</p>
+        <p className="mt-0.5 text-sm text-muted-foreground">What the top of the home page, the foot of the store and the ribbon say while each look runs. The everyday words come back by themselves.</p>
       </header>
       <div className="grid gap-6 p-4 sm:p-5">
         {LOOKS.map((l) => (
           <LookWords key={l.id} name={l.name} field={`season.words.${l.id}`} values={values.words[l.id]} defaults={defaults?.[l.id]} errors={errors} disabled={disabled} canEdit={canEdit} onChange={(w) => onChange({ ...values, words: { ...values.words, [l.id]: w } })} />
         ))}
-        <Note>Leave a box empty to use the words shown faintly inside it. Put * on both sides of a word to slant it.</Note>
+        <Note>Leave a box empty to use the words shown faintly inside it. Put * on both sides of a word to slant it. On the ribbon, put / between greetings and it tells them in turn.</Note>
       </div>
     </section>
   );
@@ -215,7 +215,6 @@ function LookWords({ name, field, values, defaults, errors, disabled, canEdit, o
   const set = (k: keyof Words, v: string) => onChange({ ...values, [k]: v });
   const r = restoreFor(defaults, values, set, { canRestore: canEdit, disabled, blankIsDefault: true });
   const a = aiFor("site.season", values, set, { canEdit, disabled });
-  const buttonError = errors[`${field}.button`];
   const line = (k: "headline" | "line" | "closing", label: string) => {
     const id = `${base}-${k}`;
     const error = errors[`${field}.${k}`];
@@ -225,15 +224,23 @@ function LookWords({ name, field, values, defaults, errors, disabled, canEdit, o
       </FormField>
     );
   };
+  const plain = (k: "button" | "ribbon", label: string) => {
+    const id = `${base}-${k}`;
+    const error = errors[`${field}.${k}`];
+    return (
+      <FormField id={id} restore={r(k)} ai={a(k)} label={label} error={error} hint={<LetterCount n={[...values[k].trim()].length} max={SEASON_MAX[k]} />}>
+        <Input {...fieldProps(id, error, true)} data-site-field={`${field}.${k}`} value={values[k]} disabled={disabled} placeholder={defaults?.[k]} onChange={(e) => set(k, e.target.value)} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />
+      </FormField>
+    );
+  };
   return (
     <div role="group" aria-labelledby={`${base}-name`} className="grid gap-4 not-first:border-t not-first:border-border not-first:pt-4">
       <p id={`${base}-name`} className="text-[0.65rem] tracking-label text-muted-foreground uppercase">{name}</p>
       {line("headline", "Headline")}
       {line("line", "Line under it")}
-      <FormField id={`${base}-button`} restore={r("button")} ai={a("button")} label="Button" error={buttonError} hint={<LetterCount n={[...values.button.trim()].length} max={SEASON_MAX.button} />}>
-        <Input {...fieldProps(`${base}-button`, buttonError, true)} data-site-field={`${field}.button`} value={values.button} disabled={disabled} placeholder={defaults?.button} onChange={(e) => set("button", e.target.value)} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />
-      </FormField>
+      {plain("button", "Button")}
       {line("closing", "Closing line, at the foot of the store")}
+      {plain("ribbon", "Ribbon, across the top corner of every page")}
     </div>
   );
 }
