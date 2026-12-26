@@ -41,7 +41,7 @@ const STRENGTHS = [
 ] as const satisfies readonly { value: Season["strength"]; label: string; icon: LucideIcon; description: string }[];
 
 const PLACES = [
-  { key: "home", label: "Home page", text: "The lit window at the top." },
+  { key: "home", label: "Home page", text: "The lit window at the top, when the home page opens with the hat." },
   { key: "rail", label: "Trending rail", text: "A light over each piece as it comes to the middle." },
   { key: "product", label: "Product page", text: "A warm light behind the piece." },
   { key: "buttons", label: "Buttons", text: "A small glow under the finger or the pointer." },
@@ -252,7 +252,7 @@ export function SeasonLightsCard({ values, errors, disabled, canEdit, onChange }
             <SwitchRow key={p.key} label={p.label} text={p.text} checked={values.where[p.key]} disabled={shut} onChange={(on) => onChange({ ...values, where: { ...values.where, [p.key]: on } })} />
           ))}
         </div>
-        <PiecePick id={`${base}-ledge`} label="Piece in the window" empty="The house hat stands there" hint="It needs a see-through photo. Without one the house hat stands there." field="season.ledge" value={values.ledge} error={errors["season.ledge"]} disabled={shut} onChange={(ledge) => onChange({ ...values, ledge })} />
+        <PiecePick id={`${base}-ledge`} label="Piece in the window" empty="The house hat stands there" hint="A piece needs a see-through photo to stand there." field="season.ledge" value={values.ledge} error={errors["season.ledge"]} disabled={shut} onChange={(ledge) => onChange({ ...values, ledge })} />
         <div className="grid gap-3 border-t border-border pt-2">
           <SwitchRow label="Midnight on 31 December" text="A short count to the new year for anyone on the store, then a button to the first piece." checked={values.midnight.on} disabled={shut} onChange={(on) => onChange({ ...values, midnight: { ...values.midnight, on } })} />
           <Reveal show={values.midnight.on} className="-mx-1 px-1">
