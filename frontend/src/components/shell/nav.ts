@@ -149,6 +149,7 @@ export const NAV: NavGroup[] = [
           { title: "Notify me words", id: "notify", keywords: ["coming soon"] },
           { title: "Checkout words", id: "checkout", keywords: ["pay", "reassurance"] },
           { title: "New store words", id: "frame", keywords: ["dock", "deals", "search bar", "placeholder", "promise", "free delivery", "size exchange", "refund", "few left", "offer ends", "delivery and returns", "pre-order promise", "money back", "journal line"] },
+          { title: "Home Screen app", id: "app", keywords: ["install", "web app", "add to home screen", "icon", "iphone", "dock"] },
           { title: "Menu", id: "menu", keywords: ["navigation", "links"] },
           { title: "Home page", id: "home", keywords: ["hero", "photograph"] },
           { title: "Footer", id: "footer", keywords: ["social links"] },

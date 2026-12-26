@@ -1,13 +1,14 @@
 package site
 
 // The parts of the site a save can carry besides the home text. To add a part: its field in DraftInput, a line in
-// empty, a line in checkParts, and its key in restoredPayload (publish.go) and changedFields (service.go).
+// empty, a line in checkParts, its lines in fill and partsFlat (view.go), and its key in restoredPayload (publish.go) and
+// changedFields (service.go).
 
 // empty says whether a save carries nothing at all.
 func (in DraftInput) empty() bool {
 	return in.Home == nil && in.Footer == nil && in.Announcement == nil && in.Notice == nil && in.Notify == nil && in.Checkout == nil && in.Nav == nil && in.Brand == nil &&
 		in.Contact == nil && in.Fonts == nil && in.SEO == nil && in.Mode == nil && in.Redirects == nil && in.Pages == nil && in.Theme == nil && in.Emails == nil &&
-		in.Design == nil && in.Frame == nil
+		in.Design == nil && in.Frame == nil && in.App == nil
 }
 
 // checkParts validates every part sent with a save, except the home text, and returns each as the payload stores
@@ -78,6 +79,10 @@ func checkParts(in DraftInput) (map[string]any, map[string]string) {
 	if in.Frame != nil {
 		v, more := checkFrame(*in.Frame)
 		add("frame", v, more) // nil when nothing is written: the store then uses its own words
+	}
+	if in.App != nil {
+		v, more := checkApp(*in.App)
+		add("app", v, more) // nil when it is off with nothing written: the store then offers nothing
 	}
 	if in.Redirects != nil {
 		v, more := checkRedirects(*in.Redirects)

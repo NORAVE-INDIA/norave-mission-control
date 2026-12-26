@@ -11,12 +11,12 @@ The one exception is an amount the law sets: the e-way bill limits on Seller det
 | Part | Defaults | Test |
 |---|---|---|
 | Seller details (terms, footer line, signer's title) | `seller.Defaults` (`backend/internal/finance/seller/types.go`), sent as `defaults` with GET /v1/finance/seller | `TestDefaultWordsPass` |
-| Site content (brand, announcement, notice, Notify me, checkout, home words, footer note, search results) | `site.SiteDefaults` (`backend/internal/site/defaults.go`), sent as `defaults` with GET /v1/site | `TestDefaultsPass`, `TestDefaultsMatchTheStore` |
+| Site content (brand, announcement, notice, Notify me, checkout, Home Screen app card, home words, footer note, search results) | `site.SiteDefaults` (`backend/internal/site/defaults.go`), sent as `defaults` with GET /v1/site | `TestDefaultsPass`, `TestDefaultsMatchTheStore` |
 | Emails | each kind's default subject and body (`backend/internal/site/emails.go`), with Reset to default | emails tests |
 | AI bots | each bot's built-in words (`builtin` on GET /v1/ai/bots) | bots tests |
 | AI models | `aiwrite.Model` and `billread.Model`, with Use the default | `TestAIModelsHTTP` |
 
-Checkout words, Notify me words and the visit counting notice are also the store's own fallback words (an empty box shows them): `TestDefaultsMatchTheStore` reads the store's files beside this repo and fails when the two differ, so change both together. Every default is checked against its field's own rules and the house rules (`aiwrite.CheckWords`: NORAVÉ with the accent, no place, no long dash, no boast, no email or phone), so a restored box is never refused on Save.
+Checkout words, Notify me words, the visit counting notice and the Home Screen app card's words are also the store's own fallback words (an empty box shows them): `TestDefaultsMatchTheStore` reads the store's files beside this repo and fails when the two differ, so change both together. Every default is checked against its field's own rules and the house rules (`aiwrite.CheckWords`: NORAVÉ with the accent, no place, no long dash, no boast, no email or phone), so a restored box is never refused on Save.
 
 ## Adding a default to a new field
 

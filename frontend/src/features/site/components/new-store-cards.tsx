@@ -1,12 +1,13 @@
 "use client";
 
-import { MonitorSmartphone, PanelsTopBottom } from "lucide-react";
+import { MonitorSmartphone, PanelsTopBottom, SquarePlus } from "lucide-react";
 
 import { TitleIcon } from "@/components/shared/title-icon";
 import { NewsPart } from "@/features/news/components/news-bits";
 
-import type { Frame } from "../api/schemas";
+import type { App, Frame } from "../api/schemas";
 import type { BrandErrors, BrandValues } from "../lib/brand-form";
+import { AppFields } from "./app-fields";
 import { DesignFields } from "./design-fields";
 import { FrameFields } from "./frame-fields";
 
@@ -44,6 +45,21 @@ export function FrameCard({ values, errors, disabled, canRestore, defaults, onCh
       </header>
       <div className="p-4 sm:p-5">
         <FrameFields defaults={defaults} canRestore={canRestore} values={values.frame} errors={errors} disabled={disabled} onChange={(frame) => onChange({ ...values, frame })} />
+      </div>
+    </section>
+  );
+}
+
+/** The Home Screen app card: offers the store as an app on phones and computers, off until someone shows it. */
+export function AppCard({ values, errors, disabled, canRestore, defaults, onChange }: Omit<Props, "defaults"> & { defaults?: App }) {
+  return (
+    <section id="app" aria-labelledby="app-title" className="scroll-mt-20 border border-border bg-background">
+      <header className="border-b border-border px-4 py-3 sm:px-5">
+        <h2 id="app-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={SquarePlus} />Home Screen app</h2>
+        <p className="mt-0.5 text-sm text-muted-foreground">A small card that offers to add the store to a phone&apos;s Home Screen or a computer, with the steps for each one.</p>
+      </header>
+      <div className="p-4 sm:p-5">
+        <AppFields defaults={defaults} canRestore={canRestore} values={values.app} errors={errors} disabled={disabled} onChange={(app) => onChange({ ...values, app })} />
       </div>
     </section>
   );

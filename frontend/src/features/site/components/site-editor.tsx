@@ -51,7 +51,7 @@ import { CheckoutFields } from "./checkout-fields";
 import { PreviewButton } from "./preview-button";
 import { RedirectFields } from "./redirect-fields";
 import { ModeFields } from "./mode-fields";
-import { FrameCard, StoreDesignCard } from "./new-store-cards";
+import { AppCard, FrameCard, StoreDesignCard } from "./new-store-cards";
 import { SeoFields } from "./seo-fields";
 import { SiteBar } from "./site-bar";
 import { PartTrail, ReadinessList, SiteHub } from "./site-hub";
@@ -90,7 +90,7 @@ function splitFieldErrors(e: unknown): { footer: FooterErrors; announcement: Ann
     else if (k === "nav" || k.startsWith("nav.")) menu[k] = String(v);
     else if (k.startsWith("redirects")) redirects[k] = String(v);
     else if (k.startsWith("emails")) emails[k] = String(v);
-    else if (k.startsWith("brand") || k.startsWith("contact") || k.startsWith("fonts") || k.startsWith("theme") || k.startsWith("seo") || k.startsWith("mode") || k.startsWith("design") || k.startsWith("frame")) brand[k] = String(v);
+    else if (k.startsWith("brand") || k.startsWith("contact") || k.startsWith("fonts") || k.startsWith("theme") || k.startsWith("seo") || k.startsWith("mode") || k.startsWith("design") || k.startsWith("frame") || k.startsWith("app")) brand[k] = String(v);
   }
   return { footer, announcement, notice, menu, brand, redirects, emails };
 }
@@ -482,6 +482,7 @@ export function SiteEditor({ site }: { site: Site }) {
                     </section>
                   ) : null}
                   {show("frame") ? <FrameCard defaults={site.defaults?.frame} canRestore={canEdit} values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} /> : null}
+                  {show("app") ? <AppCard defaults={site.defaults?.app} canRestore={canEdit} values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} /> : null}
                   {show("menu") ? (
                     <section id="menu" aria-labelledby="menu-title" className="scroll-mt-20 border border-border bg-background">
                       <header className="border-b border-border px-4 py-3 sm:px-5">

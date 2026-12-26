@@ -10,6 +10,7 @@ import { linksRoute } from "@/test/store-link";
 import { siteSchema, type Site } from "../api/schemas";
 import { goTo, push, replace } from "@/test/next-nav";
 
+import { trimApp } from "../lib/app-form";
 import { SiteEditor } from "./site-editor";
 
 let granted: string[] = [];
@@ -104,6 +105,7 @@ describe("site editor fields", () => {
       mode: { state: "open", title: "", body: "" },
       // The new store's words travel with every save, unchanged here; the store design only when moved.
       frame: { dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "", promise_1: "", promise_2: "", promise_3: "", code_arrived: "", stock_low: "", stock_left: "", offer_ends: "", delivery_1: "", delivery_2: "", delivery_3: "", delivery_4: "", delivery_read: "", preorder_promise: "", journal_intro: "" },
+      app: trimApp({ on: false, words: {} }),
       redirects: [],
       contact: { email: "", phone: "", hours: "", grievance: { name: "", designation: "", email: "", phone: "" } },
     });
