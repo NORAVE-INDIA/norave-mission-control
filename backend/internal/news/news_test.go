@@ -237,8 +237,8 @@ func TestSeasonLookLine(t *testing.T) {
 		onlyDates bool
 		who, want string
 	}{
-		{"christmas", false, "Simran", "The store wears its Christmas look, published by Simran"},
-		{"new_year", false, "", "The store wears its New Year look"},
+		{"christmas", false, "Simran", "The Christmas look is switched on, published by Simran"},
+		{"new_year", false, "", "The New Year look is switched on"},
 		{"dates", false, "Harman", "The store's Christmas and New Year looks now follow their dates, published by Harman"},
 		{"dates", true, "Harman", "The season's dates moved, published by Harman"},
 		{"off", false, "Simran", "The season's look is off and the everyday store is back, published by Simran"},

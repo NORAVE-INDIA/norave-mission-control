@@ -49,7 +49,7 @@ export function trimSeason(s: Season): Season {
     strength: s.strength,
     where: { ...s.where },
     ledge: s.ledge.trim(),
-    midnight: { on: s.midnight.on, product: s.midnight.product.trim() },
+    midnight: { on: s.midnight.on, product: s.midnight.on ? s.midnight.product.trim() : "" },
     evening: s.evening,
     words: { christmas: words(s.words.christmas), new_year: words(s.words.new_year) },
   };

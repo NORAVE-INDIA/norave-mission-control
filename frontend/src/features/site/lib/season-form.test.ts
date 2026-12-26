@@ -25,6 +25,11 @@ describe("the season's form (W2)", () => {
     expect(t.words.christmas.headline).toBe("Lit");
   });
 
+  it("keeps the midnight piece only while midnight is on", () => {
+    expect(trimSeason(season({ midnight: { on: true, product: "a-belt" } })).midnight.product).toBe("a-belt");
+    expect(trimSeason(season({ midnight: { on: false, product: "a-belt" } })).midnight.product).toBe("");
+  });
+
   it.each<[string, Partial<Season>, Record<string, string>]>([
     ["nothing set and off", {}, {}],
     ["by dates with the usual dates", { look: "dates", ...DATES }, {}],

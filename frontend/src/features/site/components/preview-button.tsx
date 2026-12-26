@@ -21,7 +21,7 @@ type Props = {
   onProblem: (message: string | null) => void;
   /** True while something else is running, such as a save. */
   disabled?: boolean;
-  /** Shows the draft with this season look, whatever its dates say (the store's preview page reads it). */
+  /** Shows the draft, or the published site when none waits, with this season look, whatever its dates say. */
   look?: "christmas" | "new_year";
   /** Opens in a window the size of a phone. */
   phone?: boolean;
@@ -39,12 +39,12 @@ const BLOCKED = "Your browser blocked the new tab. Allow pop-ups for this site, 
  * from a click. It is sent to the link when that is ready and closed when anything goes wrong.
  */
 export function PreviewButton({ canEdit, dirty, hasDraft = true, ensureSaved, onProblem, disabled = false, look, phone = false, label = "Preview on the store", icon: Icon = Eye }: Props) {
-  const link = usePreviewLink();
+  const link = usePreviewLink(Boolean(look));
   const [busy, setBusy] = useState(false);
 
   const run = async () => {
     if (busy) return;
-    if (!dirty && !hasDraft) {
+    if (!look && !dirty && !hasDraft) {
       onProblem(previewMessage(new ApiError(409, "NOTHING_TO_PREVIEW", "")));
       return;
     }
@@ -70,8 +70,11 @@ export function PreviewButton({ canEdit, dirty, hasDraft = true, ensureSaved, on
       if (tab && !tab.closed) {
         tab.opener = null;
         tab.location.href = url;
-      } else if (!window.open(url, "_blank", phone ? `noopener,${PHONE}` : "noopener")) {
-        onProblem(BLOCKED);
+      } else {
+        // With "noopener" the browser always answers null, which reads as blocked, so the opener is cut off here.
+        const again = window.open(url, "_blank", phone ? PHONE : undefined);
+        if (again) again.opener = null;
+        else onProblem(BLOCKED);
       }
     } catch (e) {
       tab?.close();

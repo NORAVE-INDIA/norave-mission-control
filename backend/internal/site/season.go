@@ -124,6 +124,10 @@ func checkSeason(in Season) (any, map[string]string) {
 		bad["season.look"] = "Set the dates of Christmas or New Year first, or pick a look by hand."
 	}
 	in.Ledge, in.Midnight.Product = strings.TrimSpace(in.Ledge), strings.TrimSpace(in.Midnight.Product)
+	if !in.Midnight.On {
+		// No piece without the moment: a hidden one would read as a change nobody can see.
+		in.Midnight.Product = ""
+	}
 	for field, slug := range map[string]string{"season.ledge": in.Ledge, "season.midnight.product": in.Midnight.Product} {
 		if slug != "" && !catalog.ValidSlug(slug) {
 			bad[field] = "Choose a piece from the list."
@@ -197,6 +201,9 @@ func seasonOf(payload map[string]any) Season {
 	}
 	if _, ok := strengthNames[s.Strength]; !ok {
 		s.Strength = seasonFull
+	}
+	if !s.Midnight.On {
+		s.Midnight.Product = ""
 	}
 	return s
 }

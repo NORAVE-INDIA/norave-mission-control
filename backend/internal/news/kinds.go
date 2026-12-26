@@ -416,7 +416,7 @@ func storeDesignLine(design, who string) string {
 
 // seasonLookLine says what the season now does on the store and who published it.
 func seasonLookLine(look string, onlyDates bool, who string) string {
-	what := map[string]string{"christmas": "The store wears its Christmas look", "new_year": "The store wears its New Year look",
+	what := map[string]string{"christmas": "The Christmas look is switched on", "new_year": "The New Year look is switched on",
 		"dates": "The store's Christmas and New Year looks now follow their dates"}[look]
 	switch {
 	case onlyDates:

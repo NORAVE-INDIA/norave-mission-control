@@ -1,8 +1,9 @@
 "use client";
 
 import { ArrowUpRight, CalendarCheck, CalendarDays, Lamp, LampDesk, Lightbulb, Monitor, PartyPopper, Smartphone, Sparkles, Store, TreePine, Type, X, type LucideIcon } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { useId, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 
 import { aiFor } from "@/components/shared/ai-words";
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
@@ -20,6 +21,7 @@ import { Switch } from "@/components/ui/switch";
 import { useSession } from "@/features/auth/components/session-provider";
 import { NewsPart } from "@/features/news/components/news-bits";
 import { checkMarkdown } from "@/lib/markdown";
+import { duration, ease, easeInOut } from "@/lib/motion";
 
 import type { Season } from "../api/schemas";
 import type { BrandErrors } from "../lib/brand-form";
@@ -115,7 +117,7 @@ export function SeasonLookCard({ values, errors, disabled, canEdit, onChange, pr
         <div className="grid gap-2">
           <p className="text-sm font-medium text-foreground">How strong</p>
           <ChoiceToggle label="How strong the lights are" options={STRENGTHS} value={values.strength} disabled={shut} onChange={(strength) => onChange({ ...values, strength })} />
-          {errors["season.strength"] ? <p className="text-sm text-danger">{errors["season.strength"]}</p> : null}
+          <div role="alert" className="text-sm text-danger empty:hidden"><Reveal show={Boolean(errors["season.strength"])}>{errors["season.strength"]}</Reveal></div>
         </div>
         {canEdit ? (
           <div className="grid gap-2 border-t border-border pt-4">
@@ -126,7 +128,7 @@ export function SeasonLookCard({ values, errors, disabled, canEdit, onChange, pr
                 <PreviewButton key={`${l.id}-phone`} {...preview} look={l.id} phone label={`${l.name}, phone`} icon={Smartphone} />,
               ])}
             </div>
-            <Note>Opens your draft on the store with that look, whatever the dates say. Only you see it.</Note>
+            <Note>Opens the store with your saved changes in that look, whatever the dates say. Only you see it.</Note>
           </div>
         ) : null}
         <nav aria-label="Related screens" className="flex flex-wrap gap-x-5 border-t border-border pt-2">
@@ -151,16 +153,27 @@ type DatesProps = { name: string; field: string; value: Season[SeasonLook]; erro
 
 function LookDates({ name, field, value, errors, disabled, onChange }: DatesProps) {
   const base = useId();
+  const group = useRef<HTMLDivElement>(null);
+  const set = Boolean(value.from || value.to);
+  const clear = () => {
+    // The button leaves with the dates, so the keyboard stays in this look.
+    group.current?.focus();
+    onChange({ from: "", to: "" });
+  };
   return (
-    <div role="group" aria-labelledby={`${base}-name`} className="grid gap-3 border-t border-border pt-3">
+    <div ref={group} tabIndex={-1} role="group" aria-labelledby={`${base}-name`} className="grid gap-3 border-t border-border pt-3 outline-none">
       <div className="flex min-h-11 items-center justify-between gap-3 sm:min-h-9">
         <p id={`${base}-name`} className="text-[0.65rem] tracking-label text-muted-foreground uppercase">{name}</p>
-        {value.from || value.to ? (
-          <Button type="button" variant="ghost" className="h-11 px-2 text-xs text-muted-foreground hover:text-foreground sm:h-8" disabled={disabled} aria-label={`Clear the ${name} dates`} onClick={() => onChange({ from: "", to: "" })}>
-            <X aria-hidden strokeWidth={1.5} />
-            Clear
-          </Button>
-        ) : <span className="text-xs text-muted-foreground">Does not run</span>}
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={set ? "clear" : "none"} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: duration.fast, ease } }} exit={{ opacity: 0, transition: { duration: duration.fast / 2, ease: easeInOut } }}>
+            {set ? (
+              <Button type="button" variant="ghost" className="h-11 px-2 text-xs text-muted-foreground hover:text-foreground sm:h-8" disabled={disabled} aria-label={`Clear the ${name} dates`} onClick={clear}>
+                <X aria-hidden strokeWidth={1.5} />
+                Clear
+              </Button>
+            ) : <span className="text-xs text-muted-foreground">Does not run</span>}
+          </motion.div>
+        </AnimatePresence>
       </div>
       <div className="grid gap-4 @2xl:grid-cols-2">
         {([["from", "Starts"], ["to", "Ends"]] as const).map(([k, label]) => {

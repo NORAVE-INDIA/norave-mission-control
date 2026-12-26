@@ -46,11 +46,29 @@ describe("Preview on the store", () => {
     expect(onProblem).toHaveBeenLastCalledWith(null);
   });
   it("opens a season look, in a window the size of a phone when asked", async () => {
-    stubApi([ok]);
+    stubApi([(url, init) => ok(url.replace("?published=1", ""), init)]);
     show({ look: "new_year", phone: true, label: "New Year, phone" });
     await userEvent.click(screen.getByRole("button", { name: "New Year, phone" }));
     expect(open.mock.calls[0][2]).toBe("popup,width=390,height=844");
     await waitFor(() => expect(tab.location.href).toBe(`${LINK}&look=new_year`));
+  });
+  it("shows a season look on the published site when no draft waits", async () => {
+    const { calls } = stubApi([(url, init) => ok(url.replace("?published=1", ""), init)]);
+    show({ hasDraft: false, look: "christmas", label: "Christmas, computer" });
+    await userEvent.click(screen.getByRole("button", { name: "Christmas, computer" }));
+    await waitFor(() => expect(tab.location.href).toBe(`${LINK}&look=christmas`));
+    expect(calls[0].url).toMatch(/preview-link\?published=1$/);
+  });
+  it("opens again when the first window was closed meanwhile, without saying it was blocked", async () => {
+    const second = { opener: {} };
+    open.mockImplementationOnce(() => Object.assign(tab, { closed: true })).mockImplementationOnce(() => second);
+    stubApi([ok]);
+    const { onProblem } = show();
+    await userEvent.click(screen.getByRole("button", { name: "Preview on the store" }));
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+    expect(open.mock.calls[1][0]).toBe(LINK);
+    expect(second.opener).toBeNull();
+    expect(onProblem).toHaveBeenLastCalledWith(null);
   });
   it("saves first when there are unsaved changes, and only then asks for the link", async () => {
     const order: string[] = [];

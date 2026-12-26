@@ -252,3 +252,18 @@ func TestSeasonReadiness(t *testing.T) {
 		t.Error("a database that does not answer must not read as fine")
 	}
 }
+
+// A piece picked for midnight and then switched off with it must not stay behind: the diff cannot show it, and an
+// editor's word change would be refused over it.
+func TestSeasonMidnightOffDropsItsPiece(t *testing.T) {
+	s := defaultSeason()
+	s.Midnight = SeasonMidnight{On: false, Product: "black-croc"}
+	saved, bad := checkSeason(s)
+	if len(bad) != 0 || saved.(Season).Midnight.Product != "" {
+		t.Errorf("saved %+v, errors %v", saved, bad)
+	}
+	old, clean := map[string]any{"season": s}, map[string]any{"season": saved}
+	if err := seasonAllowed(Actor{Role: "editor"}, old, clean); err != nil {
+		t.Errorf("an editor is refused over a piece nobody sees: %v", err)
+	}
+}
