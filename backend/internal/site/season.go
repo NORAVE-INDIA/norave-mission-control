@@ -60,11 +60,14 @@ type SeasonMidnight struct {
 	Product string `json:"product"`
 }
 
-// SeasonWords is one look's words on the opening. An empty one is the store's own.
+// SeasonWords is one look's words: three on the opening, the closing line at the foot of the store's pages, and the
+// greetings on the ribbon across the top corner of every page (with / between them). An empty one is the store's own.
 type SeasonWords struct {
 	Headline string `json:"headline"`
 	Line     string `json:"line"`
 	Button   string `json:"button"`
+	Closing  string `json:"closing"`
+	Ribbon   string `json:"ribbon"`
 }
 
 // SeasonWordSet is the words of both looks.
@@ -95,14 +98,16 @@ func defaultSeason() Season {
 // seasonWords are the store's own words for both looks, put back by Restore default.
 // shortcut: the years are written in, so change the Christmas headline before next December.
 var seasonWords = SeasonWordSet{
-	Christmas: SeasonWords{Headline: "The night before *2027*", Line: "The lights are on. A house of western couture, open through the holidays.", Button: "Step inside"},
-	NewYear:   SeasonWords{Headline: "A new year, a new *house*", Line: "Happy New Year from NORAVÉ. The doors are open.", Button: "See the first piece"},
+	Christmas: SeasonWords{Headline: "The night before *2027*", Line: "The lights are on. A house of western couture, open through the holidays.", Button: "Step inside", Closing: "The lights stay on till the year turns.", Ribbon: "Merry Christmas / Happy New Year"},
+	NewYear:   SeasonWords{Headline: "A new year, a new *house*", Line: "Happy New Year from NORAVÉ. The doors are open.", Button: "See the first piece", Closing: "Here is to a good year.", Ribbon: "Happy New Year / Welcome, 2027"},
 }
 
 // Limits of the season's words, in letters a shopper reads. The button keeps the home button's limit.
 const (
 	maxSeasonHeadline = 60
 	maxSeasonLine     = 160
+	maxSeasonClosing  = 80
+	maxSeasonRibbon   = 60
 )
 
 // checkSeason validates the part and returns it as the payload stores it.
@@ -173,7 +178,7 @@ func checkSeasonWords(field string, w *SeasonWords, bad map[string]string) {
 		v         *string
 		max       int
 		plain     bool
-	}{{"headline", "headline", &w.Headline, maxSeasonHeadline, false}, {"line", "line", &w.Line, maxSeasonLine, false}, {"button", "button text", &w.Button, maxButtonLabel, true}} {
+	}{{"headline", "headline", &w.Headline, maxSeasonHeadline, false}, {"line", "line", &w.Line, maxSeasonLine, false}, {"button", "button text", &w.Button, maxButtonLabel, true}, {"closing", "closing line", &w.Closing, maxSeasonClosing, false}, {"ribbon", "ribbon words", &w.Ribbon, maxSeasonRibbon, true}} {
 		text, ok := catalog.CleanText(*f.v, false)
 		switch {
 		case !ok:
@@ -246,8 +251,8 @@ func seasonAllowed(actor Actor, base, parts map[string]any) error {
 
 // seasonKeys are the readable fields of the season in the history and the diff. The first eight are guarded.
 var seasonKeys = []string{"season_look", "season_christmas_dates", "season_new_year_dates", "season_strength", "season_where", "season_ledge",
-	"season_midnight", "season_evening", "season_christmas_headline", "season_christmas_line", "season_christmas_button",
-	"season_new_year_headline", "season_new_year_line", "season_new_year_button"}
+	"season_midnight", "season_evening", "season_christmas_headline", "season_christmas_line", "season_christmas_button", "season_christmas_closing", "season_christmas_ribbon",
+	"season_new_year_headline", "season_new_year_line", "season_new_year_button", "season_new_year_closing", "season_new_year_ribbon"}
 
 // seasonFlat adds the season as readable fields for the history and the diff.
 func seasonFlat(s Season, out map[string]any) {
@@ -286,6 +291,7 @@ func seasonFlat(s Season, out map[string]any) {
 	}
 	for look, w := range map[string]SeasonWords{"christmas": s.Words.Christmas, "new_year": s.Words.NewYear} {
 		out["season_"+look+"_headline"], out["season_"+look+"_line"], out["season_"+look+"_button"] = w.Headline, w.Line, w.Button
+		out["season_"+look+"_closing"], out["season_"+look+"_ribbon"] = w.Closing, w.Ribbon
 	}
 }
 

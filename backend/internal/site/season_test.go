@@ -66,6 +66,8 @@ func TestCheckSeason(t *testing.T) {
 		{"headline too long", func(s *Season) { s.Words.Christmas.Headline = strings.Repeat("a", 61) }, "season.words.christmas.headline", "60"},
 		{"headline may lean a word", func(s *Season) { s.Words.Christmas.Headline = "The night before *2027*" }, "", ""},
 		{"line too long", func(s *Season) { s.Words.NewYear.Line = strings.Repeat("a", 161) }, "season.words.new_year.line", "160"},
+		{"closing line too long", func(s *Season) { s.Words.Christmas.Closing = strings.Repeat("a", 81) }, "season.words.christmas.closing", "80"},
+		{"ribbon words too long", func(s *Season) { s.Words.NewYear.Ribbon = strings.Repeat("a", 61) }, "season.words.new_year.ribbon", "60"},
 		{"button too long", func(s *Season) { s.Words.NewYear.Button = strings.Repeat("a", 31) }, "season.words.new_year.button", "30"},
 		{"control character", func(s *Season) { s.Words.NewYear.Button = "Go\x00" }, "season.words.new_year.button", "special"},
 	}
