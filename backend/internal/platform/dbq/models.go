@@ -724,10 +724,11 @@ type CatalogPublicProductAudienceV1 struct {
 }
 
 type CatalogPublicProductCutoutsV1 struct {
-	ProductID string `json:"product_id"`
-	Variants  []byte `json:"variants"`
-	Width     *int32 `json:"width"`
-	Height    *int32 `json:"height"`
+	ProductID  string  `json:"product_id"`
+	Variants   []byte  `json:"variants"`
+	Width      *int32  `json:"width"`
+	Height     *int32  `json:"height"`
+	SubjectBox []int32 `json:"subject_box"`
 }
 
 type CatalogPublicProductFitV1 struct {
