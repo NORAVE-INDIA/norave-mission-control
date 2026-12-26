@@ -1,7 +1,8 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { LayoutList, Newspaper, Plus, Settings2 } from "lucide-react";
+import { LayoutList, Newspaper, Plus, Settings2, Sparkles } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
@@ -227,6 +228,12 @@ export function PageEditor({ site, id }: { site: Site; id: string }) {
             <div className="min-w-0">
               <h2 id="page-sections-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={LayoutList} />Sections</h2>
               <p className="mt-0.5 text-sm text-muted-foreground">{isHome ? "What the home page shows, from top to bottom." : "What this page shows, from top to bottom."}</p>
+              {isHome ? (
+                <Link href="/site?part=season" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline sm:min-h-9">
+                  <Sparkles aria-hidden strokeWidth={1.5} className="size-3.5 text-muted-foreground" />
+                  The Christmas and New Year look
+                </Link>
+              ) : null}
             </div>
             {canEdit ? (
               <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={isPending} onClick={() => setAdding(true)}>

@@ -1,0 +1,285 @@
+"use client";
+
+import { ArrowUpRight, CalendarCheck, CalendarDays, Lamp, LampDesk, Lightbulb, Monitor, PartyPopper, Smartphone, Sparkles, Store, TreePine, Type, X, type LucideIcon } from "lucide-react";
+import Link from "next/link";
+import { useId, type ReactNode } from "react";
+
+import { aiFor } from "@/components/shared/ai-words";
+import { ChoiceToggle } from "@/components/shared/choice-toggle";
+import { DateTimeField } from "@/components/shared/date-time-field";
+import { FormField, fieldProps } from "@/components/shared/form-field";
+import { LetterCount } from "@/components/shared/letter-count";
+import { MarkdownEditor } from "@/components/shared/markdown-editor";
+import { restoreFor } from "@/components/shared/restore-default";
+import { Reveal } from "@/components/shared/reveal";
+import { StoreLinkField } from "@/components/shared/store-link-field";
+import { TitleIcon } from "@/components/shared/title-icon";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { useSession } from "@/features/auth/components/session-provider";
+import { NewsPart } from "@/features/news/components/news-bits";
+import { checkMarkdown } from "@/lib/markdown";
+
+import type { Season } from "../api/schemas";
+import type { BrandErrors } from "../lib/brand-form";
+import { LOOKS, SEASON_MAX, seasonLine, usualDates, type SeasonLook } from "../lib/season-form";
+import { PreviewButton } from "./preview-button";
+
+const CHOICES = [
+  { value: "off", label: "Off", icon: Store },
+  { value: "christmas", label: "Christmas", icon: TreePine },
+  { value: "new_year", label: "New Year", icon: PartyPopper },
+  { value: "dates", label: "By dates", icon: CalendarDays },
+] as const satisfies readonly { value: Season["look"]; label: string; icon: LucideIcon }[];
+
+const STRENGTHS = [
+  { value: "full", label: "Full", icon: Lamp, description: "Every light, with their movement." },
+  { value: "quiet", label: "Quiet", icon: LampDesk, description: "Fewer lights, and they stay still." },
+] as const satisfies readonly { value: Season["strength"]; label: string; icon: LucideIcon; description: string }[];
+
+const PLACES = [
+  { key: "home", label: "Home page", text: "The lit window at the top." },
+  { key: "rail", label: "Trending rail", text: "A light over each piece as it comes to the middle." },
+  { key: "product", label: "Product page", text: "A warm light behind the piece." },
+  { key: "buttons", label: "Buttons", text: "A small glow under the finger or the pointer." },
+  { key: "header", label: "Top line", text: "A thin line of light under the menu." },
+] as const satisfies readonly { key: keyof Season["where"]; label: string; text: string }[];
+
+// Goes with W3, when the lights reach the store (FESTIVE-WINDOW-PLAN.md).
+const NOT_YET = "The lights are still being made. Until they reach the store, shoppers see no change.";
+
+const PIECE = "/products/";
+const slugOf = (href: string) => (href.startsWith(PIECE) ? href.slice(PIECE.length) : "");
+
+type PreviewProps = Omit<React.ComponentProps<typeof PreviewButton>, "look" | "phone" | "label" | "icon">;
+type Props = {
+  values: Season;
+  errors: BrandErrors;
+  /** The person may not change anything here, or a save is running. */
+  disabled: boolean;
+  canEdit: boolean;
+  onChange: (next: Season) => void;
+};
+
+/** Whether this person moves the season, and why not when they may not (the server refuses them too). */
+function useSeasonRole(canEdit: boolean, disabled: boolean) {
+  const runs = useSession().can("store.design");
+  return { shut: disabled || !runs, note: runs && canEdit ? null : canEdit ? "Only owners and admins switch a season on or change its dates. You can change its words." : "Owners and admins run the season. Editors change its words." };
+}
+
+const Note = ({ children }: { children: ReactNode }) => <p className="text-sm text-pretty text-muted-foreground">{children}</p>;
+
+/** The look by hand or by its dates, how strong it is, and a preview of each look. */
+export function SeasonLookCard({ values, errors, disabled, canEdit, onChange, preview }: Props & { preview: PreviewProps }) {
+  const id = useId();
+  const { shut, note } = useSeasonRole(canEdit, disabled);
+  const now = new Date();
+  const dateErrors = LOOKS.some((l) => errors[`season.${l.id}.from`] || errors[`season.${l.id}.to`]);
+  const noDates = LOOKS.every((l) => !values[l.id].from && !values[l.id].to);
+  const problem = errors.season ?? errors["season.look"];
+  return (
+    <section id="season" aria-labelledby="season-title" className="scroll-mt-20 border border-border bg-background">
+      <header className="border-b border-border px-4 py-3 sm:px-5">
+        <h2 id="season-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Sparkles} />Season look</h2>
+        <p className="mt-0.5 text-sm text-muted-foreground">Dresses the whole store for Christmas or New Year, by hand or by itself on the dates.</p>
+      </header>
+      <NewsPart row="season" part="season" className="@container grid gap-5 p-4 sm:p-5">
+        <div data-site-field="season" tabIndex={-1} className="grid gap-2 outline-none">
+          <ChoiceToggle
+            label="Season look"
+            options={CHOICES}
+            value={values.look}
+            disabled={shut}
+            // By dates with no dates yet starts from the usual ones, so the choice works at once.
+            onChange={(look) => onChange({ ...values, look, ...(look === "dates" && noDates ? usualDates(now) : {}) })}
+            describedBy={`${id}-says`}
+            className="@xl:grid-cols-4"
+          />
+          <p id={`${id}-says`} className="text-sm text-pretty text-foreground">{seasonLine(values, now)}. <span className="text-muted-foreground">It changes when you publish.</span></p>
+          <p className="text-xs text-pretty text-muted-foreground">{NOT_YET}</p>
+          <div role="alert" className="text-sm text-danger empty:hidden"><Reveal show={Boolean(problem)}>{problem}</Reveal></div>
+          {note ? <Note>{note}</Note> : null}
+        </div>
+        <Reveal show={values.look === "dates" || dateErrors} className="-mx-1 px-1">
+          <div className="grid gap-5 pb-1">
+            {LOOKS.map((l) => (
+              <LookDates key={l.id} name={l.name} field={`season.${l.id}`} value={values[l.id]} errors={errors} disabled={shut} onChange={(dates) => onChange({ ...values, [l.id]: dates })} />
+            ))}
+            <Button type="button" variant="outline" className="h-11 justify-self-start px-3 sm:h-9" disabled={shut} onClick={() => onChange({ ...values, ...usualDates(now) })}>
+              <CalendarCheck aria-hidden strokeWidth={1.5} />
+              Use the usual dates
+            </Button>
+          </div>
+        </Reveal>
+        <div className="grid gap-2">
+          <p className="text-sm font-medium text-foreground">How strong</p>
+          <ChoiceToggle label="How strong the lights are" options={STRENGTHS} value={values.strength} disabled={shut} onChange={(strength) => onChange({ ...values, strength })} />
+          {errors["season.strength"] ? <p className="text-sm text-danger">{errors["season.strength"]}</p> : null}
+        </div>
+        {canEdit ? (
+          <div className="grid gap-2 border-t border-border pt-4">
+            <p className="text-sm font-medium text-foreground">See it before shoppers do</p>
+            <div className="grid grid-cols-2 gap-2 @xl:flex @xl:flex-wrap">
+              {LOOKS.flatMap((l) => [
+                <PreviewButton key={l.id} {...preview} look={l.id} label={`${l.name}, computer`} icon={Monitor} />,
+                <PreviewButton key={`${l.id}-phone`} {...preview} look={l.id} phone label={`${l.name}, phone`} icon={Smartphone} />,
+              ])}
+            </div>
+            <Note>Opens your draft on the store with that look, whatever the dates say. Only you see it.</Note>
+          </div>
+        ) : null}
+        <nav aria-label="Related screens" className="flex flex-wrap gap-x-5 border-t border-border pt-2">
+          <OutLink href="/pages/home">Home page sections</OutLink>
+          <OutLink href="/live">Who is on the store now</OutLink>
+        </nav>
+      </NewsPart>
+    </section>
+  );
+}
+
+function OutLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link href={href} className="inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline sm:min-h-9">
+      {children}
+      <ArrowUpRight aria-hidden strokeWidth={1.5} className="size-3.5 text-muted-foreground" />
+    </Link>
+  );
+}
+
+type DatesProps = { name: string; field: string; value: Season[SeasonLook]; errors: BrandErrors; disabled: boolean; onChange: (next: Season[SeasonLook]) => void };
+
+function LookDates({ name, field, value, errors, disabled, onChange }: DatesProps) {
+  const base = useId();
+  return (
+    <div role="group" aria-labelledby={`${base}-name`} className="grid gap-3 border-t border-border pt-3">
+      <div className="flex min-h-11 items-center justify-between gap-3 sm:min-h-9">
+        <p id={`${base}-name`} className="text-[0.65rem] tracking-label text-muted-foreground uppercase">{name}</p>
+        {value.from || value.to ? (
+          <Button type="button" variant="ghost" className="h-11 px-2 text-xs text-muted-foreground hover:text-foreground sm:h-8" disabled={disabled} aria-label={`Clear the ${name} dates`} onClick={() => onChange({ from: "", to: "" })}>
+            <X aria-hidden strokeWidth={1.5} />
+            Clear
+          </Button>
+        ) : <span className="text-xs text-muted-foreground">Does not run</span>}
+      </div>
+      <div className="grid gap-4 @2xl:grid-cols-2">
+        {([["from", "Starts"], ["to", "Ends"]] as const).map(([k, label]) => {
+          const id = `${base}-${k}`;
+          const error = errors[`${field}.${k}`];
+          return (
+            <FormField key={k} id={id} label={label} error={error}>
+              <DateTimeField id={id} label={`${name} ${label.toLowerCase()}`} value={value[k]} disabled={disabled} invalid={Boolean(error)} describedBy={error ? `${id}-error` : undefined} onChange={(iso) => onChange({ ...value, [k]: iso })} />
+            </FormField>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** The words of the opening while a look runs. */
+export function SeasonWordsCard({ values, errors, disabled, canEdit, defaults, onChange }: Props & { defaults?: Season["words"] }) {
+  return (
+    <section id="season-words" aria-labelledby="season-words-title" className="scroll-mt-20 border border-border bg-background">
+      <header className="border-b border-border px-4 py-3 sm:px-5">
+        <h2 id="season-words-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Type} />Season words</h2>
+        <p className="mt-0.5 text-sm text-muted-foreground">What the top of the home page says while each look runs. The everyday words come back by themselves.</p>
+      </header>
+      <div className="grid gap-6 p-4 sm:p-5">
+        {LOOKS.map((l) => (
+          <LookWords key={l.id} name={l.name} field={`season.words.${l.id}`} values={values.words[l.id]} defaults={defaults?.[l.id]} errors={errors} disabled={disabled} canEdit={canEdit} onChange={(w) => onChange({ ...values, words: { ...values.words, [l.id]: w } })} />
+        ))}
+        <Note>Leave a box empty to use the words shown faintly inside it. Put * on both sides of a word to slant it.</Note>
+      </div>
+    </section>
+  );
+}
+
+type Words = Season["words"][SeasonLook];
+type WordsProps = { name: string; field: string; values: Words; defaults?: Words; errors: BrandErrors; disabled: boolean; canEdit: boolean; onChange: (next: Words) => void };
+
+function LookWords({ name, field, values, defaults, errors, disabled, canEdit, onChange }: WordsProps) {
+  const base = useId();
+  const set = (k: keyof Words, v: string) => onChange({ ...values, [k]: v });
+  const r = restoreFor(defaults, values, set, { canRestore: canEdit, disabled, blankIsDefault: true });
+  const a = aiFor("site.season", values, set, { canEdit, disabled });
+  const buttonError = errors[`${field}.button`];
+  return (
+    <div role="group" aria-labelledby={`${base}-name`} className="grid gap-4 not-first:border-t not-first:border-border not-first:pt-4">
+      <p id={`${base}-name`} className="text-[0.65rem] tracking-label text-muted-foreground uppercase">{name}</p>
+      {(["headline", "line"] as const).map((k) => {
+        const id = `${base}-${k}`;
+        const error = errors[`${field}.${k}`];
+        return (
+          <FormField key={k} id={id} restore={r(k)} ai={a(k)} label={k === "headline" ? "Headline" : "Line under it"} error={error} hint={<LetterCount n={checkMarkdown(values[k], "line").visible} max={SEASON_MAX[k]} />}>
+            <MarkdownEditor kind="line" name={`${name} ${k}`} field={fieldProps(id, error, true)} dataField={`${field}.${k}`} value={values[k]} disabled={disabled} placeholder={defaults?.[k]} onChange={(v) => set(k, v)} />
+          </FormField>
+        );
+      })}
+      <FormField id={`${base}-button`} restore={r("button")} ai={a("button")} label="Button" error={buttonError} hint={<LetterCount n={[...values.button.trim()].length} max={SEASON_MAX.button} />}>
+        <Input {...fieldProps(`${base}-button`, buttonError, true)} data-site-field={`${field}.button`} value={values.button} disabled={disabled} placeholder={defaults?.button} onChange={(e) => set("button", e.target.value)} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />
+      </FormField>
+    </div>
+  );
+}
+
+/** Where the lights show, the pieces they fall on, midnight and the evening theme. */
+export function SeasonLightsCard({ values, errors, disabled, canEdit, onChange }: Props) {
+  const base = useId();
+  const { shut, note } = useSeasonRole(canEdit, disabled);
+  return (
+    <section id="season-lights" aria-labelledby="season-lights-title" className="scroll-mt-20 border border-border bg-background">
+      <header className="border-b border-border px-4 py-3 sm:px-5">
+        <h2 id="season-lights-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Lightbulb} />Where the lights show</h2>
+        <p className="mt-0.5 text-sm text-muted-foreground">Each place on its own, the piece in the window, and midnight on the last night of the year.</p>
+      </header>
+      <div className="grid gap-5 p-4 sm:p-5">
+        {note ? <Note>{note}</Note> : null}
+        <div role="group" aria-label="Places" className="grid divide-y divide-border">
+          {PLACES.map((p) => (
+            <SwitchRow key={p.key} label={p.label} text={p.text} checked={values.where[p.key]} disabled={shut} onChange={(on) => onChange({ ...values, where: { ...values.where, [p.key]: on } })} />
+          ))}
+        </div>
+        <PiecePick id={`${base}-ledge`} label="Piece in the window" empty="The house hat stands there" hint="A piece with a see-through photo looks best." field="season.ledge" value={values.ledge} error={errors["season.ledge"]} disabled={shut} onChange={(ledge) => onChange({ ...values, ledge })} />
+        <div className="grid gap-3 border-t border-border pt-2">
+          <SwitchRow label="Midnight on 31 December" text="A short count to the new year for anyone on the store, then a button to the first piece." checked={values.midnight.on} disabled={shut} onChange={(on) => onChange({ ...values, midnight: { ...values.midnight, on } })} />
+          <Reveal show={values.midnight.on} className="-mx-1 px-1">
+            <div className="pb-1">
+              <PiecePick id={`${base}-midnight`} label="Piece midnight opens" empty="Opens the home page's own link" hint="Make sure it can be bought or reserved by then." field="season.midnight.product" value={values.midnight.product} error={errors["season.midnight.product"]} disabled={shut} onChange={(product) => onChange({ ...values, midnight: { ...values.midnight, product } })} />
+            </div>
+          </Reveal>
+        </div>
+        <div className="border-t border-border pt-2">
+          <SwitchRow label="Evening theme for new visitors" text="Someone who never chose light or dark starts in dark while a look runs. Their own choice always wins." checked={values.evening} disabled={shut} onChange={(evening) => onChange({ ...values, evening })} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function SwitchRow({ label, text, checked, disabled, onChange }: { label: string; text: string; checked: boolean; disabled: boolean; onChange: (on: boolean) => void }) {
+  const id = useId();
+  return (
+    <div className="flex min-h-14 items-center justify-between gap-4 py-2.5">
+      <label htmlFor={id} className="grid min-w-0 gap-0.5 text-sm text-foreground">
+        {label}
+        <span className="text-xs text-pretty text-muted-foreground">{text}</span>
+      </label>
+      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} aria-label={label} />
+    </div>
+  );
+}
+
+type PieceProps = { id: string; label: string; empty: string; hint: string; field: string; value: string; error?: string; disabled: boolean; onChange: (slug: string) => void };
+
+/** A piece from the store, or none for the store's own choice, with a way to open it. */
+function PiecePick({ id, label, empty, hint, field, value, error, disabled, onChange }: PieceProps) {
+  return (
+    <FormField id={id} label={label} error={error} hint={value ? hint : `${empty}. ${hint}`}>
+      <StoreLinkField field={fieldProps(id, error, true)} dataField={field} value={value ? PIECE + value : ""} disabled={disabled} products optional onChange={(href) => onChange(slugOf(href))} />
+      <Reveal show={value !== ""}>
+        <OutLink href={`/products?q=${encodeURIComponent(value)}`}>Open the piece</OutLink>
+      </Reveal>
+    </FormField>
+  );
+}

@@ -113,6 +113,23 @@ export type Frame = z.infer<typeof frameSchema>;
 export const appSchema = z.object({ on: z.boolean().default(false), words: z.record(z.string(), z.string()).nullish().transform((w) => w ?? {}) });
 export type App = z.infer<typeof appSchema>;
 
+/** The store's Christmas and New Year look (FESTIVE-WINDOW-PLAN.md W2), as the server keeps it (backend internal/site/season.go). */
+const seasonDatesSchema = z.object({ from: z.string().default(""), to: z.string().default("") }).default({ from: "", to: "" });
+const seasonWordsSchema = z.object({ headline: z.string().default(""), line: z.string().default(""), button: z.string().default("") }).default({ headline: "", line: "", button: "" });
+const seasonWordSetSchema = z.object({ christmas: seasonWordsSchema, new_year: seasonWordsSchema });
+export const seasonSchema = z.object({
+  look: z.enum(["off", "christmas", "new_year", "dates"]).catch("off"),
+  christmas: seasonDatesSchema,
+  new_year: seasonDatesSchema,
+  strength: z.enum(["full", "quiet"]).catch("full"),
+  where: z.object({ home: z.boolean().default(true), rail: z.boolean().default(true), product: z.boolean().default(true), buttons: z.boolean().default(true), header: z.boolean().default(true) }).default({ home: true, rail: true, product: true, buttons: true, header: true }),
+  ledge: z.string().default(""),
+  midnight: z.object({ on: z.boolean().default(true), product: z.string().default("") }).default({ on: true, product: "" }),
+  evening: z.boolean().default(true),
+  words: seasonWordSetSchema.default(seasonWordSetSchema.parse({})),
+});
+export type Season = z.infer<typeof seasonSchema>;
+
 /** The words of every customer email (S6f), as a customer would get them, and the list of emails with their details. */
 export const emailTemplateSchema = z.object({ subject: z.string(), body: z.string() });
 export const emailKindSchema = z.object({
@@ -209,6 +226,7 @@ export const siteDefaultsSchema = z.object({
   home: z.object({ eyebrow: z.string(), headline: z.string(), body: z.string() }),
   frame: frameSchema.optional(),
   app: appSchema.optional(),
+  season: seasonWordSetSchema.optional(),
   footer: z.object({ note: z.string() }),
   seo: z.object({ title: z.string(), title_template: z.string(), description: z.string() }),
 });
@@ -231,6 +249,7 @@ export const siteSchema = z.object({
   design: designSchema.default("current"),
   frame: frameSchema.default(frameSchema.parse({})),
   app: appSchema.default({ on: false, words: {} }),
+  season: seasonSchema.default(seasonSchema.parse({})),
   emails: z.record(z.string(), emailTemplateSchema).default({}),
   email_kinds: z.array(emailKindSchema).default([]),
   pages: pagesSchema.default({ home: { sections: [] }, list: [] }),

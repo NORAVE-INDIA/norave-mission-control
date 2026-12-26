@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye } from "lucide-react";
+import { Eye, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,15 @@ type Props = {
   onProblem: (message: string | null) => void;
   /** True while something else is running, such as a save. */
   disabled?: boolean;
+  /** Shows the draft with this season look, whatever its dates say (the store's preview page reads it). */
+  look?: "christmas" | "new_year";
+  /** Opens in a window the size of a phone. */
+  phone?: boolean;
+  label?: string;
+  icon?: LucideIcon;
 };
+
+const PHONE = "popup,width=390,height=844";
 
 const BLOCKED = "Your browser blocked the new tab. Allow pop-ups for this site, then try again.";
 
@@ -30,7 +38,7 @@ const BLOCKED = "Your browser blocked the new tab. Allow pop-ups for this site, 
  * tab. The tab is opened on the click itself, before the waiting, because browsers only allow a pop-up straight
  * from a click. It is sent to the link when that is ready and closed when anything goes wrong.
  */
-export function PreviewButton({ canEdit, dirty, hasDraft = true, ensureSaved, onProblem, disabled = false }: Props) {
+export function PreviewButton({ canEdit, dirty, hasDraft = true, ensureSaved, onProblem, disabled = false, look, phone = false, label = "Preview on the store", icon: Icon = Eye }: Props) {
   const link = usePreviewLink();
   const [busy, setBusy] = useState(false);
 
@@ -40,7 +48,7 @@ export function PreviewButton({ canEdit, dirty, hasDraft = true, ensureSaved, on
       onProblem(previewMessage(new ApiError(409, "NOTHING_TO_PREVIEW", "")));
       return;
     }
-    const tab = window.open("", "_blank");
+    const tab = window.open("", "_blank", phone ? PHONE : undefined);
     if (tab) {
       try {
         tab.document.title = "Preview";
@@ -56,11 +64,13 @@ export function PreviewButton({ canEdit, dirty, hasDraft = true, ensureSaved, on
         tab?.close();
         return;
       }
-      const { url } = await link.mutateAsync();
+      const to = new URL((await link.mutateAsync()).url);
+      if (look) to.searchParams.set("look", look);
+      const url = to.href;
       if (tab && !tab.closed) {
         tab.opener = null;
         tab.location.href = url;
-      } else if (!window.open(url, "_blank", "noopener")) {
+      } else if (!window.open(url, "_blank", phone ? `noopener,${PHONE}` : "noopener")) {
         onProblem(BLOCKED);
       }
     } catch (e) {
@@ -73,8 +83,8 @@ export function PreviewButton({ canEdit, dirty, hasDraft = true, ensureSaved, on
 
   return (
     <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={!canEdit || disabled} aria-disabled={busy || undefined} aria-busy={busy || undefined} onClick={() => void run()}>
-      <Eye aria-hidden strokeWidth={1.5} />
-      Preview on the store
+      <Icon aria-hidden strokeWidth={1.5} />
+      {label}
     </Button>
   );
 }

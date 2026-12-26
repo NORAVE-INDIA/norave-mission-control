@@ -45,6 +45,13 @@ describe("Preview on the store", () => {
     expect(calls).toHaveLength(1);
     expect(onProblem).toHaveBeenLastCalledWith(null);
   });
+  it("opens a season look, in a window the size of a phone when asked", async () => {
+    stubApi([ok]);
+    show({ look: "new_year", phone: true, label: "New Year, phone" });
+    await userEvent.click(screen.getByRole("button", { name: "New Year, phone" }));
+    expect(open.mock.calls[0][2]).toBe("popup,width=390,height=844");
+    await waitFor(() => expect(tab.location.href).toBe(`${LINK}&look=new_year`));
+  });
   it("saves first when there are unsaved changes, and only then asks for the link", async () => {
     const order: string[] = [];
     stubApi([(url, init) => (order.push("link"), ok(url, init))]);
