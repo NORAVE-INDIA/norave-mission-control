@@ -64,7 +64,7 @@ func TestCheckSeason(t *testing.T) {
 		{"ledge", func(s *Season) { s.Ledge = "../belt" }, "season.ledge", "list"},
 		{"midnight piece", func(s *Season) { s.Midnight.Product = "Belt!" }, "season.midnight.product", "list"},
 		{"headline too long", func(s *Season) { s.Words.Christmas.Headline = strings.Repeat("a", 61) }, "season.words.christmas.headline", "60"},
-		{"headline may lean a word", func(s *Season) { s.Words.Christmas.Headline = "The night before *2027*" }, "", ""},
+		{"headline may lean a word", func(s *Season) { s.Words.Christmas.Headline = "The Night Before *2027*" }, "", ""},
 		{"line too long", func(s *Season) { s.Words.NewYear.Line = strings.Repeat("a", 161) }, "season.words.new_year.line", "160"},
 		{"closing line too long", func(s *Season) { s.Words.Christmas.Closing = strings.Repeat("a", 81) }, "season.words.christmas.closing", "80"},
 		{"ribbon words too long", func(s *Season) { s.Words.NewYear.Ribbon = strings.Repeat("a", 61) }, "season.words.new_year.ribbon", "60"},
