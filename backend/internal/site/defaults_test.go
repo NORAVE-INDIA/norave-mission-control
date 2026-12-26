@@ -31,6 +31,8 @@ func TestDefaultsPass(t *testing.T) {
 	noProblems("checkout", bad)
 	_, bad = checkFrame(d.Frame)
 	noProblems("frame", bad)
+	_, bad = checkApp(d.App)
+	noProblems("app", bad)
 	_, bad = checkFooter(Footer{Note: d.Footer.Note})
 	noProblems("footer", bad)
 	_, bad = checkSEO(SEO{Title: d.SEO.Title, TitleTemplate: d.SEO.TitleTemplate, Description: d.SEO.Description})
@@ -57,6 +59,9 @@ func TestDefaultsPass(t *testing.T) {
 		d.Notify.Done, d.Checkout.Lede, d.Checkout.Note1Title, d.Checkout.Note1Line, d.Checkout.Note2Title, d.Checkout.Note2Line,
 		d.Checkout.Note3Title, d.Checkout.Note3Line, d.Checkout.PayLine, d.Checkout.GiftLine, d.Checkout.Closing, d.Frame.DockHome, d.Frame.DockOffers, d.Frame.DockBag, d.Frame.SearchLabel, d.Frame.SearchPlaceholder, d.Frame.Promise1, d.Frame.Promise2, d.Frame.Promise3, d.Home.Eyebrow, d.Home.Headline, d.Home.Body,
 		d.Footer.Note, d.SEO.Title, d.SEO.TitleTemplate, d.SEO.Description}
+	for _, w := range appWords {
+		words = append(words, w.text)
+	}
 	for _, w := range words {
 		if strings.TrimSpace(w) == "" {
 			t.Error("a default is empty")
@@ -110,6 +115,11 @@ func TestDefaultsMatchTheStore(t *testing.T) {
 		"note3_line": d.Checkout.Note3Line, "pay_line": d.Checkout.PayLine, "gift_line": d.Checkout.GiftLine, "closing": d.Checkout.Closing})
 	same("notify", read("notify-defaults.ts", "NOTIFY_DEFAULTS"), map[string]string{"button": d.Notify.Button, "line": d.Notify.Line, "done": d.Notify.Done})
 	same("notice", read("analytics/notice-defaults.ts", "NOTICE_DEFAULTS"), map[string]string{"text": d.Notice.Text, "allow": d.Notice.Allow, "day": d.Notice.Day})
+	app := read("app-words.ts", "APP_WORDS")
+	same("app", app, d.App.Words)
+	if len(app) != len(d.App.Words) {
+		t.Errorf("app: the store has %d words, Mission Control %d", len(app), len(d.App.Words))
+	}
 }
 
 // storeWord reads one `key: "words",` line of the store's defaults files.

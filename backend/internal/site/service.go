@@ -188,22 +188,7 @@ func (s *Service) flat(ctx context.Context, d document) (map[string]any, error) 
 		f := d.focus()
 		out["hero_alt"], out["hero_focus"] = alt, fmt.Sprintf("%d%% %d%%", f.X, f.Y)
 	}
-	footerFlat(footerOf(d.payload), out)
-	announcementFlat(announcementOf(d.payload), out)
-	noticeFlat(noticeOf(d.payload), out)
-	notifyFlat(notifyOf(d.payload), out)
-	checkoutFlat(checkoutOf(d.payload), out)
-	navFlat(navOf(d.payload), out)
-	brandFlat(brandOf(d.payload), contactOf(d.payload), out)
-	fontsFlat(fontsOf(d.payload), out)
-	themeFlat(themeOf(d.payload), out)
-	emailsFlat(emailsOf(d.payload), out)
-	seoFlat(seoOf(d.payload), out)
-	modeFlat(modeOf(d.payload), out)
-	designFlat(designOf(d.payload), out)
-	frameFlat(frameOf(d.payload), out)
-	redirectsFlat(redirectsOf(d.payload), out)
-	pagesFlat(pagesOf(d.payload), out)
+	partsFlat(d.payload, out)
 	return out, nil
 }
 
@@ -260,22 +245,7 @@ func (s *Service) Get(ctx context.Context) (*View, error) {
 	if v.Readiness, err = s.readinessOf(ctx, shown, flatShown); err != nil {
 		return nil, err
 	}
-	v.Footer = footerOf(shown.payload)
-	v.Announcement = announcementOf(shown.payload)
-	v.Notice = noticeOf(shown.payload)
-	v.Notify = notifyOf(shown.payload)
-	v.Checkout = checkoutOf(shown.payload)
-	v.Nav = navOf(shown.payload)
-	v.Brand, v.Contact = brandOf(shown.payload), contactOf(shown.payload)
-	v.Fonts = fontsOf(shown.payload)
-	v.Theme = themeOf(shown.payload)
-	v.Emails, v.EmailKinds = emailsOf(shown.payload), emailKindInfos()
-	v.SEO = seoOf(shown.payload)
-	v.Mode = modeOf(shown.payload)
-	v.Design = designOf(shown.payload)
-	v.Frame = frameOf(shown.payload)
-	v.Redirects = redirectsOf(shown.payload)
-	v.Pages = pagesOf(shown.payload)
+	v.fill(shown.payload)
 	if hasDraft {
 		v.HasUnpublished = true
 		if hasPub {
@@ -636,6 +606,7 @@ func changedFields(a, b map[string]any) []string {
 	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown", "notice_text", "notice_allow", "notice_day", "notify_button", "notify_line", "notify_done", "nav", "brand_name", "brand_tagline", "contact_email", "contact_phone", "contact_hours", "grievance", "font_heading", "font_body", "theme_greys", "theme_accent", "seo_title", "seo_template", "seo_description", "mode_state", "mode_title", "mode_body", "design", "redirects", "pages_home", "pages_media", "pages_list"}
 	keys = append(keys, checkoutKeys...)
 	keys = append(keys, frameKeys...)
+	keys = append(keys, appKeys()...)
 	keys = append(keys, emailKeys()...)
 	keys = append(keys, pageKeys(a, b)...)
 	out := []string{}

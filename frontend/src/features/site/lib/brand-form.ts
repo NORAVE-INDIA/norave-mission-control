@@ -1,4 +1,5 @@
-import type { Design, Frame, Site } from "../api/schemas";
+import type { App, Design, Frame, Site } from "../api/schemas";
+import { trimApp, validateApp } from "./app-form";
 import { toModeState, validateMode, type ModeValues } from "./mode-form";
 
 /**
@@ -39,6 +40,8 @@ export type BrandValues = {
   design: Design;
   /** The new store's dock and search words (Phase 19c); empty means the store's own. */
   frame: Frame;
+  /** The Home Screen app card: shown or hidden, and its words. */
+  app: App;
   seo: { title: string; template: string; description: string; aiTrainingOff: boolean; feedOff: boolean };
   mode: ModeValues;
 };
@@ -46,7 +49,7 @@ export type BrandErrors = Record<string, string>;
 
 export function toBrandForm(site: Site): BrandValues {
   const c = site.contact;
-  return { name: site.brand.name, tagline: site.brand.tagline, email: c.email, phone: c.phone, hours: c.hours, officer: { ...c.grievance }, fonts: { ...site.fonts }, theme: { greys: site.theme.greys, accent: site.theme.accent }, design: site.design, frame: { ...site.frame }, seo: { title: site.seo.title, template: site.seo.title_template, description: site.seo.description, aiTrainingOff: site.seo.ai_training_off, feedOff: site.seo.feed_off }, mode: { state: toModeState(site.mode.state), title: site.mode.title, body: site.mode.body } };
+  return { name: site.brand.name, tagline: site.brand.tagline, email: c.email, phone: c.phone, hours: c.hours, officer: { ...c.grievance }, fonts: { ...site.fonts }, theme: { greys: site.theme.greys, accent: site.theme.accent }, design: site.design, frame: { ...site.frame }, app: trimApp(site.app), seo: { title: site.seo.title, template: site.seo.title_template, description: site.seo.description, aiTrainingOff: site.seo.ai_training_off, feedOff: site.seo.feed_off }, mode: { state: toModeState(site.mode.state), title: site.mode.title, body: site.mode.body } };
 }
 
 const trimmed = (v: BrandValues): BrandValues => ({
@@ -60,6 +63,7 @@ const trimmed = (v: BrandValues): BrandValues => ({
   theme: { greys: v.theme.greys, accent: v.theme.accent },
   design: v.design,
   frame: Object.fromEntries(FRAME_KEYS.map((k) => [k, v.frame[k].trim()])) as Frame,
+  app: trimApp(v.app),
   seo: { title: v.seo.title.trim(), template: v.seo.template.trim(), description: v.seo.description.trim(), aiTrainingOff: v.seo.aiTrainingOff, feedOff: v.seo.feedOff },
   mode: { state: v.mode.state, title: v.mode.title.trim(), body: v.mode.body.trim() },
 });
@@ -123,7 +127,7 @@ export function validateBrand(v: BrandValues): BrandErrors {
   if (!e["seo.title_template"] && tmpl.split(PAGE_PLACEHOLDER).length !== 2) e["seo.title_template"] = "Put %s once where the page's own title goes, like %s | NORAVÉ.";
   else if (!e["seo.title_template"] && tmpl.split("%").length !== 2) e["seo.title_template"] = "Use the % sign only in %s.";
   line(e, "seo.description", v.seo.description, BRAND_MAX.seoDescription, "description");
-  Object.assign(e, validateMode(v.mode));
+  Object.assign(e, validateMode(v.mode), validateApp(v.app));
   for (const k of FRAME_KEYS) line(e, `frame.${k}`, v.frame[k], frameMax(k), "words");
   // The blanks the store fills in on a piece's note (store issue #2), as the server checks them.
   for (const [k, blank, says] of FRAME_BLANKS) {
@@ -133,7 +137,7 @@ export function validateBrand(v: BrandValues): BrandErrors {
   return e;
 }
 
-/** The site settings parts of the draft save: brand, fonts, greys and highlight, search results, store mode, store design, the new store's words and contact. */
+/** The site settings parts of the draft save: brand, fonts, greys and highlight, search results, store mode, store design, the new store's words, the Home Screen app card and contact. */
 export function toBrandBody(v: BrandValues, loadedDesign?: Design) {
   const t = trimmed(v);
   // The store design goes only when someone moved it, so an older open page never sends a stale switch.
@@ -146,6 +150,7 @@ export function toBrandBody(v: BrandValues, loadedDesign?: Design) {
     mode: t.mode,
     ...design,
     frame: t.frame,
+    app: t.app,
     contact: { email: t.email, phone: t.phone.replace(/\s+/g, " "), hours: t.hours, grievance: t.officer },
   };
 }

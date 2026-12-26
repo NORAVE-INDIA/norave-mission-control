@@ -109,6 +109,10 @@ export const frameSchema = z.object({
 });
 export type Frame = z.infer<typeof frameSchema>;
 
+/** The Home Screen app card: whether the store offers it, and its words by key. Empty words mean the store's own. */
+export const appSchema = z.object({ on: z.boolean().default(false), words: z.record(z.string(), z.string()).nullish().transform((w) => w ?? {}) });
+export type App = z.infer<typeof appSchema>;
+
 /** The words of every customer email (S6f), as a customer would get them, and the list of emails with their details. */
 export const emailTemplateSchema = z.object({ subject: z.string(), body: z.string() });
 export const emailKindSchema = z.object({
@@ -204,6 +208,7 @@ export const siteDefaultsSchema = z.object({
   }),
   home: z.object({ eyebrow: z.string(), headline: z.string(), body: z.string() }),
   frame: frameSchema.optional(),
+  app: appSchema.optional(),
   footer: z.object({ note: z.string() }),
   seo: z.object({ title: z.string(), title_template: z.string(), description: z.string() }),
 });
@@ -225,6 +230,7 @@ export const siteSchema = z.object({
   theme: themeSchema.default({ greys: "neutral", accent: "red" }),
   design: designSchema.default("current"),
   frame: frameSchema.default(frameSchema.parse({})),
+  app: appSchema.default({ on: false, words: {} }),
   emails: z.record(z.string(), emailTemplateSchema).default({}),
   email_kinds: z.array(emailKindSchema).default([]),
   pages: pagesSchema.default({ home: { sections: [] }, list: [] }),
