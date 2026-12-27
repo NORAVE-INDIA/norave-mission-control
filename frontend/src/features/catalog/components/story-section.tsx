@@ -1,11 +1,11 @@
 "use client";
 
-import { Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useId, useState } from "react";
 
+import { type Question, QuestionsField, RemoveButton } from "@/components/shared/questions-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorMessage } from "@/lib/api/client";
 
 import { useUpdateProduct } from "../api/hooks";
@@ -13,11 +13,9 @@ import type { Product } from "../api/schemas";
 import { EditorSection } from "./editor-section";
 
 type Detail = Product["details"][number];
-type Question = Product["questions"][number];
 
 /** Limits the server keeps. */
 const MAX_DETAILS = 12;
-const MAX_QUESTIONS = 8;
 
 const INPUT = "h-11 text-base sm:h-9 sm:text-sm";
 const LABEL = "text-[0.6875rem] tracking-[0.18em] text-muted-foreground uppercase";
@@ -97,27 +95,7 @@ export function StorySection({ product, disabled }: { product: Product; disabled
         <fieldset disabled={off} className="grid gap-3">
           <legend className={LABEL}>Questions</legend>
           <p className="text-sm text-muted-foreground">What people ask before buying: fit, care, delivery, pre-orders.</p>
-          {errors.questions ? <p className="text-sm text-danger">{errors.questions}</p> : null}
-          <ul className="grid gap-4">
-            {questions.map((q, i) => (
-              <QuestionRow
-                key={i}
-                index={i}
-                question={q}
-                errors={errors}
-                onChange={(next) => setQuestions(questions.map((x, j) => (j === i ? next : x)))}
-                onRemove={() => setQuestions(questions.filter((_, j) => j !== i))}
-              />
-            ))}
-          </ul>
-          {questions.length < MAX_QUESTIONS ? (
-            <Button type="button" variant="outline" className="h-11 w-fit sm:h-9" onClick={() => setQuestions([...questions, { question: "", answer: "" }])}>
-              <Plus aria-hidden strokeWidth={1.5} />
-              Add a question
-            </Button>
-          ) : (
-            <p className="text-sm text-muted-foreground">Eight questions is the most a product takes.</p>
-          )}
+          <QuestionsField value={questions} field="questions" errors={errors} onChange={setQuestions} full="Eight questions is the most a product takes." />
         </fieldset>
 
         {disabled ? null : (
@@ -173,32 +151,5 @@ function DetailRow({ index, detail, errors, onChange, onRemove }: RowProps<Detai
       </div>
       <RemoveButton label={`Remove detail ${index + 1}`} onClick={onRemove} />
     </li>
-  );
-}
-
-function QuestionRow({ index, question, errors, onChange, onRemove }: RowProps<Question> & { question: Question }) {
-  const id = useId();
-  const qErr = errors[`questions.${index}.question`];
-  const aErr = errors[`questions.${index}.answer`];
-  return (
-    <li className="grid gap-2 border-l border-border pl-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
-      <div className="grid gap-2">
-        <label htmlFor={`${id}-q`} className="sr-only">{`Question ${index + 1}`}</label>
-        <Input id={`${id}-q`} value={question.question} placeholder="Does it run true to size?" maxLength={160} aria-invalid={!!qErr} onChange={(e) => onChange({ ...question, question: e.target.value })} className={INPUT} />
-        {qErr ? <p className="text-xs text-danger">{qErr}</p> : null}
-        <label htmlFor={`${id}-a`} className="sr-only">{`Answer ${index + 1}`}</label>
-        <Textarea id={`${id}-a`} value={question.answer} rows={3} placeholder="Yes. Order your usual size; the felt softens a little with wear." maxLength={800} aria-invalid={!!aErr} onChange={(e) => onChange({ ...question, answer: e.target.value })} className="min-h-20 text-base sm:text-sm" />
-        {aErr ? <p className="text-xs text-danger">{aErr}</p> : null}
-      </div>
-      <RemoveButton label={`Remove question ${index + 1}`} onClick={onRemove} />
-    </li>
-  );
-}
-
-function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button type="button" aria-label={label} onClick={onClick} className="inline-flex size-11 items-center justify-center text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:size-9">
-      <X aria-hidden className="size-4" strokeWidth={1.5} />
-    </button>
   );
 }

@@ -129,7 +129,7 @@ export function changedParts(now: SiteForms, was: SiteForms, emailsChanged: bool
   const b = now.brand;
   const o = was.brand;
   if (differs(b.mode, o.mode) || b.design !== o.design) out.add("mode");
-  if (differs([b.name, b.tagline, b.email, b.phone, b.hours, b.officer], [o.name, o.tagline, o.email, o.phone, o.hours, o.officer])) out.add("brand");
+  if (differs([b.name, b.tagline, b.email, b.phone, b.hours, b.questions], [o.name, o.tagline, o.email, o.phone, o.hours, o.questions])) out.add("brand");
   if (!sameAnnouncement(now.announcement, was.announcement) || !sameNotice(now.notice, was.notice) || !sameNotify(now.notify, was.notify) || !sameCheckout(now.checkout, was.checkout) || differs([b.frame, b.app], [o.frame, o.app])) out.add("words");
   if (!sameMenu(now.menu, was.menu) || !sameFooter(now.footer, was.footer)) out.add("menu");
   if (!sameForm(now.form, was.form)) out.add("home");

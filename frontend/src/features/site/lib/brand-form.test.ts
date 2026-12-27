@@ -3,12 +3,12 @@ import { describe, expect, it } from "vitest";
 import { seasonSchema } from "../api/schemas";
 import { goodPhone, sameBrand, toBrandBody, validateBrand, type BrandValues } from "./brand-form";
 
-const blank: BrandValues = { name: "NORAVE", tagline: "", email: "", phone: "", hours: "", officer: { name: "", designation: "", email: "", phone: "" }, fonts: { heading: "house", body: "inter" }, theme: { greys: "neutral", accent: "red" }, design: "current", frame: { dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "", promise_1: "", promise_2: "", promise_3: "", code_arrived: "", stock_low: "", stock_left: "", offer_ends: "", delivery_1: "", delivery_2: "", delivery_3: "", delivery_4: "", delivery_read: "", preorder_promise: "", journal_intro: "", search_names: "" }, app: { on: false, words: {} }, seo: { title: "NORAVE", template: "%s | NORAVE", description: "", aiTrainingOff: false, feedOff: false }, mode: { state: "open", title: "", body: "" }, season: seasonSchema.parse({}) };
+const blank: BrandValues = { name: "NORAVE", tagline: "", email: "", phone: "", hours: "", questions: [], fonts: { heading: "house", body: "inter" }, theme: { greys: "neutral", accent: "red" }, design: "current", frame: { dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "", promise_1: "", promise_2: "", promise_3: "", promise_4: "", code_arrived: "", stock_low: "", stock_left: "", offer_ends: "", delivery_1: "", delivery_2: "", delivery_3: "", delivery_4: "", delivery_read: "", preorder_promise: "", journal_intro: "", search_names: "" }, app: { on: false, words: {} }, seo: { title: "NORAVE", template: "%s | NORAVE", description: "", aiTrainingOff: false, feedOff: false }, mode: { state: "open", title: "", body: "" }, season: seasonSchema.parse({}) };
 
 describe("brand and contact form", () => {
   it("accepts a name alone, and a full set of details", () => {
     expect(validateBrand(blank)).toEqual({});
-    const full = { ...blank, tagline: "ESTD 2026", email: "care@example.com", phone: "+91 98765 43210", hours: "Monday to Saturday, 10 AM to 6 PM IST", officer: { name: "Asha Rao", designation: "Proprietor", email: "grievance@example.com", phone: "" } };
+    const full = { ...blank, tagline: "ESTD 2026", email: "care@example.com", phone: "+91 98765 43210", hours: "Monday to Saturday, 10 AM to 6 PM IST", questions: [{ question: "Do you deliver?", answer: "Yes." }] };
     expect(validateBrand(full)).toEqual({});
   });
 
@@ -27,9 +27,10 @@ describe("brand and contact form", () => {
     expect(goodPhone("98-765-43210")).toBe(false);
   });
 
-  it("wants the whole grievance officer once any of it is filled in", () => {
-    const e = validateBrand({ ...blank, officer: { ...blank.officer, name: "Asha Rao" } });
-    expect(Object.keys(e).sort()).toEqual(["contact.grievance.designation", "contact.grievance.email"]);
+  it("wants both halves of a question, and drops an empty row", () => {
+    const e = validateBrand({ ...blank, questions: [{ question: "Do you deliver?", answer: " " }, { question: "", answer: "Yes." }] });
+    expect(Object.keys(e).sort()).toEqual(["contact.questions.0.answer", "contact.questions.1.question"]);
+    expect(toBrandBody({ ...blank, questions: [{ question: " Why? ", answer: "So." }, { question: "", answer: " " }] }).contact.questions).toEqual([{ question: "Why?", answer: "So." }]);
   });
 
   it("ignores surrounding spaces when comparing and saving", () => {

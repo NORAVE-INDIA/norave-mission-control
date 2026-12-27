@@ -64,13 +64,12 @@ export const navSchema = z.array(z.object({ label: z.string(), href: z.string(),
 /** The store's name and the line under its wordmark (S6f). */
 export const brandSchema = z.object({ name: z.string().default(""), tagline: z.string().default("") });
 
-/** Customer care and the grievance officer (S6f), shown on the store's contact page. */
-const grievanceSchema = z.object({ name: z.string().default(""), designation: z.string().default(""), email: z.string().default(""), phone: z.string().default("") });
+/** Customer care (S6f) and the questions with their answers (G4), shown on the store's contact page. */
 export const contactSchema = z.object({
   email: z.string().default(""),
   phone: z.string().default(""),
   hours: z.string().default(""),
-  grievance: grievanceSchema.default({ name: "", designation: "", email: "", phone: "" }),
+  questions: z.array(z.object({ question: z.string(), answer: z.string() })).default([]),
 });
 
 /** The store's heading and body fonts (S6f), by key from the bundled set (lib/fonts.ts). */
@@ -93,6 +92,7 @@ export const frameSchema = z.object({
   promise_1: z.string().default(""),
   promise_2: z.string().default(""),
   promise_3: z.string().default(""),
+  promise_4: z.string().default(""),
   code_arrived: z.string().default(""),
   // The note on a piece (store issue #2), read by both stores. The store fills in {count} and {date}.
   stock_low: z.string().default(""),
@@ -227,6 +227,7 @@ export const siteDefaultsSchema = z.object({
   }),
   home: z.object({ eyebrow: z.string(), headline: z.string(), body: z.string() }),
   frame: frameSchema.optional(),
+  contact: contactSchema.pick({ questions: true }).optional(),
   app: appSchema.optional(),
   season: seasonWordSetSchema.optional(),
   footer: z.object({ note: z.string() }),
@@ -255,7 +256,7 @@ export const siteSchema = z.object({
   emails: z.record(z.string(), emailTemplateSchema).default({}),
   email_kinds: z.array(emailKindSchema).default([]),
   pages: pagesSchema.default({ home: { sections: [] }, list: [] }),
-  contact: contactSchema.default({ email: "", phone: "", hours: "", grievance: { name: "", designation: "", email: "", phone: "" } }),
+  contact: contactSchema.default({ email: "", phone: "", hours: "", questions: [] }),
   draft_revision: z.number().nullish(),
   published_version: z.number().nullish(),
   published_at: z.string().nullish(),

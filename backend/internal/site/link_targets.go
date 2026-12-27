@@ -115,7 +115,7 @@ func LiveLinkProblems(ctx context.Context, q *dbq.Queries) ([]Item, error) {
 // pagesFor is how a payload's links are judged: its contact page and content pages, and the database for the rest.
 func pagesFor(q *dbq.Queries, payload map[string]any) pages {
 	c, doc := contactOf(payload), pagesOf(payload)
-	return pages{q: q, contact: c.hasPage(), officer: c.Grievance.Email != "", slugs: liveSlugs(doc), journal: hasStories(doc)}
+	return pages{q: q, contact: c.hasPage(), slugs: liveSlugs(doc), journal: hasStories(doc)}
 }
 
 // linkProblems runs the link checks of readinessOf over one site payload and keeps only the broken links.

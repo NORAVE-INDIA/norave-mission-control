@@ -1933,10 +1933,10 @@ const newsShopperWrote = `-- name: NewsShopperWrote :many
 SELECT m.id::text AS item_key, t.id::text AS row_id, t.number::text AS number, m.created_at::timestamptz AS at
 FROM commerce.ticket_messages m
 JOIN commerce.order_tickets t ON t.id = m.ticket_id
-JOIN commerce.orders o ON o.id = t.order_id
+LEFT JOIN commerce.orders o ON o.id = t.order_id
 WHERE m.author = 'shopper' AND m.created_at >= $1::timestamptz
   AND m.id <> (SELECT min(f.id) FROM commerce.ticket_messages f WHERE f.ticket_id = m.ticket_id)
-  AND ($2::bool OR NOT o.is_test)
+  AND ($2::bool OR o.is_test IS NOT TRUE)
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
                   WHERE s.staff_id = $3::uuid AND s.kind = 'shopper_wrote' AND s.item_key = m.id::text)
 ORDER BY m.created_at DESC
@@ -2258,12 +2258,12 @@ const newsTicketClock = `-- name: NewsTicketClock :many
 SELECT (t.id::text || '-' || w.weeks || 'w')::text AS item_key, t.id::text AS row_id, t.number::text AS number, w.weeks::int AS weeks,
        (((t.opened_at AT TIME ZONE 'Asia/Kolkata')::date + w.weeks * 7)::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at
 FROM commerce.order_tickets t
-JOIN commerce.orders o ON o.id = t.order_id
+LEFT JOIN commerce.orders o ON o.id = t.order_id
 CROSS JOIN (VALUES (3), (4)) AS w (weeks)
 WHERE t.state <> 'closed'
   AND (now() AT TIME ZONE 'Asia/Kolkata')::date - (t.opened_at AT TIME ZONE 'Asia/Kolkata')::date >= w.weeks * 7
   AND (((t.opened_at AT TIME ZONE 'Asia/Kolkata')::date + w.weeks * 7)::timestamp AT TIME ZONE 'Asia/Kolkata') >= $1::timestamptz
-  AND ($2::bool OR NOT o.is_test)
+  AND ($2::bool OR o.is_test IS NOT TRUE)
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
                   WHERE s.staff_id = $3::uuid AND s.kind = 'ticket_clock' AND s.item_key = t.id::text || '-' || w.weeks || 'w')
 ORDER BY at DESC
@@ -2313,10 +2313,10 @@ func (q *Queries) NewsTicketClock(ctx context.Context, arg NewsTicketClockParams
 }
 
 const newsTicketsOpened = `-- name: NewsTicketsOpened :many
-SELECT t.id::text AS item_key, t.id::text AS row_id, t.number::text AS number, o.number::text AS order_number, t.opened_at::timestamptz AS at
-FROM commerce.order_tickets t JOIN commerce.orders o ON o.id = t.order_id
+SELECT t.id::text AS item_key, t.id::text AS row_id, t.number::text AS number, COALESCE(o.number, '')::text AS order_number, t.opened_at::timestamptz AS at
+FROM commerce.order_tickets t LEFT JOIN commerce.orders o ON o.id = t.order_id
 WHERE t.opened_at >= $1::timestamptz
-  AND ($2::bool OR NOT o.is_test)
+  AND ($2::bool OR o.is_test IS NOT TRUE)
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
                   WHERE s.staff_id = $3::uuid AND s.kind = 'ticket_opened' AND s.item_key = t.id::text)
 ORDER BY t.opened_at DESC
@@ -2337,7 +2337,7 @@ type NewsTicketsOpenedRow struct {
 	At          time.Time `json:"at"`
 }
 
-// Help with this order: a new ticket.
+// Help with this order, or a question from the contact page (no order): a new ticket.
 func (q *Queries) NewsTicketsOpened(ctx context.Context, arg NewsTicketsOpenedParams) ([]NewsTicketsOpenedRow, error) {
 	rows, err := q.db.Query(ctx, newsTicketsOpened, arg.Since, arg.WithTest, arg.StaffID)
 	if err != nil {

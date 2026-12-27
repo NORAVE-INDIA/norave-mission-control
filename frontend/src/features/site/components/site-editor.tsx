@@ -61,7 +61,7 @@ import { PartTrail, ReadinessList, SiteHub } from "./site-hub";
 import { TopPreview } from "./top-preview";
 
 /** Where each readiness code is fixed. */
-const CODE_FIELD: Record<string, string> = { NO_HEADLINE: "headline", NO_BODY: "body", NO_HERO: "hero", NO_EYEBROW: "eyebrow", FOOTER_LINK_MISSING: "footer", ANNOUNCEMENT_LINK_MISSING: "announcementHref", NAV_LINK_MISSING: "menu", NO_CARE_EMAIL: "contactEmail", NO_GRIEVANCE_OFFICER: "grievanceEmail", NO_GRIEVANCE_NAME: "grievanceName", STORE_NOT_OPEN: "modeState", REDIRECT_LINK_MISSING: "redirects", REDIRECT_HIDES_PAGE: "redirects", SEASON_LEDGE_GONE: "season.ledge", SEASON_LEDGE_PHOTO: "season.ledge", SEASON_MIDNIGHT_GONE: "season.midnight.product", SEASON_MIDNIGHT_SOLD: "season.midnight.product" };
+const CODE_FIELD: Record<string, string> = { NO_HEADLINE: "headline", NO_BODY: "body", NO_HERO: "hero", NO_EYEBROW: "eyebrow", FOOTER_LINK_MISSING: "footer", ANNOUNCEMENT_LINK_MISSING: "announcementHref", NAV_LINK_MISSING: "menu", NO_CARE_EMAIL: "contactEmail", STORE_NOT_OPEN: "modeState", REDIRECT_LINK_MISSING: "redirects", REDIRECT_HIDES_PAGE: "redirects", SEASON_LEDGE_GONE: "season.ledge", SEASON_LEDGE_PHOTO: "season.ledge", SEASON_MIDNIGHT_GONE: "season.midnight.product", SEASON_MIDNIGHT_SOLD: "season.midnight.product" };
 
 /** Scrolls to and focuses the field a readiness item is fixed in, when its part is on screen; says whether it was. */
 function jumpTo(item: ReadinessItem): boolean {
@@ -77,7 +77,7 @@ function jumpTo(item: ReadinessItem): boolean {
 const EARLY: (keyof Errors)[] = ["eyebrow", "headline", "body", "hero"];
 
 /** Brand messages that wait for the first Save: the person is still filling these in. */
-const LATER = ["Add the grievance officer", "Write the headline shoppers see", "Set the "];
+const LATER = ["Write the question", "Write the answer", "Write the headline shoppers see", "Set the "];
 
 /** The server's refusals for the footer, the announcement bar, the menu and the brand and contact details, kept by their full field names. */
 function splitFieldErrors(e: unknown): { footer: FooterErrors; announcement: AnnouncementErrors; notice: NoticeErrors; menu: MenuErrors; brand: BrandErrors; redirects: RedirectErrors; emails: Record<string, string> } {
@@ -184,7 +184,7 @@ export function SiteEditor({ site }: { site: Site }) {
   const shownMenu: MenuErrors = { ...(attempted ? liveMenu : liveMenu.nav ? { nav: liveMenu.nav } : {}), ...menuApi };
   const liveBrand = validateBrand(brand);
   // Before the first Save only a missing name, a line that is too long or a mistyped address shows; a half
-  // filled grievance officer or a season date still to be set is not nagged about.
+  // written question or a season date still to be set is not nagged about.
   const shownBrand: BrandErrors = { ...(attempted ? liveBrand : Object.fromEntries(Object.entries(liveBrand).filter(([, v]) => !LATER.some((l) => v.startsWith(l))))), ...brandApi };
   const now = { form: values, footer, announcement: ann, notice: visitNote, notify: notifyWords, checkout: checkoutWords, menu, redirects, brand };
   const changed = dirty ? changedParts(now, base, emails.dirty) : new Set<SitePartId>();
@@ -535,7 +535,7 @@ export function SiteEditor({ site }: { site: Site }) {
                         <p className="mt-0.5 text-sm text-muted-foreground">How shoppers reach you, shown on the store&apos;s contact page at /contact.</p>
                       </header>
                       <div className="p-4 sm:p-5">
-                        <ContactFields values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} />
+                        <ContactFields defaults={site.defaults?.contact} canRestore={canEdit} values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} />
                       </div>
                     </section>
                   ) : null}

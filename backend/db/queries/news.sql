@@ -70,11 +70,11 @@ ORDER BY r.updated_at DESC
 LIMIT 100;
 
 -- name: NewsTicketsOpened :many
--- Help with this order: a new ticket.
-SELECT t.id::text AS item_key, t.id::text AS row_id, t.number::text AS number, o.number::text AS order_number, t.opened_at::timestamptz AS at
-FROM commerce.order_tickets t JOIN commerce.orders o ON o.id = t.order_id
+-- Help with this order, or a question from the contact page (no order): a new ticket.
+SELECT t.id::text AS item_key, t.id::text AS row_id, t.number::text AS number, COALESCE(o.number, '')::text AS order_number, t.opened_at::timestamptz AS at
+FROM commerce.order_tickets t LEFT JOIN commerce.orders o ON o.id = t.order_id
 WHERE t.opened_at >= sqlc.arg(since)::timestamptz
-  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND (sqlc.arg(with_test)::bool OR o.is_test IS NOT TRUE)
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
                   WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'ticket_opened' AND s.item_key = t.id::text)
 ORDER BY t.opened_at DESC
@@ -85,10 +85,10 @@ LIMIT 100;
 SELECT m.id::text AS item_key, t.id::text AS row_id, t.number::text AS number, m.created_at::timestamptz AS at
 FROM commerce.ticket_messages m
 JOIN commerce.order_tickets t ON t.id = m.ticket_id
-JOIN commerce.orders o ON o.id = t.order_id
+LEFT JOIN commerce.orders o ON o.id = t.order_id
 WHERE m.author = 'shopper' AND m.created_at >= sqlc.arg(since)::timestamptz
   AND m.id <> (SELECT min(f.id) FROM commerce.ticket_messages f WHERE f.ticket_id = m.ticket_id)
-  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND (sqlc.arg(with_test)::bool OR o.is_test IS NOT TRUE)
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
                   WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'shopper_wrote' AND s.item_key = m.id::text)
 ORDER BY m.created_at DESC
@@ -128,12 +128,12 @@ DELETE FROM admin.news_seen WHERE seen_at < now() - interval '60 days';
 SELECT (t.id::text || '-' || w.weeks || 'w')::text AS item_key, t.id::text AS row_id, t.number::text AS number, w.weeks::int AS weeks,
        (((t.opened_at AT TIME ZONE 'Asia/Kolkata')::date + w.weeks * 7)::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at
 FROM commerce.order_tickets t
-JOIN commerce.orders o ON o.id = t.order_id
+LEFT JOIN commerce.orders o ON o.id = t.order_id
 CROSS JOIN (VALUES (3), (4)) AS w (weeks)
 WHERE t.state <> 'closed'
   AND (now() AT TIME ZONE 'Asia/Kolkata')::date - (t.opened_at AT TIME ZONE 'Asia/Kolkata')::date >= w.weeks * 7
   AND (((t.opened_at AT TIME ZONE 'Asia/Kolkata')::date + w.weeks * 7)::timestamp AT TIME ZONE 'Asia/Kolkata') >= sqlc.arg(since)::timestamptz
-  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND (sqlc.arg(with_test)::bool OR o.is_test IS NOT TRUE)
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
                   WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'ticket_clock' AND s.item_key = t.id::text || '-' || w.weeks || 'w')
 ORDER BY at DESC

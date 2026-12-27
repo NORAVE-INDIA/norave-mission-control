@@ -21,9 +21,10 @@ const LABELS: Record<Key, { label: string; hint: string }> = {
   dock_bag: { label: "Bag button", hint: "Read aloud for the bag icon, followed by how many pieces are in it." },
   search_label: { label: "Search button", hint: "Read aloud for the search icon, in the dock and the top bar." },
   search_placeholder: { label: "Search bar", hint: "The faint words inside the search bar before a shopper types." },
-  promise_1: { label: "First promise", hint: "The first line of the promise row under the home page's opening." },
-  promise_2: { label: "Second promise", hint: "The second line of the promise row, about the size exchange. Not shown on a piece that has no sizes." },
-  promise_3: { label: "Third promise", hint: "The third line of the promise row." },
+  promise_1: { label: "First promise", hint: "The first promise, on each piece and in the bag." },
+  promise_2: { label: "Second promise", hint: "About the size exchange. Shown only where a piece comes in more than one size." },
+  promise_3: { label: "Third promise", hint: "About the refund before a piece leaves you." },
+  promise_4: { label: "Fourth promise", hint: "About gifts: the note is written at checkout." },
   code_arrived: { label: "A code that came with a link", hint: "Shown after the code, like WALK10, when a shopper arrives through a link that carries one." },
   stock_low: { label: "Few left", hint: "The note on a piece when only a few are left. Both stores." },
   stock_left: { label: "How many left", hint: "Keep {count}, where the store puts the number. Both stores." },
@@ -51,7 +52,7 @@ const LABELS: Record<Key, { label: string; hint: string }> = {
 const GROUPS: { title: string; icon: LucideIcon; keys: readonly Key[]; wide?: boolean }[] = [
   { title: "Dock and search", icon: PanelBottom, keys: ["dock_home", "dock_offers", "dock_bag", "search_label", "search_placeholder"] },
   { title: "Search", icon: Search, keys: ["search_names"], wide: true },
-  { title: "Home page", icon: Store, keys: ["promise_1", "promise_2", "promise_3", "code_arrived"] },
+  { title: "Promises", icon: Store, keys: ["promise_1", "promise_2", "promise_3", "promise_4", "code_arrived"] },
   { title: "Notes on a piece", icon: Tag, keys: ["stock_low", "stock_left", "offer_ends"] },
   // Whole sentences, one to a row so the words already there show in full.
   { title: "Product page, Delivery and returns", icon: Package, keys: ["delivery_1", "delivery_2", "delivery_3", "delivery_4", "delivery_read"], wide: true },

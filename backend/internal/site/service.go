@@ -471,17 +471,23 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 			return nil, err
 		}
 	}
+	// Only the home and the pages hold photographs, so any other save leaves what the library counts alone.
+	_, pages := parts["pages"]
+	photosMayChange := in.Home != nil || pages
 	err := s.inTx(ctx, func(q *dbq.Queries) error {
 		if err := q.LockSiteTable(ctx); err != nil {
 			return err
 		}
-		before, err := heroIDs(ctx, q)
-		if err != nil {
-			return err
-		}
-		beforePhotos, err := pagePhotoUses(ctx, q)
-		if err != nil {
-			return err
+		var before []string
+		var beforePhotos []photoUse
+		if photosMayChange {
+			var err error
+			if before, err = heroIDs(ctx, q); err != nil {
+				return err
+			}
+			if beforePhotos, err = pagePhotoUses(ctx, q); err != nil {
+				return err
+			}
 		}
 		tx := s.with(q)
 		draft, has, err := tx.draft(ctx)
@@ -540,15 +546,17 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 		if err != nil {
 			return fmt.Errorf("save site draft: %w", err)
 		}
-		after, err := heroIDs(ctx, q)
-		if err != nil {
-			return err
-		}
-		if err := syncHero(ctx, q, before, after); err != nil {
-			return err
-		}
-		if err := syncPagePhotos(ctx, q, beforePhotos); err != nil {
-			return err
+		if photosMayChange {
+			after, err := heroIDs(ctx, q)
+			if err != nil {
+				return err
+			}
+			if err := syncHero(ctx, q, before, after); err != nil {
+				return err
+			}
+			if err := syncPagePhotos(ctx, q, beforePhotos); err != nil {
+				return err
+			}
 		}
 		newDraft, _, err := tx.draft(ctx)
 		if err != nil {
@@ -561,7 +569,10 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 	if err != nil {
 		return nil, err
 	}
-	return s.Get(ctx)
+	// The save is done. Reading it back gets its own time, so a slow line never answers "failed" about a save that worked.
+	read, cancel := context.WithTimeout(context.WithoutCancel(ctx), dbTimeout)
+	defer cancel()
+	return s.Get(read)
 }
 
 // currentMeta is the editor notes a save keeps when it does not change the home: the draft's, else the
@@ -609,7 +620,7 @@ func withHome(base map[string]any, home map[string]any) map[string]any {
 }
 
 func changedFields(a, b map[string]any) []string {
-	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown", "notice_text", "notice_allow", "notice_day", "notify_button", "notify_line", "notify_done", "nav", "brand_name", "brand_tagline", "contact_email", "contact_phone", "contact_hours", "grievance", "font_heading", "font_body", "theme_greys", "theme_accent", "seo_title", "seo_template", "seo_description", "mode_state", "mode_title", "mode_body", "design", "redirects", "pages_home", "pages_media", "pages_list"}
+	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown", "notice_text", "notice_allow", "notice_day", "notify_button", "notify_line", "notify_done", "nav", "brand_name", "brand_tagline", "contact_email", "contact_phone", "contact_hours", "contact_questions", "font_heading", "font_body", "theme_greys", "theme_accent", "seo_title", "seo_template", "seo_description", "mode_state", "mode_title", "mode_body", "design", "redirects", "pages_home", "pages_media", "pages_list"}
 	keys = append(keys, checkoutKeys...)
 	keys = append(keys, frameKeys...)
 	keys = append(keys, appKeys()...)

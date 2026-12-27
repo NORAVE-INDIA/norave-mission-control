@@ -105,6 +105,7 @@ func shopperMessages(t map[string]any) {
 type ticketHead struct {
 	Number      string `json:"number"`
 	OrderNumber string `json:"order_number"`
+	Topic       string `json:"topic"`
 	State       string `json:"state"`
 	IsTest      bool   `json:"is_test"`
 }
@@ -140,14 +141,18 @@ var answerComplaintCard = Card{
 			return "", err
 		}
 		if t.State == "closed" {
-			return "", plainError("Ticket " + t.Number + " is closed. The shopper can open a new one from their order.")
+			return "", plainError("Ticket " + t.Number + " is closed. " + orders.AskAgain(t.Topic))
 		}
 		if err := orders.CheckTicketText(action, argString(args, "text")); err != nil {
 			return "", problemWords(err)
 		}
-		words := "Reply on ticket " + t.Number + " (order " + t.OrderNumber + "). The shopper gets this by email: \"" + trimmed(args, "text") + "\""
+		name := t.Number + " (order " + t.OrderNumber + ")"
+		if t.OrderNumber == "" {
+			name = t.Number + " (a question from the contact page)"
+		}
+		words := "Reply on ticket " + name + ". The shopper gets this by email: \"" + trimmed(args, "text") + "\""
 		if action == "close" {
-			words = "Close ticket " + t.Number + " (order " + t.OrderNumber + "). The shopper is emailed this outcome: \"" + trimmed(args, "text") + "\""
+			words = "Close ticket " + name + ". The shopper is emailed this outcome: \"" + trimmed(args, "text") + "\""
 		}
 		if t.IsTest {
 			words += " This is a test order."

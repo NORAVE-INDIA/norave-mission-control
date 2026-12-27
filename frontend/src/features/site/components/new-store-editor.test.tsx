@@ -17,7 +17,7 @@ vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () =
 vi.mock("@/features/news/api/hooks", () => ({ useNews: () => ({ data: undefined }), useMarkSeen: () => ({ mutate: vi.fn() }) }));
 vi.mock("next/navigation", async () => (await import("@/test/next-nav")).nav);
 
-const FRAME = { dock_home: "Home", dock_offers: "Offers", dock_bag: "Bag", search_label: "Search", search_placeholder: "Search the store", promise_1: "Free delivery on every order", promise_2: "One free size exchange", promise_3: "Full refund until it leaves us", code_arrived: "is with you, and comes off at checkout" };
+const FRAME = { dock_home: "Home", dock_offers: "Offers", dock_bag: "Bag", search_label: "Search", search_placeholder: "Search the store", promise_1: "Free delivery on every order", promise_2: "One free size exchange", promise_3: "Full refund until it leaves us", promise_4: "A gift? Add your note at checkout", code_arrived: "is with you, and comes off at checkout" };
 
 function site(over: Record<string, unknown> = {}): Site {
   return siteSchema.parse({ seo: { title: "NORAVE", title_template: "%s | NORAVE", description: "" }, brand: { name: "NORAVE", tagline: "" }, home: { eyebrow: "", headline: "Boots made to last", body: "Hand finished.", cta: null, hero: null }, draft_revision: 3, published_version: 1, readiness: [], ...over });
@@ -94,7 +94,7 @@ describe("new store words (Phase 19c)", () => {
     await user.type(within(card).getByRole("textbox", { name: /Search bar/ }), "  Find a piece ");
     await user.click(screen.getByRole("button", { name: "Save draft" }));
     await vi.waitFor(() => expect(calls.some((c) => c.url.endsWith("/v1/site/draft"))).toBe(true));
-    expect(saved(calls).frame).toEqual({ dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "Find a piece", promise_1: "", promise_2: "", promise_3: "", code_arrived: "", stock_low: "", stock_left: "", offer_ends: "", delivery_1: "", delivery_2: "", delivery_3: "", delivery_4: "", delivery_read: "", preorder_promise: "", journal_intro: "", search_names: "" });
+    expect(saved(calls).frame).toEqual({ dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "Find a piece", promise_1: "", promise_2: "", promise_3: "", promise_4: "", code_arrived: "", stock_low: "", stock_left: "", offer_ends: "", delivery_1: "", delivery_2: "", delivery_3: "", delivery_4: "", delivery_read: "", preorder_promise: "", journal_intro: "", search_names: "" });
   });
 
   it("refuses words longer than the store keeps, before saving", async () => {

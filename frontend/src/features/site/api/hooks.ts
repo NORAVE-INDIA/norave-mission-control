@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
+import { PUBLISH_TIMEOUT_MS } from "@/features/publish/api/hooks";
 import { publishKeys } from "@/features/publish/api/keys";
 import { apiGet, apiSend } from "@/lib/api/client";
 
@@ -64,13 +65,14 @@ export type DraftBody = {
   mode?: { state: string; title: string; body: string };
   redirects?: { from: string; to: string }[];
   pages?: PagesBody;
-  contact?: { email: string; phone: string; hours: string; grievance: { name: string; designation: string; email: string; phone: string } };
+  contact?: { email: string; phone: string; hours: string; questions: { question: string; answer: string }[] };
 };
 
 export function useSaveDraft() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: DraftBody) => apiSend("PUT", "/v1/site/draft", body, siteSchema),
+    // As long as publishing waits: giving up while the server still saves says "failed" about a save that worked.
+    mutationFn: (body: DraftBody) => apiSend("PUT", "/v1/site/draft", body, siteSchema, { timeoutMs: PUBLISH_TIMEOUT_MS }),
     onSuccess: (site: Site) => {
       qc.setQueryData(siteKeys.doc(), site);
       return qc.invalidateQueries({ queryKey: publishKeys.all({ kind: "site" }) });

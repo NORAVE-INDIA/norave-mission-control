@@ -47,7 +47,11 @@ var kinds = []kind{
 		rows, err := q.NewsTicketsOpened(ctx, dbq.NewsTicketsOpenedParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))
 		for _, r := range rows {
-			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "Help asked, " + r.Number + " on " + r.OrderNumber, At: r.At})
+			line := "Help asked, " + r.Number + " on " + r.OrderNumber
+			if r.OrderNumber == "" {
+				line = "Question asked, " + r.Number
+			}
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: line, At: r.At})
 		}
 		return out, err
 	}},

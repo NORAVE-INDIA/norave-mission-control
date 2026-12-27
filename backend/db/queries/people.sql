@@ -336,11 +336,13 @@ SELECT row_to_json(commerce.mc_merge_people(sqlc.arg(from_id)::uuid, sqlc.arg(in
 
 -- name: PeopleTickets :many
 -- Phase 6c: a person's complaints (Help with an order), newest first, on the orders that are theirs as on Orders: on
--- their account, or a guest order with the same email. Only for a role that may look at complaints.
-SELECT t.id::text AS id, t.number, t.topic, t.state, t.opened_at, o.number AS order_number
+-- their account, or a guest order with the same email; and the questions asked from the contact page with their email
+-- (no order). Only for a role that may look at complaints.
+SELECT t.id::text AS id, t.number, t.topic, t.state, t.opened_at, COALESCE(o.number, '')::text AS order_number
 FROM commerce.order_tickets t
-JOIN commerce.orders o ON o.id = t.order_id
+LEFT JOIN commerce.orders o ON o.id = t.order_id
 JOIN commerce.customers c ON c.id = sqlc.arg(id)::uuid
 WHERE o.customer_id = c.id OR (o.customer_id IS NULL AND c.email IS NOT NULL AND o.email = c.email)
+   OR (t.order_id IS NULL AND c.email = (to_jsonb(t)->>'email')::public.citext)
 ORDER BY t.opened_at DESC, t.id DESC
 LIMIT 20;

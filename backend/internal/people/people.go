@@ -414,7 +414,7 @@ func (s *Service) Get(ctx context.Context, actor Actor, sees Sees, id string) (P
 		list := make([]PersonTicket, 0, len(rows))
 		for _, t := range rows {
 			list = append(list, PersonTicket{ID: t.ID, Number: deref(t.Number), Topic: deref(t.Topic), State: deref(t.State),
-				OpenedAt: utcOf(t.OpenedAt), OrderNumber: deref(t.OrderNumber)})
+				OpenedAt: utcOf(t.OpenedAt), OrderNumber: t.OrderNumber})
 		}
 		out.Complaints = &list
 	}

@@ -1,8 +1,11 @@
 package site
 
 import (
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/catalog"
 )
 
 func TestCheckBrand(t *testing.T) {
@@ -39,24 +42,20 @@ func TestCheckBrand(t *testing.T) {
 }
 
 func TestCheckContact(t *testing.T) {
-	officer := Grievance{Name: "Asha Rao", Designation: "Proprietor", Email: "care@example.com"}
+	asks := []catalog.Question{{Question: "Do you deliver?", Answer: "Yes."}}
 	tests := []struct {
 		name string
 		in   Contact
 		bad  map[string]string
 	}{
-		{"nothing yet", Contact{}, nil},
-		{"care only", Contact{Email: "care@example.com", Phone: "+91 98765 43210", Hours: "Monday to Saturday, 10 AM to 6 PM IST"}, nil},
-		{"care and officer", Contact{Email: "care@example.com", Grievance: officer}, nil},
+		{"nothing yet", Contact{Questions: []catalog.Question{}}, nil},
+		{"care only", Contact{Email: "care@example.com", Phone: "+91 98765 43210", Hours: "Monday to Saturday, 10 AM to 6 PM IST", Questions: []catalog.Question{}}, nil},
+		{"care and questions", Contact{Email: "care@example.com", Questions: asks}, nil},
 		{"bad email", Contact{Email: "norave at gmail"}, map[string]string{"contact.email": "email address"}},
 		{"bad phone", Contact{Phone: "call me"}, map[string]string{"contact.phone": "8 to 15 digits"}},
 		{"short phone", Contact{Phone: "12345"}, map[string]string{"contact.phone": "8 to 15 digits"}},
 		{"hours too long", Contact{Hours: strings.Repeat("a", maxHours+1)}, map[string]string{"contact.hours": "80 characters"}},
-		{"half an officer", Contact{Grievance: Grievance{Name: "Asha Rao"}}, map[string]string{
-			"contact.grievance.designation": "designation", "contact.grievance.email": "email",
-		}},
-		{"officer with a bad email", Contact{Grievance: Grievance{Name: "A", Designation: "B", Email: "nope"}}, map[string]string{"contact.grievance.email": "email address"}},
-		{"officer with a bad phone", Contact{Grievance: Grievance{Name: "A", Designation: "B", Email: "a@b.co", Phone: "x"}}, map[string]string{"contact.grievance.phone": "8 to 15"}},
+		{"a question with no answer", Contact{Questions: []catalog.Question{{Question: "Do you deliver?"}}}, map[string]string{"contact.questions.0.answer": "Write the answer"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -70,7 +69,7 @@ func TestCheckContact(t *testing.T) {
 				if len(bad) > 0 {
 					t.Fatalf("refused: %v", bad)
 				}
-				if got := contactOf(map[string]any{"contact": out}); got != tt.in {
+				if got := contactOf(map[string]any{"contact": out}); !reflect.DeepEqual(got, tt.in) {
 					t.Errorf("read back %+v, want %+v", got, tt.in)
 				}
 			}
@@ -89,29 +88,17 @@ func TestContactReadinessAndPage(t *testing.T) {
 		}
 		return strings.Join(out, " ")
 	}
-	if got := codes(Contact{}); got != "NO_CARE_EMAIL NO_GRIEVANCE_OFFICER" {
+	if got := codes(Contact{}); got != "NO_CARE_EMAIL" {
 		t.Errorf("empty: %s", got)
 	}
-	full := Contact{Email: "a@b.co", Grievance: Grievance{Name: "A", Designation: "B", Email: "a@b.co"}}
-	if got := codes(full); got != "" {
-		t.Errorf("full: %s", got)
+	if got := codes(Contact{Email: "a@b.co"}); got != "" {
+		t.Errorf("with an email: %s", got)
 	}
-	if (Contact{}).hasPage() || !(Contact{Email: "a@b.co"}).hasPage() || !(Contact{Grievance: Grievance{Designation: "Grievance Officer", Email: "g@b.co"}}).hasPage() {
-		t.Error("the contact page has something to show once there is an email or an officer's email")
-	}
-	// The owner's choice: an officer by title and email, no name. It saves, and the check names the gap.
-	noName := Contact{Email: "a@b.co", Grievance: Grievance{Designation: "Grievance Officer", Email: "g@b.co"}}
-	if _, bad := checkContact(noName); len(bad) > 0 {
-		t.Errorf("an officer with no name should save: %v", bad)
-	}
-	if got := codes(noName); got != "NO_GRIEVANCE_NAME" {
-		t.Errorf("no name: %s", got)
-	}
-	if _, bad := checkContact(Contact{Grievance: Grievance{Name: "A"}}); bad["contact.grievance.email"] == "" || bad["contact.grievance.designation"] == "" {
-		t.Errorf("a name alone still needs the title and email: %v", bad)
+	if (Contact{}).hasPage() || !(Contact{Email: "a@b.co"}).hasPage() {
+		t.Error("the contact page is there once there is a customer care email")
 	}
 	p := pages{contact: true}
-	for _, href := range []string{"/contact", "/contact#care", "/contact/"} {
+	for _, href := range []string{"/contact", "/contact#care", "/contact#grievance-officer", "/contact?x=1#top", "/contact/"} {
 		if live, err := p.live(t.Context(), href); err != nil || !live {
 			t.Errorf("%s should be live: %v %v", href, live, err)
 		}
@@ -123,31 +110,24 @@ func TestContactReadinessAndPage(t *testing.T) {
 
 func TestBrandFlat(t *testing.T) {
 	out := map[string]any{}
-	brandFlat(Brand{"NORAVE", "ESTD 2026"}, Contact{Email: "a@b.co", Grievance: Grievance{Name: "A", Designation: "B", Email: "a@b.co"}}, out)
-	if out["brand_name"] != "NORAVE" || out["brand_tagline"] != "ESTD 2026" || out["contact_email"] != "a@b.co" || out["grievance"] != "A, B, a@b.co" {
+	brandFlat(Brand{"NORAVE", "ESTD 2026"}, Contact{Email: "a@b.co", Questions: []catalog.Question{{Question: "Q?", Answer: "A."}}}, out)
+	if out["brand_name"] != "NORAVE" || out["brand_tagline"] != "ESTD 2026" || out["contact_email"] != "a@b.co" || out["contact_questions"] != "Q? A." {
 		t.Errorf("flat: %v", out)
 	}
 }
 
-func TestOfficerLink(t *testing.T) {
-	careOnly := pages{contact: true}
-	if live, _ := careOnly.live(t.Context(), "/contact#grievance-officer"); live {
-		t.Error("a link to the officer needs an officer on the page")
+// A document saved before the questions shows the store's own, an emptied list stays empty, and a grievance officer kept
+// from before is ignored.
+func TestContactQuestionsRead(t *testing.T) {
+	old := contactOf(map[string]any{"contact": map[string]any{"email": "a@b.co", "grievance": map[string]any{"name": "Asha Rao", "email": "g@b.co"}}})
+	if len(old.Questions) == 0 || !reflect.DeepEqual(old.Questions, SiteDefaults.Contact.Questions) {
+		t.Errorf("never set: %v", old.Questions)
 	}
-	if live, _ := careOnly.live(t.Context(), "/contact?x=1#top"); !live {
-		t.Error("other links to the contact page are live once it has details")
+	if got := contactOf(map[string]any{"contact": map[string]any{"questions": []any{}}}); len(got.Questions) != 0 {
+		t.Errorf("emptied: %v", got.Questions)
 	}
-	if live, _ := (pages{contact: true, officer: true}).live(t.Context(), "/contact#grievance-officer"); !live {
-		t.Error("with an officer the link lands")
-	}
-}
-
-func TestOfficerLinkWithEmailOnly(t *testing.T) {
-	// The owner's choice: an officer by title and email, no name. Links to their block on the contact page land.
-	c := Contact{Grievance: Grievance{Designation: "Grievance Officer", Email: "g@b.co"}}
-	p := pages{contact: c.hasPage(), officer: c.Grievance.Email != ""}
-	if live, err := p.live(t.Context(), "/contact#grievance-officer"); err != nil || !live {
-		t.Fatalf("an email only officer should be linkable: %v %v", live, err)
+	if out, _ := checkContact(Contact{Email: "a@b.co"}); out["questions"] != nil {
+		t.Error("a page that sends no questions leaves the store's own")
 	}
 }
 

@@ -17,7 +17,7 @@ import { changedParts, fieldPart, partNames, partOf, partPreviews, partSummary, 
 
 const site = siteSchema.parse({
   brand: { name: "NORAVÉ", tagline: "ESTD 2026" },
-  contact: { email: "care@example.com", phone: "", hours: "", grievance: { name: "", designation: "", email: "", phone: "" } },
+  contact: { email: "care@example.com", phone: "", hours: "", questions: [] },
   home: { eyebrow: "", headline: "The **House** of Western Couture", body: "", cta: null, hero: null },
   announcement: { text: "Made in small batches", href: "", on: true },
   nav: [{ label: "Shop", href: "/shop", on: true }, { label: "Old", href: "/old", on: false }],
@@ -74,7 +74,7 @@ describe("Site hub parts", () => {
     expect(fieldPart("headline")).toBe("home");
     expect(fieldPart("footer.columns.0.links.1.href")).toBe("menu");
     expect(fieldPart("nav")).toBe("menu");
-    expect(fieldPart("contact.grievance.email")).toBe("brand");
+    expect(fieldPart("contact.questions.0.answer")).toBe("brand");
     expect(fieldPart("theme.greys")).toBe("look");
     expect(fieldPart("emails.order_paid.subject")).toBe("emails");
     expect(fieldPart("design")).toBe("mode");
