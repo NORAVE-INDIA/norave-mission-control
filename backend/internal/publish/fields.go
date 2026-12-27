@@ -119,6 +119,7 @@ var SiteFields = []Field{
 	{Key: "frame_delivery_read", Label: "New store, delivery and returns link words", Kind: KindText},
 	{Key: "frame_preorder_promise", Label: "Pre-order promise line", Kind: KindText},
 	{Key: "frame_journal_intro", Label: "Journal, line under its title", Kind: KindText},
+	{Key: "frame_search_names", Label: "Search, other names shoppers use", Kind: KindText},
 	{Key: "app_shown", Label: "Home Screen app card", Kind: KindText},
 	{Key: "app_title", Label: "Home Screen app, title", Kind: KindText},
 	{Key: "app_line_phone", Label: "Home Screen app, line on a phone", Kind: KindText},

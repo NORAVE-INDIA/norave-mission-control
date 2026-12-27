@@ -45,6 +45,8 @@ describe("Shop search log", () => {
     expect(readerText(reading({ by: "words", fell_back: "minute_full", groq_called: false }))).toBe("Store's rules, the minute's share was used");
     expect(rulesLine(totals)).toBe("The store's own rules read 3 searches: 1 because the minute's share was used, 2 because Groq failed or was slow.");
     expect(rulesLine({ ...totals, by_ai: 10, minute_full: 0, failed: 0 })).toBe("");
+    // A short search was never AI's to read (G1).
+    expect(readerText(reading({ by: "words", fell_back: "", groq_called: false }))).toBe("Read by the store itself");
     expect(storeSearchHref("https://norave.test/", "kaala hat & belt")).toBe("https://norave.test/search?q=kaala+hat+%26+belt");
   });
 

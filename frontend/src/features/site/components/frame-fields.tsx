@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, Package, PanelBottom, ShieldCheck, Store, Tag, type LucideIcon } from "lucide-react";
+import { BookOpen, Package, PanelBottom, Search, ShieldCheck, Store, Tag, type LucideIcon } from "lucide-react";
 import { createElement, useId } from "react";
 
 import { aiFor } from "@/components/shared/ai-words";
@@ -41,11 +41,16 @@ const LABELS: Record<Key, { label: string; hint: string }> = {
     hint: "Under Reserve yours on a pre-order piece, and at Pay when the bag holds one. Say only what the store does. Both stores.",
   },
   journal_intro: { label: "Line under its title", hint: "What a reader finds there. Search engines show it too. Both stores." },
+  search_names: {
+    label: "Other names for a piece",
+    hint: "What shoppers type when the store calls it something else. Write the piece, a colon, then its names, with ; before the next piece. A name works once the store sells that piece. Both stores.",
+  },
 };
 
 /** The words in the order the new store shows them, each group under its own heading so the card reads at a glance. */
 const GROUPS: { title: string; icon: LucideIcon; keys: readonly Key[]; wide?: boolean }[] = [
   { title: "Dock and search", icon: PanelBottom, keys: ["dock_home", "dock_offers", "dock_bag", "search_label", "search_placeholder"] },
+  { title: "Search", icon: Search, keys: ["search_names"], wide: true },
   { title: "Home page", icon: Store, keys: ["promise_1", "promise_2", "promise_3", "code_arrived"] },
   { title: "Notes on a piece", icon: Tag, keys: ["stock_low", "stock_left", "offer_ends"] },
   // Whole sentences, one to a row so the words already there show in full.
@@ -78,10 +83,10 @@ export function FrameFields({ values, errors, disabled, onChange, defaults, canR
             const id = `${base}-${k}`;
             const err = errors[`frame.${k}`];
             return (
-              <FormField key={k} id={id} restore={r(k)} ai={a(k, `site.frame.${k}`)} label={LABELS[k].label} error={err} hint={<>{LABELS[k].hint} {letters(values[k])} of {frameMax(k)}</>}>
+              <FormField key={k} id={id} restore={r(k)} ai={k === "search_names" ? undefined : a(k, `site.frame.${k}`)} label={LABELS[k].label} error={err} hint={<>{LABELS[k].hint} {letters(values[k])} of {frameMax(k)}</>}>
                 {isSentence(k) ? (
                   // A whole sentence, so its box shows it in full, on a phone too; a typed line break becomes a space, as the store shows one line.
-                  <Textarea {...fieldProps(id, err, true)} data-site-field={`frame.${k}`} value={values[k]} disabled={disabled} placeholder={defaults?.[k]} rows={frameMax(k) > 120 ? 3 : 2} onChange={(e) => set(k, e.target.value.replace(/\s*\n\s*/g, " "))} className="min-h-16 text-base sm:text-sm" />
+                  <Textarea {...fieldProps(id, err, true)} data-site-field={`frame.${k}`} value={values[k]} disabled={disabled} placeholder={defaults?.[k]} rows={frameMax(k) > 160 ? 5 : frameMax(k) > 120 ? 3 : 2} onChange={(e) => set(k, e.target.value.replace(/\s*\n\s*/g, " "))} className="min-h-16 text-base sm:text-sm" />
                 ) : (
                   <Input {...fieldProps(id, err, true)} data-site-field={`frame.${k}`} value={values[k]} disabled={disabled} placeholder={defaults?.[k]} onChange={(e) => set(k, e.target.value)} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />
                 )}
@@ -90,7 +95,7 @@ export function FrameFields({ values, errors, disabled, onChange, defaults, canR
           })}
         </fieldset>
       ))}
-      <p className="text-sm text-muted-foreground">Only the new store uses these, apart from the three piece notes, the pre-order promise and the Journal&apos;s line. Leave a box empty to use the words shown faintly inside it.</p>
+      <p className="text-sm text-muted-foreground">Only the new store uses these, apart from the three piece notes, the pre-order promise, the other names and the Journal&apos;s line. Leave a box empty to use the words shown faintly inside it.</p>
     </div>
   );
 }

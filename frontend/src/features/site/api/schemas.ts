@@ -106,6 +106,8 @@ export const frameSchema = z.object({
   delivery_read: z.string().default(""),
   preorder_promise: z.string().default(""),
   journal_intro: z.string().default(""),
+  // The other names shoppers use, read by the store's search (G1): "hat: topi, cap; wallet: purse".
+  search_names: z.string().default(""),
 });
 export type Frame = z.infer<typeof frameSchema>;
 

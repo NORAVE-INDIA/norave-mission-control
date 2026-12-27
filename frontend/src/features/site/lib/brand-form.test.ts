@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { seasonSchema } from "../api/schemas";
 import { goodPhone, sameBrand, toBrandBody, validateBrand, type BrandValues } from "./brand-form";
 
-const blank: BrandValues = { name: "NORAVE", tagline: "", email: "", phone: "", hours: "", officer: { name: "", designation: "", email: "", phone: "" }, fonts: { heading: "house", body: "inter" }, theme: { greys: "neutral", accent: "red" }, design: "current", frame: { dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "", promise_1: "", promise_2: "", promise_3: "", code_arrived: "", stock_low: "", stock_left: "", offer_ends: "", delivery_1: "", delivery_2: "", delivery_3: "", delivery_4: "", delivery_read: "", preorder_promise: "", journal_intro: "" }, app: { on: false, words: {} }, seo: { title: "NORAVE", template: "%s | NORAVE", description: "", aiTrainingOff: false, feedOff: false }, mode: { state: "open", title: "", body: "" }, season: seasonSchema.parse({}) };
+const blank: BrandValues = { name: "NORAVE", tagline: "", email: "", phone: "", hours: "", officer: { name: "", designation: "", email: "", phone: "" }, fonts: { heading: "house", body: "inter" }, theme: { greys: "neutral", accent: "red" }, design: "current", frame: { dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "", promise_1: "", promise_2: "", promise_3: "", code_arrived: "", stock_low: "", stock_left: "", offer_ends: "", delivery_1: "", delivery_2: "", delivery_3: "", delivery_4: "", delivery_read: "", preorder_promise: "", journal_intro: "", search_names: "" }, app: { on: false, words: {} }, seo: { title: "NORAVE", template: "%s | NORAVE", description: "", aiTrainingOff: false, feedOff: false }, mode: { state: "open", title: "", body: "" }, season: seasonSchema.parse({}) };
 
 describe("brand and contact form", () => {
   it("accepts a name alone, and a full set of details", () => {
@@ -43,6 +43,12 @@ describe("brand and contact form", () => {
     expect(e["frame.stock_left"]).toMatch(/Keep \{count\} in the words/);
     expect(e["frame.offer_ends"]).toMatch(/Keep \{date\} in the words/);
     expect(validateBrand({ ...blank, frame: { ...blank.frame, stock_low: "Almost gone", stock_left: "{count} remain", offer_ends: "Until {date}" } })).toEqual({});
+  });
+
+  it("reads the other names for a piece as the server does (G1)", () => {
+    const names = (search_names: string) => validateBrand({ ...blank, frame: { ...blank.frame, search_names } })["frame.search_names"];
+    for (const ok of ["", "hat: topi, cap", "hat: topi, cap; wallet: purse;"]) expect(names(ok), ok).toBeUndefined();
+    for (const bad of ["topi", "hat:", "hat: , ", "hat topi; wallet: purse", "hat: topi: cap"]) expect(names(bad), bad).toMatch(/a colon, then its other names/);
   });
 
   it("lets the pre-order promise run to 120 characters while the other words keep 40 (U6)", () => {

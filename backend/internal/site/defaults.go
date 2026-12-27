@@ -88,7 +88,9 @@ var SiteDefaults = Defaults{
 		Delivery3: "Tracked to your door, step by step", Delivery4: "Refunds return the way you paid", DeliveryRead: "Read in full",
 		// The pre-order promise (U6): pre-orders are paid in full, and calling a batch off refunds every order first.
 		PreorderPromise: "Paid in full today. If the batch is not made, every rupee comes back to you.",
-		JournalIntro:    "How to choose, wear and care for western pieces, and the stories behind them."},
+		JournalIntro:    "How to choose, wear and care for western pieces, and the stories behind them.",
+		// The store's own list (backend internal/understand/spell.go), used while this is blank.
+		SearchNames: "boot: shoes, footwear, joota, joote, jutti; hat: topi, cap, fedora; belt: patta, peti, waistband; wallet: purse, batua, billfold, cardholder; phone: mobile, smartphone, handset"},
 	App:    defaultApp(),
 	Season: seasonWords,
 	Home: HomeWords{

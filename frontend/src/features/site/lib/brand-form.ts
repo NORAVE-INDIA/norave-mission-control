@@ -11,9 +11,9 @@ import { trimSeason, validateSeason } from "./season-form";
 
 /** The longest new store frame word, as the server and the store keep it (backend internal/site/frame.go). */
 export const FRAME_MAX = 40;
-export const FRAME_KEYS = ["dock_home", "dock_offers", "dock_bag", "search_label", "search_placeholder", "promise_1", "promise_2", "promise_3", "code_arrived", "stock_low", "stock_left", "offer_ends", "delivery_1", "delivery_2", "delivery_3", "delivery_4", "delivery_read", "preorder_promise", "journal_intro"] as const;
-/** The whole sentences among the words, and their limits as the server checks them: the pre-order promise (U6) and the Journal's line (R5). */
-const SENTENCES: Partial<Record<(typeof FRAME_KEYS)[number], number>> = { preorder_promise: 120, journal_intro: 160 };
+export const FRAME_KEYS = ["dock_home", "dock_offers", "dock_bag", "search_label", "search_placeholder", "promise_1", "promise_2", "promise_3", "code_arrived", "stock_low", "stock_left", "offer_ends", "delivery_1", "delivery_2", "delivery_3", "delivery_4", "delivery_read", "preorder_promise", "journal_intro", "search_names"] as const;
+/** The whole sentences among the words, and their limits as the server checks them: the pre-order promise (U6) the Journal's line (R5) and the search's other names (G1). */
+const SENTENCES: Partial<Record<(typeof FRAME_KEYS)[number], number>> = { preorder_promise: 120, journal_intro: 160, search_names: 600 };
 export const isSentence = (k: (typeof FRAME_KEYS)[number]) => k in SENTENCES;
 export const frameMax = (k: (typeof FRAME_KEYS)[number]) => SENTENCES[k] ?? FRAME_MAX;
 
@@ -133,6 +133,11 @@ export function validateBrand(v: BrandValues): BrandErrors {
   line(e, "seo.description", v.seo.description, BRAND_MAX.seoDescription, "description");
   Object.assign(e, validateMode(v.mode), validateApp(v.app), validateSeason(v.season));
   for (const k of FRAME_KEYS) line(e, `frame.${k}`, v.frame[k], frameMax(k), "words");
+  // Each piece, a colon, then its names, as the server checks it (backend internal/site/frame.go searchNamesPart).
+  const names = v.frame.search_names.replace(/^[;\s]+|[;\s]+$/g, "");
+  if (names && names.split(";").some((part) => !/^[^:,;]+:[^:;]*[^:;,\s][^:;]*$/.test(part.trim()))) {
+    e["frame.search_names"] ??= "Write the piece, a colon, then its other names, with ; before the next piece. Like hat: topi, cap; wallet: purse.";
+  }
   // The blanks the store fills in on a piece's note (store issue #2), as the server checks them.
   for (const [k, blank, says] of FRAME_BLANKS) {
     const words = v.frame[k].trim();
