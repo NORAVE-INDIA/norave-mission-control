@@ -422,6 +422,41 @@ func (q *Queries) SeasonPiece(ctx context.Context, slug string) (SeasonPieceRow,
 	return i, err
 }
 
+const seasonVersions = `-- name: SeasonVersions :many
+SELECT published_at::timestamptz AS at, COALESCE(payload->'season', '{}')::jsonb AS season
+FROM content.site_versions
+WHERE status <> 'draft' AND published_at >= COALESCE(
+  (SELECT max(b.published_at) FROM content.site_versions b WHERE b.status <> 'draft' AND b.published_at <= $1::timestamptz),
+  $1::timestamptz)
+ORDER BY published_at, version
+`
+
+type SeasonVersionsRow struct {
+	At     time.Time `json:"at"`
+	Season []byte    `json:"season"`
+}
+
+// The season of every version published since a moment, and of the one on the store then (W6).
+func (q *Queries) SeasonVersions(ctx context.Context, since time.Time) ([]SeasonVersionsRow, error) {
+	rows, err := q.db.Query(ctx, seasonVersions, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SeasonVersionsRow{}
+	for rows.Next() {
+		var i SeasonVersionsRow
+		if err := rows.Scan(&i.At, &i.Season); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const siteHeroAsset = `-- name: SiteHeroAsset :one
 SELECT id, alt_text, variants FROM catalog.media_assets WHERE id = $1
 `

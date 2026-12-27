@@ -384,6 +384,9 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// W6: a look put on by hand is still on past its time. Owners and admins, who take it down; loud, as every shopper
+	// sees Christmas in January until someone does. Worked out on read; by its dates a look leaves by itself.
+	{name: "season_stays", perm: auth.PermStoreDesign, tab: "/site", part: "season", loud: true, read: seasonStays},
 	// E1d: a link on the live site leads to a page no longer on the store. Owners, admins and editors, who can fix it;
 	// loud, as shoppers land on a missing page until it is fixed. Worked out on read.
 	{name: "site_link_broken", perm: auth.PermContentEdit, tab: "/site", part: "links", loud: true, read: siteLinkBroken},
