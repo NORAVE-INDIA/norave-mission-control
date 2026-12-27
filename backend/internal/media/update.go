@@ -125,7 +125,7 @@ func (s *Service) Update(ctx context.Context, actor Actor, id string, in UpdateI
 		}
 		return s.asset(ctx, id)
 	}
-	if err := s.recut(ctx, actor, row, alt, newCrops); err != nil {
+	if err := s.recut(ctx, &actor, row, alt, newCrops); err != nil {
 		return nil, err
 	}
 	return s.asset(ctx, id)
@@ -192,8 +192,10 @@ func conflictProblem() *httpapi.Problem {
 // This attempt writes under its own key prefix. It then locks the row and
 // saves only if the version is still the one it started from. When it does
 // not commit, it removes exactly the files it wrote. The old version's files
-// are removed only after the new version is committed.
-func (s *Service) recut(ctx context.Context, actor Actor, row dbq.GetMediaAssetRow, alt *string, crops map[string]process.Crop) error {
+// are removed only after the new version is committed. Without an actor nobody
+// changed the picture, its files are only saved again (Lighten): nothing goes in
+// the change log and the old files stay, as published pages may still show them.
+func (s *Service) recut(ctx context.Context, actor *Actor, row dbq.GetMediaAssetRow, alt *string, crops map[string]process.Crop) error {
 	id := row.ID
 	release, ok := s.claim(id)
 	if !ok {
@@ -267,12 +269,15 @@ func (s *Service) recut(ctx context.Context, actor Actor, row dbq.GetMediaAssetR
 			}
 			altAfter = *alt
 		}
+		if actor == nil {
+			return nil
+		}
 		oldShare := ""
 		if cur.ShareKey != nil {
 			oldShare = *cur.ShareKey
 		}
 		oldKeys = keysOf(decodeVariants(cur.Variants), oldShare)
-		return record(fctx, q, actor, audit.ActionMediaUpdated, id,
+		return record(fctx, q, *actor, audit.ActionMediaUpdated, id,
 			map[string]any{"alt_text": cur.AltText, "crops": decodeCrops(cur.Crops)},
 			map[string]any{"alt_text": altAfter, "crops": crops})
 	})
