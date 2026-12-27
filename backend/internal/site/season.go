@@ -98,7 +98,7 @@ func defaultSeason() Season {
 // seasonWords are the store's own words for both looks, put back by Restore default.
 // shortcut: the years are written in, so change the Christmas headline before next December.
 var seasonWords = SeasonWordSet{
-	Christmas: SeasonWords{Headline: "The Night Before *2027*", Line: "The lights are on. A house of western couture, open through the holidays.", Button: "Step inside", Closing: "The lights stay on till the year turns.", Ribbon: "Merry Christmas / Happy New Year"},
+	Christmas: SeasonWords{Headline: "The Night Before *2027*", Line: "A house of western couture, open through the holidays.", Button: "Step inside", Closing: "See you as the year turns.", Ribbon: "Merry Christmas / Happy New Year"},
 	NewYear:   SeasonWords{Headline: "A New Year, a New *House*", Line: "Happy New Year from NORAVÉ. The doors are open.", Button: "See the first piece", Closing: "Here is to a good year.", Ribbon: "Happy New Year / Welcome, 2027"},
 }
 
