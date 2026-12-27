@@ -30,6 +30,8 @@ func (s *Service) Lighten(ctx context.Context, budget time.Duration) (LightenRes
 	}
 	res := LightenResult{Left: len(ids)}
 	stop := s.now().Add(budget)
+	var lastID string
+	var lastErr error
 	for _, id := range ids {
 		if ctx.Err() != nil || !s.now().Before(stop) {
 			break
@@ -40,11 +42,15 @@ func (s *Service) Lighten(ctx context.Context, budget time.Duration) (LightenRes
 			if errors.As(err, &p) && (p.Code == "CONFLICT" || p.Code == "NOT_FOUND") {
 				continue // changed or trashed meanwhile: its new files are already light, or not needed
 			}
-			slog.WarnContext(ctx, "could not make a photo lighter, will retry", "asset_id", id, "error", err)
 			res.Failed++
+			lastID, lastErr = id, err
 			continue
 		}
 		res.Saved++
+	}
+	// One line a run, not one a photo: staging holds a hundred old test photos that never had files.
+	if lastErr != nil {
+		slog.WarnContext(ctx, "Some photos could not be made lighter, they are tried again next time", "photos", res.Failed, "last_asset_id", lastID, "error", lastErr)
 	}
 	return res, nil
 }
