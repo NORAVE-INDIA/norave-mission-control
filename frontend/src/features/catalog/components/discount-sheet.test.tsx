@@ -12,7 +12,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const saved: DiscountCode = {
   id: "d1", code: "WELCOME10", kind: "percent", value: 10, applies_to: "all", target_count: 0, targets: [], min_order_rupees: 0,
-  max_uses: null, max_per_person: 1, starts_at: null, ends_at: null, first_order_only: false, active: true, creator: "",
+  max_uses: null, max_per_person: 1, starts_at: null, ends_at: null, first_order_only: false, offered: false, active: true, creator: "",
   note: "", version: 1, updated_by_name: "QA Owner", updated_at: "2026-12-05T00:00:00Z", uses: 0, batch_size: null, codes_used: 0, for_person: null,
   emailed_to: "", email_problem: "",
 };
@@ -69,7 +69,7 @@ describe("a new redeem code, one question at a time", () => {
     expect(screen.queryByRole("button", { name: /A limit on uses in all/ })).toBeNull();
     await next(user, "Ready to make it?");
     expect(screen.getByText("Only Riya Sharma, signed in as riya@example.com")).toBeInTheDocument();
-    expect(screen.queryByText("Anyone")).not.toBeInTheDocument();
+    expect(screen.queryByText("Everyone")).not.toBeInTheDocument();
     // Her own uses are the code's limit, so the last look has no "Uses in all" row whose Change leads nowhere.
     expect(screen.queryByText("Uses in all")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Make code" }));
@@ -114,7 +114,7 @@ describe("a new redeem code, one question at a time", () => {
     const user = userEvent.setup();
     const onOpenChange = vi.fn();
     const { calls } = show(<DiscountSheet code={null} open editable onOpenChange={onOpenChange} />);
-    expect(screen.getByRole("radio", { name: /Anyone/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("radio", { name: /^Everyone/ })).toHaveAttribute("aria-checked", "true");
     await next(user, "What should the code give?");
     expect(screen.getByRole("radio", { name: /Percent off/ })).toHaveAttribute("aria-checked", "true");
     await next(user, "How much off?");
@@ -141,6 +141,29 @@ describe("a new redeem code, one question at a time", () => {
     expect(calls.filter((c) => c.init.method === "POST")).toHaveLength(1);
     const body = JSON.parse(String(calls.find((c) => c.init.method === "POST")?.init.body));
     expect(body).toMatchObject({ code: "WELCOME10", kind: "percent", value: 15, applies_to: "all", targets: [], version: 0, max_per_person: 1, first_order_only: false });
+  });
+
+  it("makes a code for new shoppers: their first order, once each, and shown in the bag", async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    const { calls } = show(<DiscountSheet code={null} open editable onOpenChange={onOpenChange} />);
+    expect(screen.getByRole("switch", { name: "Show it in the bag" })).not.toBeChecked();
+    await user.click(screen.getByRole("radio", { name: /New shoppers/ }));
+    expect(screen.getByRole("switch", { name: "Show it in the bag" })).toBeChecked();
+    for (const h of ["What should the code give?", "How much off?", "What is it for?"]) await next(user, h);
+    await mine(user);
+    await user.type(screen.getByLabelText("What will shoppers type?"), "welcome10");
+    for (const h of ["Which pieces does it work on?", "Anything else?"]) await next(user, h);
+    // The first answer settled these two, so neither is asked again.
+    expect(screen.queryByRole("checkbox", { name: /First order only/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /More than one use for each person/ })).toBeNull();
+    await next(user, "Ready to make it?");
+    expect(screen.getByText("New shoppers, on their first order")).toBeInTheDocument();
+    expect(screen.getByText("Shown to shoppers who can use it")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Make code" }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    const body = JSON.parse(String(calls.find((c) => c.init.method === "POST")?.init.body));
+    expect(body).toMatchObject({ code: "WELCOME10", first_order_only: true, offered: true, max_per_person: 1 });
   });
 
   it("makes a batch of one-off codes from a typed count, with no limit in all to ask", async () => {
@@ -191,11 +214,10 @@ describe("a new redeem code, one question at a time", () => {
     await user.type(screen.getByLabelText("How many times for each person?, your own"), "4{Enter}");
     expect(await screen.findByText("Each person may use it up to 4 times.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Anything else?" })).toBeInTheDocument();
-    await user.click(screen.getByRole("checkbox", { name: /First order only/ }));
     await next(user, "Ready to make it?");
     expect(screen.getByText("₹2,500 or more")).toBeInTheDocument();
     expect(screen.getByText("Up to 4 times")).toBeInTheDocument();
-    expect(screen.getByText("First orders only")).toBeInTheDocument();
+    expect(screen.getByText("Everyone")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Change smallest bag" }));
     expect(await screen.findByRole("heading", { name: "Anything else?" })).toBeInTheDocument();
     await next(user, "Ready to make it?");
@@ -211,8 +233,6 @@ describe("a new redeem code, one question at a time", () => {
     await mine(user);
     await user.type(screen.getByLabelText("What will shoppers type?"), "welcome10");
     for (const h of ["Which pieces does it work on?", "Anything else?"]) await next(user, h);
-    await user.click(screen.getByRole("checkbox", { name: /First order only/ }));
-    await user.click(screen.getByRole("checkbox", { name: /First order only/ }));
     // A set extra opens again with Not needed, which takes it off.
     await user.click(screen.getByRole("button", { name: /Needs a smallest bag/ }));
     await user.click(screen.getByRole("radio", { name: "₹1,500 or more" }));

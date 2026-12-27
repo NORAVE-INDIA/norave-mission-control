@@ -86,6 +86,8 @@ type DiscountCode struct {
 	// ForPerson is the one shopper the code is kept for (owner, 9 Dec 2026), nil for everyone. Gone is set when they
 	// were forgotten from People since: the code then works for nobody.
 	ForPerson *CodePerson `json:"for_person"`
+	// Offered shows the code in the store's bag to every shopper who can use it (G2); false keeps it for those told of it.
+	Offered bool `json:"offered"`
 	// EmailedTo is the masked address a save just told of the code; EmailProblem says the email did not go.
 	EmailedTo    string `json:"emailed_to,omitempty"`
 	EmailProblem string `json:"email_problem,omitempty"`
@@ -125,6 +127,9 @@ type DiscountInput struct {
 	// ForCustomerID keeps the code for one shopper with an account, "" for everyone; left out (nil), a change keeps
 	// whom the code was kept for, so an edit that does not know the field never opens a code to everyone.
 	ForCustomerID *string `json:"for_customer_id" validate:"omitempty,max=40"`
+	// Offered shows the code in the bag; left out (nil), a change keeps it as it was. A batch or a code kept for one
+	// shopper is never shown, whatever is sent.
+	Offered *bool `json:"offered"`
 }
 
 // cleanCode checks a typed code and returns it cleaned, with the problem per field (targets.2). Whether the chosen
@@ -261,7 +266,7 @@ func codeView(c dbq.CatalogDiscountCode, targets int) DiscountCode {
 	out := DiscountCode{ID: c.ID, Code: c.Code, Kind: c.Kind, Value: int64(c.Value) / 100, AppliesTo: c.AppliesTo, TargetCount: targets,
 		MinOrderRupees: c.MinOrderPaise / 100, MaxPerPerson: int(c.MaxPerPerson), StartsAt: c.StartsAt, EndsAt: c.EndsAt,
 		FirstOrderOnly: c.FirstOrderOnly, Active: c.Active, Note: c.Note, Version: int(c.Version), UpdatedByName: c.UpdatedByName,
-		UpdatedAt: c.UpdatedAt.UTC()}
+		UpdatedAt: c.UpdatedAt.UTC(), Offered: c.Offered}
 	if c.MaxUses != nil {
 		n := int(*c.MaxUses)
 		out.MaxUses = &n
@@ -298,7 +303,7 @@ func codeAudit(c DiscountCode) map[string]any {
 	return map[string]any{"redeem_code": c.Code, "kind": c.Kind, "value": c.Value, "applies_to": c.AppliesTo, "targets": c.Targets,
 		"min_order_rupees": c.MinOrderRupees, "max_uses": c.MaxUses, "max_per_person": c.MaxPerPerson, "starts_at": c.StartsAt,
 		"ends_at": c.EndsAt, "first_order_only": c.FirstOrderOnly, "creator": c.Creator, "active": c.Active, "batch_size": c.BatchSize,
-		"for_customer_id": forID(c.ForPerson)}
+		"for_customer_id": forID(c.ForPerson), "offered": c.Offered}
 }
 
 // forID is the id of the shopper a code is kept for, "" for everyone: the audit keeps who, never their details.
@@ -337,7 +342,7 @@ func (s *Service) ListDiscountCodes(ctx context.Context, role string) ([]Discoun
 		c := dbq.CatalogDiscountCode{ID: r.ID, Code: r.Code, Kind: r.Kind, Value: r.Value, AppliesTo: r.AppliesTo, MinOrderPaise: r.MinOrderPaise,
 			MaxUses: r.MaxUses, MaxPerPerson: r.MaxPerPerson, StartsAt: r.StartsAt, EndsAt: r.EndsAt, FirstOrderOnly: r.FirstOrderOnly,
 			Active: r.Active, Creator: r.Creator, Note: r.Note, Version: r.Version, UpdatedByName: r.UpdatedByName, UpdatedAt: r.UpdatedAt,
-			BatchSize: r.BatchSize, ForCustomerID: r.ForCustomerID}
+			BatchSize: r.BatchSize, ForCustomerID: r.ForCustomerID, Offered: r.Offered}
 		v := codeView(c, int(r.Targets))
 		named(v.ForPerson, r.ForName, r.ForEmail)
 		hidePerson(role, &v)
@@ -437,6 +442,7 @@ func (s *Service) SaveDiscountCode(ctx context.Context, actor Actor, id string, 
 	if id := keptFor(in); id != "" {
 		forOne = &id
 	}
+	offered := in.Offered != nil && *in.Offered
 	var out DiscountCode
 	var wasFor string // who the code was kept for before this save, so only a newly kept shopper is emailed
 	err := s.inTx(ctx, func(q *dbq.Queries) error {
@@ -473,7 +479,7 @@ func (s *Service) SaveDiscountCode(ctx context.Context, actor Actor, id string, 
 			c, err := q.InsertDiscountCode(ctx, dbq.InsertDiscountCodeParams{Code: in.Code, Kind: in.Kind, Value: codeUnits(in.Value),
 				AppliesTo: in.AppliesTo, MinOrderPaise: in.MinOrderRupees * 100, MaxUses: maxUses, MaxPerPerson: int32(in.MaxPerPerson), //nolint:gosec // checked
 				StartsAt: in.StartsAt, EndsAt: in.EndsAt, FirstOrderOnly: in.FirstOrderOnly, Creator: creator, Note: in.Note, BatchSize: batch,
-				ForCustomerID: forOne, ByName: actor.Name})
+				ForCustomerID: forOne, Offered: offered && batch == nil && forOne == nil, ByName: actor.Name})
 			if uniqueOn(err, "discount_codes_code_key") {
 				return taken // two saves of one code at once
 			}
@@ -511,6 +517,9 @@ func (s *Service) SaveDiscountCode(ctx context.Context, actor Actor, id string, 
 			if in.ForCustomerID == nil {
 				forOne = old.ForCustomerID
 			}
+			if in.Offered == nil {
+				offered = old.Offered
+			}
 			if old.BatchSize != nil && forOne != nil {
 				return fieldProblem("for_customer_id", forOneBatch)
 			}
@@ -525,7 +534,7 @@ func (s *Service) SaveDiscountCode(ctx context.Context, actor Actor, id string, 
 			c, err := q.UpdateDiscountCode(ctx, dbq.UpdateDiscountCodeParams{ID: id, Version: int32(in.Version), Code: in.Code, Kind: in.Kind, //nolint:gosec // a version is small
 				Value: codeUnits(in.Value), AppliesTo: in.AppliesTo, MinOrderPaise: in.MinOrderRupees * 100, MaxUses: maxUses,
 				MaxPerPerson: int32(in.MaxPerPerson), StartsAt: in.StartsAt, EndsAt: in.EndsAt, FirstOrderOnly: in.FirstOrderOnly, //nolint:gosec // checked
-				Creator: creator, Note: in.Note, ForCustomerID: forOne, ByName: actor.Name})
+				Creator: creator, Note: in.Note, ForCustomerID: forOne, Offered: offered && old.BatchSize == nil && forOne == nil, ByName: actor.Name})
 			if noRows(err) {
 				return stale(old.Version)
 			}

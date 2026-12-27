@@ -22,6 +22,7 @@ import { formatPaise } from "@/lib/money";
 import { codeState, codeUses, exampleLine } from "../lib/discount";
 import { type Draft, MAX, codeText, draftBody, draftOf, shown, whole } from "../lib/discount-draft";
 import { NewCodeQuestions } from "./new-code-questions";
+import { OfferedSwitch } from "./offered-switch";
 import { PickSizesDialog } from "./pick-sizes-dialog";
 import { SavingsList } from "./savings-list";
 import { ShopperField } from "./shopper-choices";
@@ -233,9 +234,10 @@ function CodeForm({ code, open, onOpenChange, editable, onSaved }: Props) {
         <WhenField label="Starts later" value={draft.starts_at} onChange={(v) => set("starts_at", v)} disabled={locked} />
         <WhenField label="Ends" value={draft.ends_at} onChange={(v) => set("ends_at", v)} error={fields.ends_at} disabled={locked} />
         <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
-          First order only
+          New shoppers only, on their first order
           <Switch checked={draft.first_order_only} disabled={locked} onCheckedChange={(v) => set("first_order_only", v)} />
         </label>
+        {batch || draft.for_person ? null : <OfferedSwitch on={draft.offered} disabled={locked} onChange={(v) => set("offered", v)} />}
         {batch ? null : (
           <ShopperField person={draft.for_person} error={fields.for_customer_id} onChange={(p) => {
             if (fields.for_customer_id) save.reset();

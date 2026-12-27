@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { codeCovers, codeGives, codeLimits, codeState, exampleLine, mailWords, priceWithCode } from "./discount";
+import { codeCovers, codeGives, codeLimits, codeState, codeWho, exampleLine, mailWords, priceWithCode } from "./discount";
 
 describe("code words", () => {
   it("says what a code gives, covers and allows", () => {
@@ -9,6 +9,14 @@ describe("code words", () => {
     expect(codeCovers({ applies_to: "all", target_count: 0 })).toBe("Every product");
     expect(codeCovers({ applies_to: "chosen", target_count: 3 })).toBe("3 products and sizes");
     expect(codeLimits({ max_uses: null, max_per_person: 1 })).toBe("No limit, 1 for each person");
+  });
+
+  it("says who a code is for, and whether the bag shows it", () => {
+    const c = { for_person: null, first_order_only: false, offered: false, batch_size: null };
+    expect(codeWho({ ...c, first_order_only: true, offered: true })).toBe("New shoppers, shown in the bag");
+    expect(codeWho(c)).toBe("Everyone");
+    expect(codeWho({ ...c, batch_size: 50, first_order_only: true })).toBe("One each, for new shoppers");
+    expect(codeWho({ ...c, for_person: { id: "c1", name: "Riya", email: "r@example.com", phone: "", place: "", gone: false, hidden: false } })).toBe("Only for Riya");
   });
 
   it("knows when a code is on", () => {

@@ -20,6 +20,7 @@ const PLACE: Record<Entry["place"], string> = {
   notify: "with Notify me",
   signup: "on a signup form",
   email: "by the link in an email",
+  order: "after placing an order",
 };
 
 /** "Yes, since 4 Dec 2026" or "No". */

@@ -22,7 +22,17 @@ The first time a switched on code is kept for someone, Mission Control emails th
 
 ## Who it is for, first (9 Dec 2026)
 
-New code asks **Who is it for?** before anything else: Anyone, One shopper (found in People) or Many people, one code each (a batch). The questions after it follow that answer, so a code for one shopper never asks for a limit in all or a shopper again, and its story starts as "A code for {first name}".
+New code asks **Who is it for?** before anything else: New shoppers (their first order only, once each), Everyone, One shopper (found in People) or Many people, one code each (a batch). The questions after it follow that answer, so a code for one shopper never asks for a limit in all or a shopper again, and its story starts as "A code for {first name}".
+
+## Shown in the bag (G2, 27 Dec 2026)
+
+Before this, a shopper had to hear of a code to use it. **Show it in the bag** (`offered`, migration 00119) lets the store show a code by itself: on when a code is made for New shoppers, off for Everyone until it is switched on. A batch and a code kept for one shopper never have it (a kept code is always shown to its own shopper).
+
+- **What the shopper sees:** the bag and checkout name the code with what it saves on this bag, and one tap puts it on. It is never put on by itself.
+- **Several codes:** an order takes **one** code. With three or four for new shoppers, the bag names the one that saves the most on this bag, and the others sit under "Other codes". A code that would save more than the one in use is offered as a swap. A code a little short of its smallest bag says how much more it needs.
+- **Who sees it:** only shoppers who can use it. A first order code goes away for someone who has ordered; a used up, ended or switched off code goes at once.
+- **Changing a code:** a save that leaves `offered` out (an older screen, an app) keeps it. MCP's `save_discount` takes `offered`.
+- **Release order:** Mission Control first, as the store reads the new column in `catalog_public.discount_codes_v1`.
 
 ## Code by product (9 Dec 2026)
 
