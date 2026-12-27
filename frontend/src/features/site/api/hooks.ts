@@ -7,7 +7,7 @@ import { publishKeys } from "@/features/publish/api/keys";
 import { apiGet, apiSend } from "@/lib/api/client";
 
 import { siteKeys } from "./keys";
-import { linkTargetsSchema, siteSchema, type Site } from "./schemas";
+import { linkTargetsSchema, type Notify, siteSchema, type Site } from "./schemas";
 
 export function useSite() {
   return useQuery({
@@ -54,7 +54,7 @@ export type DraftBody = {
   };
   announcement?: { text: string; href: string; on: boolean };
   notice?: { text: string; allow: string; day: string };
-  notify?: { button: string; line: string; done: string };
+  notify?: Notify;
   checkout?: Record<"lede" | "note1_title" | "note1_line" | "note2_title" | "note2_line" | "note3_title" | "note3_line" | "pay_line" | "gift_line" | "closing", string>;
   nav?: { label: string; href: string; on: boolean }[];
   brand?: { name: string; tagline: string };

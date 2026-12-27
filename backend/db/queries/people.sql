@@ -77,23 +77,26 @@ WHERE pr.customer_id = sqlc.arg(id)::uuid AND pr.picture = 'upload' AND pr.photo
 
 -- name: PeopleChoices :many
 -- Phase 6a: a person's choice record, newest first: each yes and no with the words shown, where and when, and the
--- product or collection a Notify me yes was for.
+-- product, collection or size a Notify me yes was for.
 SELECT k.id::text AS id, k.channel::text AS channel, k.yes::boolean AS yes, k.place::text AS place, k.words::text AS words, k.at,
-       COALESCE(p.name, cl.name, '')::text AS list_name
+       concat_ws(', ', COALESCE(p.name, cl.name), NULLIF(v.size, ''), NULLIF(v.colour, ''))::text AS list_name
 FROM commerce.consents k
-LEFT JOIN catalog.products p ON k.list_kind = 'product' AND p.id = k.list_id
+LEFT JOIN catalog.variants v ON k.list_kind = 'variant' AND v.id = k.list_id
+LEFT JOIN catalog.products p ON p.id = CASE k.list_kind WHEN 'product' THEN k.list_id WHEN 'variant' THEN v.product_id END
 LEFT JOIN catalog.collections cl ON k.list_kind = 'collection' AND cl.id = k.list_id
 WHERE k.customer_id = sqlc.arg(id)::uuid
 ORDER BY k.at DESC, k.id DESC
 LIMIT 50;
 
 -- name: PeopleJoins :many
--- The lists of some people, newest first, with the name and address word of the product or collection.
+-- The lists of some people, newest first, with the name and address word of the product or collection; a wait for a
+-- sold out size (G3) is named as the piece and its size.
 SELECT j.customer_id::text AS customer_id, j.list_kind::text AS list_kind, j.list_id::text AS list_id,
-       COALESCE(p.name, cl.name, '')::text AS name, COALESCE(p.slug, cl.slug, '')::text AS slug,
+       concat_ws(', ', COALESCE(p.name, cl.name), NULLIF(v.size, ''), NULLIF(v.colour, ''))::text AS name, COALESCE(p.slug, cl.slug, '')::text AS slug,
        j.joined_at, j.told_at
 FROM commerce.list_joins j
-LEFT JOIN catalog.products p ON j.list_kind = 'product' AND p.id = j.list_id
+LEFT JOIN catalog.variants v ON j.list_kind = 'variant' AND v.id = j.list_id
+LEFT JOIN catalog.products p ON p.id = CASE j.list_kind WHEN 'product' THEN j.list_id WHEN 'variant' THEN v.product_id END
 LEFT JOIN catalog.collections cl ON j.list_kind = 'collection' AND cl.id = j.list_id
 WHERE j.customer_id = ANY(sqlc.arg(ids)::uuid[])
 ORDER BY j.joined_at DESC, j.id DESC;
@@ -126,7 +129,7 @@ WHERE v.id = ANY(sqlc.arg(ids)::uuid[])
 ORDER BY v.id, c.created_at;
 
 -- name: PeopleLists :many
--- One row per product or collection that has people on it.
+-- One row per product, collection or sold out size that has people on it.
 WITH j AS (
   SELECT j.list_kind, j.list_id,
          count(*)::int AS people,
@@ -140,18 +143,20 @@ WITH j AS (
   JOIN commerce.customers c ON c.id = j.customer_id AND c.anonymised_at IS NULL
   GROUP BY j.list_kind, j.list_id
 )
-SELECT j.list_kind::text AS kind, j.list_id::text AS id, COALESCE(p.name, cl.name, '')::text AS name, COALESCE(p.slug, cl.slug, '')::text AS slug,
+SELECT j.list_kind::text AS kind, j.list_id::text AS id, concat_ws(', ', COALESCE(p.name, cl.name), NULLIF(v.size, ''), NULLIF(v.colour, ''))::text AS name, COALESCE(p.slug, cl.slug, '')::text AS slug,
        j.people, j.agreed, j.today, j.week, j.untold, j.last_told_at AS last_told_at
 FROM j
-LEFT JOIN catalog.products p ON j.list_kind = 'product' AND p.id = j.list_id
+LEFT JOIN catalog.variants v ON j.list_kind = 'variant' AND v.id = j.list_id
+LEFT JOIN catalog.products p ON p.id = CASE j.list_kind WHEN 'product' THEN j.list_id WHEN 'variant' THEN v.product_id END
 LEFT JOIN catalog.collections cl ON j.list_kind = 'collection' AND cl.id = j.list_id
 ORDER BY j.today DESC, j.week DESC, j.people DESC, 3;
 
 -- name: PeopleListName :one
--- The name of a product or collection, whether it still has people on it or not. No row means it does not exist.
-SELECT COALESCE(p.name, cl.name)::text AS name
+-- The name of a product, collection or size, whether it still has people on it or not. No row means it does not exist.
+SELECT concat_ws(', ', COALESCE(p.name, cl.name), NULLIF(v.size, ''), NULLIF(v.colour, ''))::text AS name
 FROM (SELECT 1) one
-LEFT JOIN catalog.products p ON sqlc.arg(kind)::text = 'product' AND p.id = sqlc.arg(id)::uuid
+LEFT JOIN catalog.variants v ON sqlc.arg(kind)::text = 'variant' AND v.id = sqlc.arg(id)::uuid
+LEFT JOIN catalog.products p ON p.id = CASE sqlc.arg(kind)::text WHEN 'product' THEN sqlc.arg(id)::uuid WHEN 'variant' THEN v.product_id END
 LEFT JOIN catalog.collections cl ON sqlc.arg(kind)::text = 'collection' AND cl.id = sqlc.arg(id)::uuid
 WHERE p.id IS NOT NULL OR cl.id IS NOT NULL;
 

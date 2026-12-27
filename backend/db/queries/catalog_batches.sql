@@ -124,7 +124,9 @@ WHERE x.batch_id = $1
 ORDER BY x.state, x.piece_no;
 
 -- name: ProductListCount :one
--- The product's Notify me list: everyone, and those not told yet.
-SELECT count(*)::int AS people, count(*) FILTER (WHERE told_at IS NULL)::int AS untold
+-- Who waits for the product: its Notify me list and its sold out sizes (G3), each person once; everyone, and those not
+-- told yet.
+SELECT count(DISTINCT customer_id)::int AS people, count(DISTINCT customer_id) FILTER (WHERE told_at IS NULL)::int AS untold
 FROM commerce.list_joins
-WHERE list_kind = 'product' AND list_id = $1;
+WHERE (list_kind = 'product' AND list_id = sqlc.arg(product_id)::uuid)
+   OR (list_kind = 'variant' AND list_id IN (SELECT id FROM catalog.variants WHERE product_id = sqlc.arg(product_id)::uuid));

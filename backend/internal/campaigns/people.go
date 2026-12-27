@@ -243,7 +243,8 @@ func (s *Service) Sources(ctx context.Context, a Actor, id string) (Sources, err
 		return Sources{}, fmt.Errorf("read notify me lists: %w", err)
 	}
 	for _, l := range lists {
-		if l.Name != "" && l.Agreed > 0 {
+		// A wait for one size (G3) is answered by its own email, never by a campaign.
+		if l.Name != "" && l.Agreed > 0 && l.Kind != "variant" {
 			out.Items = append(out.Items, Source{Kind: l.Kind, Ref: l.ID, Label: labelOf(l.Kind, l.Name), People: int(l.Agreed)})
 		}
 	}

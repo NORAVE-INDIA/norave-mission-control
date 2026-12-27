@@ -6,7 +6,8 @@ const text = z.string().nullish().transform((v) => v ?? "");
 const when = z.string().nullish().transform((v) => v ?? null);
 
 export const joinSchema = z.object({
-  kind: z.enum(["product", "collection"]),
+  // variant: one sold out size, named as the piece and its size (G3).
+  kind: z.enum(["product", "collection", "variant"]),
   id: z.string(),
   name: z.string(),
   slug: text,
@@ -116,7 +117,7 @@ export const choicesSchema = z.object({
     .array(
       z.object({
         id: z.string(),
-        channel: z.enum(["new_batches", "offers", "list", "reviews"]),
+        channel: z.enum(["new_batches", "offers", "list", "reviews", "birthday"]),
         yes: z.boolean(),
         place: z.enum(["account", "welcome", "notify", "signup", "email", "order"]),
         words: z.string(),
@@ -166,7 +167,7 @@ export const accountCountsSchema = z.object({ total: z.number(), today: z.number
 export const signedOutSchema = z.object({ devices: z.number() });
 
 export const listRowSchema = z.object({
-  kind: z.enum(["product", "collection", "batch"]),
+  kind: z.enum(["product", "collection", "variant", "batch"]),
   id: z.string(),
   name: z.string(),
   slug: text,

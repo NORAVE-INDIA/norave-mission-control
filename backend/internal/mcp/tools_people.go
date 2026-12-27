@@ -27,7 +27,7 @@ var getPeopleCard = Card{
 	Input: object(nil, map[string]any{
 		"id":      text("One person's id from the list.", 36),
 		"visit":   text("A visit's id, to find who made it.", 36),
-		"list":    text("Only people on this list, as get_lists gives it: product:<id>, collection:<id> or batch:every.", 50),
+		"list":    text("Only people on this list, as get_lists gives it: product:<id>, collection:<id>, variant:<id> or batch:every.", 50),
 		"account": map[string]any{"type": "string", "enum": []string{"yes", "no"}, "description": "yes: only people with an account; no: only people on a list without one."},
 		"q":       text("Words to find a person by.", 100),
 		"from":    text("Joined on or after this day, like 2026-12-01 (IST).", 10),
@@ -215,13 +215,13 @@ func upperFirst(s string) string {
 
 var getListsCard = Card{
 	Name: "get_lists", Title: "Read the lists", Part: "People", Kind: Read, Perm: auth.PermPeopleView,
-	Does:    "Lists the notify me lists (each product and collection, and every new batch) with how many joined, today, this week and not yet told, or one list's joins by day.",
-	When:    "Without list for all of them; list (product:<id>, collection:<id> or batch:every) with from and to for its joins by day.",
+	Does:    "Lists the notify me lists (each product, collection and sold out size, and every new batch) with how many joined, today, this week and not yet told, or one list's joins by day.",
+	When:    "Without list for all of them; list (product:<id>, collection:<id>, variant:<id> or batch:every) with from and to for its joins by day.",
 	Returns: "the lists, or one list's name, total and joins per day.",
 	Next:    "get_people list shows who joined; mark_list_told once they were told.",
 	Screen:  "Lists.",
 	Input: object(nil, map[string]any{
-		"list": text("One list, as the lists give it: product:<id>, collection:<id> or batch:every.", 50),
+		"list": text("One list, as the lists give it: product:<id>, collection:<id>, variant:<id> or batch:every.", 50),
 		"from": text("First day, like 2026-12-01 (IST).", 10),
 		"to":   text("Last day (IST).", 10),
 	}),
@@ -244,13 +244,13 @@ var getListsCard = Card{
 	},
 }
 
-// listArg reads product:<id>, collection:<id> or batch:every into the route's two parts.
+// listArg reads product:<id>, collection:<id>, variant:<id> or batch:every into the route's two parts.
 func listArg(args map[string]any) (string, string, error) {
 	kind, id, _ := strings.Cut(strings.ToLower(trimmed(args, "list")), ":")
-	if (kind == "batch" && id == "every") || ((kind == "product" || kind == "collection") && uuidShape.MatchString(id)) {
+	if (kind == "batch" && id == "every") || ((kind == "product" || kind == "collection" || kind == "variant") && uuidShape.MatchString(id)) {
 		return kind, id, nil
 	}
-	return "", "", plainError("list is product:<id>, collection:<id> or batch:every, as get_lists gives it.")
+	return "", "", plainError("list is product:<id>, collection:<id>, variant:<id> (one sold out size) or batch:every, as get_lists gives it.")
 }
 
 // listRow is what marking a list told needs from the lists.
@@ -263,12 +263,12 @@ type listRow struct {
 
 var markListToldCard = Card{
 	Name: "mark_list_told", Title: "Mark a list as told", Part: "People", Kind: Confirm, Perm: auth.PermPeopleManage,
-	Does:    "Marks everyone on a product's or collection's list who was not told yet as told, so only people who join later count as waiting.",
+	Does:    "Marks everyone on a product's, collection's or size's list who was not told yet as told, so only people who join later count as waiting. The Back in stock journey then writes to none of them.",
 	When:    "Only after the person told them (for example the piece is back and they were written to). Every new batch has no told date.",
 	Returns: "how many people were marked.",
 	Next:    "get_lists shows the list again.",
 	Screen:  "Lists, the list, Mark as told.",
-	Input:   object([]string{"list"}, map[string]any{"list": text("The list, as get_lists gives it: product:<id> or collection:<id>.", 50)}),
+	Input:   object([]string{"list"}, map[string]any{"list": text("The list, as get_lists gives it: product:<id>, collection:<id> or variant:<id>.", 50)}),
 	Covers:  []string{"GET /lists", "POST /lists/{kind}/{id}/told"},
 	Preview: func(ctx context.Context, s *Server, args map[string]any) (string, error) {
 		kind, id, err := listArg(args)

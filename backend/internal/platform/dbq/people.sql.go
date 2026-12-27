@@ -290,9 +290,10 @@ func (q *Queries) PeopleByVisits(ctx context.Context, ids []string) ([]PeopleByV
 
 const peopleChoices = `-- name: PeopleChoices :many
 SELECT k.id::text AS id, k.channel::text AS channel, k.yes::boolean AS yes, k.place::text AS place, k.words::text AS words, k.at,
-       COALESCE(p.name, cl.name, '')::text AS list_name
+       concat_ws(', ', COALESCE(p.name, cl.name), NULLIF(v.size, ''), NULLIF(v.colour, ''))::text AS list_name
 FROM commerce.consents k
-LEFT JOIN catalog.products p ON k.list_kind = 'product' AND p.id = k.list_id
+LEFT JOIN catalog.variants v ON k.list_kind = 'variant' AND v.id = k.list_id
+LEFT JOIN catalog.products p ON p.id = CASE k.list_kind WHEN 'product' THEN k.list_id WHEN 'variant' THEN v.product_id END
 LEFT JOIN catalog.collections cl ON k.list_kind = 'collection' AND cl.id = k.list_id
 WHERE k.customer_id = $1::uuid
 ORDER BY k.at DESC, k.id DESC
@@ -310,7 +311,7 @@ type PeopleChoicesRow struct {
 }
 
 // Phase 6a: a person's choice record, newest first: each yes and no with the words shown, where and when, and the
-// product or collection a Notify me yes was for.
+// product, collection or size a Notify me yes was for.
 func (q *Queries) PeopleChoices(ctx context.Context, id string) ([]PeopleChoicesRow, error) {
 	rows, err := q.db.Query(ctx, peopleChoices, id)
 	if err != nil {
@@ -491,10 +492,11 @@ func (q *Queries) PeopleGet(ctx context.Context, id string) (PeopleGetRow, error
 
 const peopleJoins = `-- name: PeopleJoins :many
 SELECT j.customer_id::text AS customer_id, j.list_kind::text AS list_kind, j.list_id::text AS list_id,
-       COALESCE(p.name, cl.name, '')::text AS name, COALESCE(p.slug, cl.slug, '')::text AS slug,
+       concat_ws(', ', COALESCE(p.name, cl.name), NULLIF(v.size, ''), NULLIF(v.colour, ''))::text AS name, COALESCE(p.slug, cl.slug, '')::text AS slug,
        j.joined_at, j.told_at
 FROM commerce.list_joins j
-LEFT JOIN catalog.products p ON j.list_kind = 'product' AND p.id = j.list_id
+LEFT JOIN catalog.variants v ON j.list_kind = 'variant' AND v.id = j.list_id
+LEFT JOIN catalog.products p ON p.id = CASE j.list_kind WHEN 'product' THEN j.list_id WHEN 'variant' THEN v.product_id END
 LEFT JOIN catalog.collections cl ON j.list_kind = 'collection' AND cl.id = j.list_id
 WHERE j.customer_id = ANY($1::uuid[])
 ORDER BY j.joined_at DESC, j.id DESC
@@ -510,7 +512,8 @@ type PeopleJoinsRow struct {
 	ToldAt     pgtype.Timestamptz `json:"told_at"`
 }
 
-// The lists of some people, newest first, with the name and address word of the product or collection.
+// The lists of some people, newest first, with the name and address word of the product or collection; a wait for a
+// sold out size (G3) is named as the piece and its size.
 func (q *Queries) PeopleJoins(ctx context.Context, ids []string) ([]PeopleJoinsRow, error) {
 	rows, err := q.db.Query(ctx, peopleJoins, ids)
 	if err != nil {
@@ -759,9 +762,10 @@ func (q *Queries) PeopleListExport(ctx context.Context, arg PeopleListExportPara
 }
 
 const peopleListName = `-- name: PeopleListName :one
-SELECT COALESCE(p.name, cl.name)::text AS name
+SELECT concat_ws(', ', COALESCE(p.name, cl.name), NULLIF(v.size, ''), NULLIF(v.colour, ''))::text AS name
 FROM (SELECT 1) one
-LEFT JOIN catalog.products p ON $1::text = 'product' AND p.id = $2::uuid
+LEFT JOIN catalog.variants v ON $1::text = 'variant' AND v.id = $2::uuid
+LEFT JOIN catalog.products p ON p.id = CASE $1::text WHEN 'product' THEN $2::uuid WHEN 'variant' THEN v.product_id END
 LEFT JOIN catalog.collections cl ON $1::text = 'collection' AND cl.id = $2::uuid
 WHERE p.id IS NOT NULL OR cl.id IS NOT NULL
 `
@@ -771,7 +775,7 @@ type PeopleListNameParams struct {
 	ID   string `json:"id"`
 }
 
-// The name of a product or collection, whether it still has people on it or not. No row means it does not exist.
+// The name of a product, collection or size, whether it still has people on it or not. No row means it does not exist.
 func (q *Queries) PeopleListName(ctx context.Context, arg PeopleListNameParams) (string, error) {
 	row := q.db.QueryRow(ctx, peopleListName, arg.Kind, arg.ID)
 	var name string
@@ -793,10 +797,11 @@ WITH j AS (
   JOIN commerce.customers c ON c.id = j.customer_id AND c.anonymised_at IS NULL
   GROUP BY j.list_kind, j.list_id
 )
-SELECT j.list_kind::text AS kind, j.list_id::text AS id, COALESCE(p.name, cl.name, '')::text AS name, COALESCE(p.slug, cl.slug, '')::text AS slug,
+SELECT j.list_kind::text AS kind, j.list_id::text AS id, concat_ws(', ', COALESCE(p.name, cl.name), NULLIF(v.size, ''), NULLIF(v.colour, ''))::text AS name, COALESCE(p.slug, cl.slug, '')::text AS slug,
        j.people, j.agreed, j.today, j.week, j.untold, j.last_told_at AS last_told_at
 FROM j
-LEFT JOIN catalog.products p ON j.list_kind = 'product' AND p.id = j.list_id
+LEFT JOIN catalog.variants v ON j.list_kind = 'variant' AND v.id = j.list_id
+LEFT JOIN catalog.products p ON p.id = CASE j.list_kind WHEN 'product' THEN j.list_id WHEN 'variant' THEN v.product_id END
 LEFT JOIN catalog.collections cl ON j.list_kind = 'collection' AND cl.id = j.list_id
 ORDER BY j.today DESC, j.week DESC, j.people DESC, 3
 `
@@ -819,7 +824,7 @@ type PeopleListsRow struct {
 	LastToldAt interface{} `json:"last_told_at"`
 }
 
-// One row per product or collection that has people on it.
+// One row per product, collection or sold out size that has people on it.
 func (q *Queries) PeopleLists(ctx context.Context, arg PeopleListsParams) ([]PeopleListsRow, error) {
 	rows, err := q.db.Query(ctx, peopleLists, arg.TodayFrom, arg.WeekFrom)
 	if err != nil {

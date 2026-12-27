@@ -620,7 +620,7 @@ func withHome(base map[string]any, home map[string]any) map[string]any {
 }
 
 func changedFields(a, b map[string]any) []string {
-	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown", "notice_text", "notice_allow", "notice_day", "notify_button", "notify_line", "notify_done", "nav", "brand_name", "brand_tagline", "contact_email", "contact_phone", "contact_hours", "contact_questions", "font_heading", "font_body", "theme_greys", "theme_accent", "seo_title", "seo_template", "seo_description", "mode_state", "mode_title", "mode_body", "design", "redirects", "pages_home", "pages_media", "pages_list"}
+	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown", "notice_text", "notice_allow", "notice_day", "notify_button", "notify_line", "notify_done", "notify_size_button", "notify_size_line", "notify_size_done", "nav", "brand_name", "brand_tagline", "contact_email", "contact_phone", "contact_hours", "contact_questions", "font_heading", "font_body", "theme_greys", "theme_accent", "seo_title", "seo_template", "seo_description", "mode_state", "mode_title", "mode_body", "design", "redirects", "pages_home", "pages_media", "pages_list"}
 	keys = append(keys, checkoutKeys...)
 	keys = append(keys, frameKeys...)
 	keys = append(keys, appKeys()...)

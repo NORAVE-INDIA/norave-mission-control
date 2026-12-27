@@ -37,13 +37,13 @@ export type Announcement = z.infer<typeof announcementSchema>;
 export const noticeSchema = z.object({ text: z.string().default(""), allow: z.string().default(""), day: z.string().default("") });
 export type Notice = z.infer<typeof noticeSchema>;
 
-/** The Notify me words (S7e). Empty words mean the store's own defaults. */
-export const notifySchema = z.object({ button: z.string().default(""), line: z.string().default(""), done: z.string().default("") });
+/** The Notify me words (S7e), and the same three for a sold out size (G3). Empty words mean the store's own defaults. */
+const word = z.string().default("");
+export const notifySchema = z.object({ button: word, line: word, done: word, size_button: word, size_line: word, size_done: word });
 export type Notify = z.infer<typeof notifySchema>;
 
 /** The checkout words: the line under the title, the three reassurances beside Pay and the closing line. Empty
  * words mean the store's own defaults. */
-const word = z.string().default("");
 export const checkoutSchema = z.object({
   lede: word,
   note1_title: word,
@@ -220,7 +220,7 @@ export const siteDefaultsSchema = z.object({
   brand: z.object({ name: z.string(), tagline: z.string() }),
   announcement: z.string(),
   notice: z.object({ text: z.string(), allow: z.string(), day: z.string() }),
-  notify: z.object({ button: z.string(), line: z.string(), done: z.string() }),
+  notify: notifySchema,
   checkout: z.object({
     lede: z.string(), note1_title: z.string(), note1_line: z.string(), note2_title: z.string(), note2_line: z.string(),
     note3_title: z.string(), note3_line: z.string(), pay_line: z.string(), gift_line: z.string(), closing: z.string(),
@@ -241,7 +241,7 @@ export const siteSchema = z.object({
   footer: footerSchema.default({ note: "", social: [], columns: [] }),
   announcement: announcementSchema.default({ text: "", href: "", on: false }),
   notice: noticeSchema.default({ text: "", allow: "", day: "" }),
-  notify: notifySchema.default({ button: "", line: "", done: "" }),
+  notify: notifySchema.default({ button: "", line: "", done: "", size_button: "", size_line: "", size_done: "" }),
   checkout: checkoutSchema.default(checkoutSchema.parse({})),
   brand: brandSchema.default({ name: "", tagline: "" }),
   redirects: redirectsSchema,

@@ -245,7 +245,7 @@ func (s *Service) GetBatch(ctx context.Context, id string) (BatchDetail, error) 
 			HeldAt: n.HeldAt.UTC(), FreedAt: utc(n.FreedAt),
 		})
 	}
-	list, err := s.q.ProductListCount(ctx, &r.ProductID)
+	list, err := s.q.ProductListCount(ctx, r.ProductID)
 	if err != nil {
 		return BatchDetail{}, fmt.Errorf("read the product list: %w", err)
 	}

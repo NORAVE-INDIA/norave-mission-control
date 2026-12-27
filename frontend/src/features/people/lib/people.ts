@@ -109,8 +109,9 @@ export function pictureOf(a: Pick<Account, "about" | "photo_url">, ownPhoto: str
 export const ACCOUNT_ACTIONS_REFUSED = "Only owners and admins sign a shopper out or block them.";
 
 /** The kind of list in a word. */
-export function kindLabel(kind: "product" | "collection" | "batch"): string {
+export function kindLabel(kind: "product" | "collection" | "variant" | "batch"): string {
   if (kind === "batch") return "Everyone who asked to hear of every batch";
+  if (kind === "variant") return "Sold out size";
   return kind === "collection" ? "Collection" : "Product";
 }
 

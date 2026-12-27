@@ -28,6 +28,7 @@ describe("people words and addresses", () => {
     expect(whoText({ phone: "", email: "a@b.c" })).toBe("a@b.c");
     expect(whoText({ phone: "", email: "" })).toBe("No details");
     expect(kindLabel("collection")).toBe("Collection");
+    expect(kindLabel("variant")).toBe("Sold out size");
     expect(toldText(null)).toBe("Not told yet");
     expect(toldText("2026-11-12T10:00:00Z")).toBe("Told 12 Nov 2026");
     expect(untoldText(0)).toBe("Everyone is told");

@@ -871,9 +871,10 @@ WITH j AS (
   GROUP BY j.list_kind, j.list_id, 3
 )
 SELECT (j.list_id::text || '-' || to_char(j.day, 'YYYYMMDD') || '-' || j.people)::text AS item_key, (j.list_kind || ':' || j.list_id::text)::text AS row_id,
-       COALESCE(p.name, cl.name, '')::text AS name, j.people, j.at::timestamptz AS at
+       concat_ws(', ', COALESCE(p.name, cl.name), NULLIF(v.size, ''), NULLIF(v.colour, ''))::text AS name, j.people, j.at::timestamptz AS at
 FROM j
-LEFT JOIN catalog.products p ON j.list_kind = 'product' AND p.id = j.list_id
+LEFT JOIN catalog.variants v ON j.list_kind = 'variant' AND v.id = j.list_id
+LEFT JOIN catalog.products p ON p.id = CASE j.list_kind WHEN 'product' THEN j.list_id WHEN 'variant' THEN v.product_id END
 LEFT JOIN catalog.collections cl ON j.list_kind = 'collection' AND cl.id = j.list_id
 WHERE NOT EXISTS (SELECT 1 FROM admin.news_seen s
                   WHERE s.staff_id = $1::uuid AND s.kind = 'list_joins'

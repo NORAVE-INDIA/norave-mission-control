@@ -1,7 +1,7 @@
 "use client";
 
 import { MarkAllSeen, NewsElsewhere, RowDot } from "@/features/news/components/news-bits";
-import { BellRing, CircleCheck, Download, Layers, ListChecks, Package, type LucideIcon } from "lucide-react";
+import { BellRing, CircleCheck, Download, Layers, ListChecks, Package, Ruler, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
@@ -17,7 +17,7 @@ import type { ListRow } from "../api/schemas";
 import { kindLabel, listValue, toldText, untoldText } from "../lib/people";
 import { ListSheet } from "./list-sheet";
 
-const KIND_ICONS: Record<ListRow["kind"], LucideIcon> = { product: Package, collection: Layers, batch: BellRing };
+const KIND_ICONS: Record<ListRow["kind"], LucideIcon> = { product: Package, collection: Layers, variant: Ruler, batch: BellRing };
 
 function Name({ list }: { list: ListRow }) {
   return (
@@ -61,7 +61,7 @@ function Told({ list }: { list: ListRow }) {
 
 const num = (n: number) => <span className="text-sm tabular-nums">{n.toLocaleString("en-IN")}</span>;
 
-/** The Lists page: one row per product or collection with people on it, and how many joined lately. */
+/** The Lists page: one row per product, collection or sold out size with people on it, and how many joined lately. */
 export function ListsView() {
   const lists = useLists();
   const [open, setOpen] = useState<string | null>(null);
@@ -89,7 +89,7 @@ export function ListsView() {
 
   return (
     <>
-      <PageHeader title="Lists" description="One list for every product or collection that is not open yet, and one for everyone who asked to hear of every new batch. Open one to see joins per day, download it or mark it as told." action={<MarkAllSeen tab="/lists" />} />
+      <PageHeader title="Lists" description="One list for every product or collection that is not open yet, one for every sold out size people wait for, and one for everyone who asked to hear of every new batch. Open one to see joins per day, download it or mark it as told." action={<MarkAllSeen tab="/lists" />} />
       {all ? <NewsElsewhere tab="/lists" shown={shown.map(listValue)} onOpen={setOpen} /> : null}
       {lists.isPending ? (
         <div className="border border-border">
@@ -99,7 +99,7 @@ export function ListsView() {
         <LoadFailed icon={ListChecks} title="The lists did not load" error={lists.error} onRetry={() => void lists.refetch()} />
       ) : rows.length === 0 ? (
         <div className="border border-border">
-          <EmptyState icon={ListChecks} title="No list has people yet" text="A list appears here when the first person joins it from a product that is not open yet." />
+          <EmptyState icon={ListChecks} title="No list has people yet" text="A list appears here when the first person joins it from a product that is not open yet or a size that is sold out." />
         </div>
       ) : (
         <div className="border border-border">

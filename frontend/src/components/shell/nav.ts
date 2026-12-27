@@ -201,7 +201,7 @@ export const NAV: NavGroup[] = [
         // The tabs (15e, 15f), so the search bar opens straight at them (15h).
         parts: [
           { title: "Calendar", id: "calendar", href: "/campaigns?tab=calendar", keywords: ["campaign calendar", "google calendar", "month"] },
-          { title: "Journeys", id: "journeys", href: "/campaigns?tab=journeys", keywords: ["automatic emails", "abandoned checkout", "win back", "back in size", "batch opening"] },
+          { title: "Journeys", id: "journeys", href: "/campaigns?tab=journeys", keywords: ["automatic emails", "abandoned checkout", "win back", "back in size", "back in stock", "price drop", "birthday", "batch opening"] },
         ],
       },
     ],

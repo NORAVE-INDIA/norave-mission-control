@@ -90,7 +90,7 @@ func listRef(kind, id string) error {
 	if isBatch(kind, id) {
 		return nil
 	}
-	if (kind != "product" && kind != "collection") || !uuidRe.MatchString(id) {
+	if (kind != "product" && kind != "collection" && kind != "variant") || !uuidRe.MatchString(id) {
 		return notFound("LIST_NOT_FOUND", "That list is not here.")
 	}
 	return nil
@@ -192,13 +192,16 @@ func nameOrFallback(name, kind string) string {
 	if name != "" {
 		return name
 	}
-	if kind == "collection" {
+	switch kind {
+	case "collection":
 		return "A removed collection"
+	case "variant":
+		return "A removed size"
 	}
 	return "A removed product"
 }
 
-// listName is the name of a list, or 404 when the product or collection does not exist.
+// listName is the name of a list, or 404 when the product, collection or size does not exist.
 func (s *Service) listName(ctx context.Context, q *dbq.Queries, kind, id string) (string, error) {
 	if isBatch(kind, id) {
 		return nameBatch, nil

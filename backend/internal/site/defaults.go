@@ -74,6 +74,10 @@ var SiteDefaults = Defaults{
 		Button: "Tell me when it opens",
 		Line:   "We use this only to tell you when it opens. Nothing else, and we remove it whenever you ask. You must be 18 or older. [How we keep your details](/pages/privacy).",
 		Done:   "You are on the list. We will tell you when it opens.",
+
+		SizeButton: "Tell me when it is back",
+		SizeLine:   "We use this only to tell you when it is back. Nothing else, and we remove it whenever you ask. You must be 18 or older. [How we keep your details](/pages/privacy).",
+		SizeDone:   "You are on the list. We will tell you when it is back.",
 	},
 	Checkout: Checkout{
 		Lede:       "Three short steps, then your pieces are reserved in your name.",
