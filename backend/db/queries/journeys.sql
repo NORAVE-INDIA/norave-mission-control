@@ -3,7 +3,7 @@
 -- name: Journeys :many
 SELECT kind, is_on, on_since, wait_hours, subject, body, button_label, button_path, updated_by_name, updated_at
 FROM content.journeys
-ORDER BY array_position(ARRAY['batch_opening', 'back_in_size', 'back_in_stock', 'saved_less', 'birthday', 'checkout_left', 'win_back', 'review_request'], kind);
+ORDER BY array_position(ARRAY['batch_opening', 'back_in_size', 'back_in_stock', 'saved_less', 'birthday', 'welcome', 'checkout_left', 'win_back', 'review_request'], kind);
 
 -- name: LockJourney :one
 SELECT kind, is_on, on_since, wait_hours, subject, body, button_label, button_path, updated_by_name, updated_at
@@ -212,6 +212,19 @@ WHERE c.anonymised_at IS NULL AND c.email IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM content.journey_emails j
                   WHERE j.customer_id = c.id AND j.kind = 'birthday' AND j.handed_at > now() - interval '300 days')
 ORDER BY c.id
+LIMIT 200;
+
+-- name: JourneyWelcomesDue :many
+-- G5: people who made an account at least the wait ago (and not more than two days past it), since the journey was
+-- switched on, who said yes to offers. Once a person, ever.
+SELECT c.id::text AS customer_id
+FROM commerce.customers c
+WHERE c.signed_up_at >= sqlc.arg(on_since)::timestamptz
+  AND c.signed_up_at <= now() - make_interval(hours => sqlc.arg(wait_hours)::int)
+  AND c.signed_up_at > now() - make_interval(hours => sqlc.arg(wait_hours)::int) - interval '2 days'
+  AND c.anonymised_at IS NULL AND c.sign_in_blocked_at IS NULL AND c.email IS NOT NULL AND c.offers_ok
+  AND NOT EXISTS (SELECT 1 FROM content.journey_emails j WHERE j.customer_id = c.id AND j.kind = 'welcome')
+ORDER BY c.signed_up_at, c.id
 LIMIT 200;
 
 -- name: InsertJourneyEmail :execrows

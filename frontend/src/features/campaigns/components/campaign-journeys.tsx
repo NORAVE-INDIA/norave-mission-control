@@ -127,7 +127,7 @@ const JourneyCard = memo(function JourneyCard({ j, canEdit, canSwitch, busy, act
 export function JourneysSkeleton() {
   return (
     <ul aria-busy aria-label="Loading" className={GRID}>
-      {Array.from({ length: 8 }, (_, i) => (
+      {Array.from({ length: 9 }, (_, i) => (
         <li key={i} className="grid gap-3 border border-border p-4">
           <Skeleton className={cn("h-5", skeletonWidth(i))} />
           {[0, 1, 2, 3].map((k) => (
@@ -218,7 +218,7 @@ export function CampaignJourneys() {
   return (
     <div className="flex flex-col gap-4">
       <p className="max-w-prose text-sm text-pretty text-muted-foreground">
-        These emails go on their own once switched on. A person gets each one at most once for each batch, each time they asked to be told, each unpaid order, each time away, each delivered order or each birthday.
+        These emails go on their own once switched on. A person gets each one at most once for each batch, each time they asked to be told, each unpaid order, each time away, each delivered order or each birthday, and one welcome.
       </p>
       {limits ? <p className="text-sm text-muted-foreground">{limits}</p> : null}
       {wait.error ? (

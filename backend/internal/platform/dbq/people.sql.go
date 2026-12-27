@@ -12,6 +12,64 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const listsByPhone = `-- name: ListsByPhone :many
+SELECT j.list_kind::text AS kind, j.list_id::text AS id, concat_ws(', ', p.name, NULLIF(v.size, ''), NULLIF(v.colour, ''))::text AS name,
+       count(DISTINCT j.id)::int AS people, greatest(max(j.joined_at), max(came.at), max(b.opened_at))::timestamptz AS since
+FROM commerce.list_joins j
+JOIN commerce.customers c ON c.id = j.customer_id AND c.anonymised_at IS NULL
+LEFT JOIN catalog.variants v ON j.list_kind = 'variant' AND v.id = j.list_id
+JOIN catalog.products p ON p.id = CASE j.list_kind WHEN 'product' THEN j.list_id WHEN 'variant' THEN v.product_id END
+LEFT JOIN catalog.batches b ON p.sell_state = 'preorder' AND b.product_id = p.id AND b.state = 'open'
+LEFT JOIN LATERAL (
+  SELECT max(m.created_at) AS at FROM catalog.stock_movements m JOIN catalog.variants mv ON mv.id = m.variant_id
+  WHERE mv.product_id = p.id AND (v.id IS NULL OR mv.id = v.id) AND m.delta > 0
+) came ON p.sell_state = 'ready'
+WHERE j.told_at IS NULL AND c.email IS NULL AND c.phone IS NOT NULL AND (c.contact_ok OR j.told_ok)
+  -- variants_v3 holds only sizes on sale of a live product.
+  AND EXISTS (SELECT 1 FROM catalog_public.variants_v3 a WHERE a.product_id = p.id AND (v.id IS NULL OR a.id = v.id)
+                AND ((p.sell_state = 'ready' AND a.available > 0) OR b.id IS NOT NULL))
+GROUP BY j.list_kind, j.list_id, p.name, v.size, v.colour
+ORDER BY since DESC, name
+LIMIT 100
+`
+
+type ListsByPhoneRow struct {
+	Kind   string    `json:"kind"`
+	ID     string    `json:"id"`
+	Name   string    `json:"name"`
+	People int32     `json:"people"`
+	Since  time.Time `json:"since"`
+}
+
+// G5: lists of a product or a sold out size that can be bought now (ready stock, or an open batch) and still hold people
+// who agreed to be told but left only a number, so no email reaches them. since is when it last came in, or when the
+// last of them joined if that is later. shortcut: collections have no single moment of coming in, so they are left out.
+func (q *Queries) ListsByPhone(ctx context.Context) ([]ListsByPhoneRow, error) {
+	rows, err := q.db.Query(ctx, listsByPhone)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListsByPhoneRow{}
+	for rows.Next() {
+		var i ListsByPhoneRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.ID,
+			&i.Name,
+			&i.People,
+			&i.Since,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const peopleAccountCounts = `-- name: PeopleAccountCounts :one
 SELECT count(*)::int AS total,
        count(*) FILTER (WHERE c.signed_up_at >= $1::timestamptz)::int AS today

@@ -1,7 +1,7 @@
 "use client";
 
 import { MarkAllSeen, NewsElsewhere, RowDot } from "@/features/news/components/news-bits";
-import { BellRing, CircleCheck, Download, Layers, ListChecks, Package, Ruler, type LucideIcon } from "lucide-react";
+import { BellRing, CircleCheck, Download, Layers, ListChecks, Package, Phone, Ruler, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
@@ -14,7 +14,7 @@ import { useListParams } from "@/features/amazon/lib/use-list-params";
 
 import { useLists } from "../api/hooks";
 import type { ListRow } from "../api/schemas";
-import { kindLabel, listValue, toldText, untoldText } from "../lib/people";
+import { kindLabel, listValue, phoneText, toldText, untoldText } from "../lib/people";
 import { ListSheet } from "./list-sheet";
 
 const KIND_ICONS: Record<ListRow["kind"], LucideIcon> = { product: Package, collection: Layers, variant: Ruler, batch: BellRing };
@@ -43,6 +43,7 @@ function ToldMark({ list }: { list: ListRow }) {
         Download it each time a batch opens
       </span>
     );
+  if (list.by_phone > 0) return <StateMark icon={Phone} tone="bad">{phoneText(list.by_phone)}</StateMark>;
   return list.untold > 0 ? (
     <StateMark icon={BellRing} tone="look">{untoldText(list.untold)}</StateMark>
   ) : (

@@ -168,6 +168,14 @@ func (s *Service) Lists(ctx context.Context) ([]ListRow, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read the every new batch list: %w", err)
 	}
+	waiting, err := s.q.ListsByPhone(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read who waits by phone: %w", err)
+	}
+	byPhone := map[string]int{}
+	for _, w := range waiting {
+		byPhone[w.Kind+w.ID] = int(w.People)
+	}
 	out := make([]ListRow, 0, len(rows)+1)
 	// First, while anyone is on it: everyone on it agreed, and it has no told date (the store keeps none for it).
 	if batch.People > 0 {
@@ -177,6 +185,7 @@ func (s *Service) Lists(ctx context.Context) ([]ListRow, error) {
 		item := ListRow{
 			Kind: r.Kind, ID: r.ID, Name: nameOrFallback(r.Name, r.Kind), Slug: r.Slug,
 			People: int(r.People), Agreed: int(r.Agreed), Today: int(r.Today), Week: int(r.Week), Untold: int(r.Untold),
+			ByPhone: byPhone[r.Kind+r.ID],
 		}
 		if t, ok := r.LastToldAt.(time.Time); ok {
 			u := t.UTC()

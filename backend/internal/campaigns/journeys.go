@@ -32,6 +32,8 @@ const (
 	JourneyBackInStock = "back_in_stock"
 	JourneySavedLess   = "saved_less"
 	JourneyBirthday    = "birthday"
+	// JourneyWelcome greets a person who made an account (G5).
+	JourneyWelcome = "welcome"
 )
 
 // The store's channels a journey email goes out on: who may get it is checked against that yes when it is sent.
@@ -96,6 +98,11 @@ var journeyDefs = []journeyDef{
 		Defaults: EmailInput{Subject: "Happy birthday from NORAVÉ",
 			Body:        "{first_name},\n\nHappy birthday. We hope the day is a good one, spent with the people you like best.\n\nThank you for being with us.",
 			ButtonLabel: "Visit the store", ButtonPath: "/"}},
+	{Kind: JourneyWelcome, Title: "Welcome", When: "Someone makes an account", Who: "That person, if they said yes to offers",
+		Channel: channelOffers, Code: "welcome", CampaignID: "0f1a7c2e-15f0-4a00-8000-000000000009", MinWait: 1, MaxWait: 72,
+		Defaults: EmailInput{Subject: "Welcome to NORAVÉ",
+			Body:        "{first_name},\n\nWelcome to NORAVÉ. Our pieces are made in small batches and finished by hand, to be worn for years.\n\nTake your time and look around. When a question comes up about size or care, the Contact page reaches a person.",
+			ButtonLabel: "See the pieces", ButtonPath: "/shop"}},
 	{Kind: JourneyCheckoutLeft, Title: "Checkout left behind", When: "An order is left unpaid", Who: "That person, if they said yes to offers",
 		Channel: channelOffers, Code: "checkout-reminder", CampaignID: "0f1a7c2e-15f0-4a00-8000-000000000003", MinWait: 1, MaxWait: 72,
 		Defaults: EmailInput{Subject: "Your pieces are still waiting",

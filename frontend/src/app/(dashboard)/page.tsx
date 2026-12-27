@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Unfold } from "@/components/brand/unfold";
+import { JourneysLine } from "@/features/campaigns/components/journeys-line";
 import { BusinessOverview } from "@/features/dashboard/components/business-overview";
 import { DashboardPlate } from "@/features/dashboard/components/dashboard-plate";
 import { LandOnCard } from "@/features/dashboard/components/land-on-card";
@@ -29,7 +30,8 @@ export default function DashboardPage() {
           <StockCard />
           <TeamActivity />
         </div>
-        <div className="mt-4">
+        <div className="mt-4 grid gap-4">
+          <JourneysLine />
           <SystemLine />
         </div>
       </Unfold>

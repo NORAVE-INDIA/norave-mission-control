@@ -95,6 +95,7 @@ export const NAV: NavGroup[] = [
           { title: "Store", id: "store", keywords: ["live", "visits", "funnel", "list joins", "accounts"], permission: "analytics.view" },
           { title: "Visits", id: "visits", keywords: ["hours", "sources", "busiest"], permission: "analytics.view" },
           { title: "Stock and batches", id: "stock-and-batches", keywords: ["batches", "running low", "purchase orders", "barcodes"], permission: "batches.view" },
+          { title: "Helpful emails", id: "helpful-emails", keywords: ["journeys", "automatic emails", "switched off"], permission: "campaigns.view" },
           { title: "System", id: "system", keywords: ["health", "jobs", "backups", "services"] },
         ],
       },
@@ -201,7 +202,7 @@ export const NAV: NavGroup[] = [
         // The tabs (15e, 15f), so the search bar opens straight at them (15h).
         parts: [
           { title: "Calendar", id: "calendar", href: "/campaigns?tab=calendar", keywords: ["campaign calendar", "google calendar", "month"] },
-          { title: "Journeys", id: "journeys", href: "/campaigns?tab=journeys", keywords: ["automatic emails", "abandoned checkout", "win back", "back in size", "back in stock", "price drop", "birthday", "batch opening"] },
+          { title: "Journeys", id: "journeys", href: "/campaigns?tab=journeys", keywords: ["automatic emails", "abandoned checkout", "win back", "back in size", "back in stock", "price drop", "birthday", "welcome email", "batch opening"] },
         ],
       },
     ],

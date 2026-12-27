@@ -19,15 +19,17 @@ import (
 
 // ListRow is one product or collection with people on it.
 type ListRow struct {
-	Kind       string     `json:"kind"`
-	ID         string     `json:"id"`
-	Name       string     `json:"name"`
-	Slug       string     `json:"slug"`
-	People     int        `json:"people"`
-	Agreed     int        `json:"agreed"`
-	Today      int        `json:"today"`
-	Week       int        `json:"week"`
-	Untold     int        `json:"untold"`
+	Kind   string `json:"kind"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Slug   string `json:"slug"`
+	People int    `json:"people"`
+	Agreed int    `json:"agreed"`
+	Today  int    `json:"today"`
+	Week   int    `json:"week"`
+	Untold int    `json:"untold"`
+	// ByPhone is how many untold people left only a number while the piece can be bought now: no email reaches them (G5).
+	ByPhone    int        `json:"by_phone"`
 	LastToldAt *time.Time `json:"last_told_at"`
 }
 

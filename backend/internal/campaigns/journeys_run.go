@@ -43,7 +43,7 @@ func RunJourneys(ctx context.Context, d auth.DB, post StorePost) error {
 	failed := s.callOffPaid(ctx)
 	// Back for your size goes before Batch opening, which leaves out only the people Back for your size reached.
 	// What a person asked for goes before what they did not, as the store sends a person one email a day.
-	for _, kind := range []string{JourneyBackInSize, JourneyBatchOpening, JourneyBackInStock, JourneyBirthday, JourneyReviewRequest, JourneySavedLess, JourneyCheckoutLeft, JourneyWinBack} {
+	for _, kind := range []string{JourneyBackInSize, JourneyBatchOpening, JourneyBackInStock, JourneyBirthday, JourneyWelcome, JourneyReviewRequest, JourneySavedLess, JourneyCheckoutLeft, JourneyWinBack} {
 		r, ok := on[kind]
 		if !ok {
 			continue
@@ -63,6 +63,8 @@ func RunJourneys(ctx context.Context, d auth.DB, post StorePost) error {
 			err = s.runSavedLess(ctx, d, r)
 		case d.Kind == JourneyBirthday:
 			err = s.runBirthdays(ctx, d, r)
+		case d.Kind == JourneyWelcome:
+			err = s.runWelcomes(ctx, d, r)
 		case d.Kind == JourneyCheckoutLeft:
 			err = s.runCheckouts(ctx, d, r)
 		case d.Kind == JourneyWinBack:
@@ -294,6 +296,20 @@ func (s *Service) runBirthdays(ctx context.Context, d journeyDef, r dbq.ContentJ
 	for _, p := range due {
 		who := p.CustomerID
 		failed = errors.Join(failed, s.handJourney(ctx, d, journeyRef(who, ":", p.Year), &who, words, mailList{}, []string{who}))
+	}
+	return failed
+}
+
+// runWelcomes greets a person who made an account and said yes to offers (G5), once ever.
+func (s *Service) runWelcomes(ctx context.Context, d journeyDef, r dbq.ContentJourney) error {
+	due, err := s.q.JourneyWelcomesDue(ctx, dbq.JourneyWelcomesDueParams{WaitHours: r.WaitHours, OnSince: *r.OnSince})
+	if err != nil {
+		return fmt.Errorf("read new accounts: %w", err)
+	}
+	words := wordsOf(d, r)
+	var failed error
+	for _, who := range due {
+		failed = errors.Join(failed, s.handJourney(ctx, d, who, &who, words, mailList{}, []string{who}))
 	}
 	return failed
 }

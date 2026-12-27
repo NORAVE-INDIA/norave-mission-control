@@ -37,6 +37,8 @@ Same as the other lists. Roles with `people.view` see it and its counts. Downloa
 
 On a Ready to ship piece, a sold out size can be tapped and asks "Tell me when it is back". That wait is a list of its own: kind `variant`, the size's id. It is named as the piece, its size and its colour, everywhere a list is named. A piece's own page counts each person once, whether they wait for the piece, one of its sizes or both. Two helpful emails read these lists: Back in stock and Back for your size (`docs/CAMPAIGNS.md`, Journeys).
 
+Someone who left only a number gets no email. Once their piece or size can be bought, the list's row says how many "left only a number", and owners and admins get news (`waiting_by_phone`) until it is marked told (G5).
+
 ## Releasing
 
 Run the store migrations on a database before Mission Control reaches it:

@@ -313,6 +313,9 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// G5: a piece or size can be bought, and people who left only a number still wait to be told. Owners and admins, who
+	// can read the numbers and mark the list told; loud, as nobody else will tell them. Worked out on read.
+	{name: "waiting_by_phone", perm: auth.PermPeopleManage, tab: "/lists", part: "phone", loud: true, read: waitingByPhone},
 	{name: "share_opened", perm: auth.PermCatalogManage, tab: "/share-links", part: "openings", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsShareOpened(ctx, dbq.NewsShareOpenedParams{Since: a.since, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))

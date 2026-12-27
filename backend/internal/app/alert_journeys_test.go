@@ -110,6 +110,19 @@ func TestAlertJourneys(t *testing.T) {
 	mustCode(t, "a size's days", owner.b.get("/v1/lists/variant/"+m+"/days"), 200, "")
 	mustCode(t, "no such size", owner.b.get("/v1/lists/variant/"+randUUID()+"/days"), 404, "LIST_NOT_FOUND")
 
+	// phone left only a number (G5): Lists and the owner's news count them once M can be bought, not while it is sold out.
+	byPhone := func() (bool, bool) {
+		t.Helper()
+		lists := string(owner.b.get("/v1/lists").body)
+		_, row, _ := strings.Cut(lists, `"id":"`+m+`"`)
+		row, _, _ = strings.Cut(row, "}")
+		return strings.Contains(row, `"by_phone":1`), strings.Contains(string(owner.b.get("/v1/news").body), `"variant:`+m+`"`) &&
+			strings.Contains(string(owner.b.get("/v1/news").body), "waiting_by_phone")
+	}
+	if list, news := byPhone(); list || news {
+		t.Errorf("by phone while sold out: list %v, news %v", list, news)
+	}
+
 	// M is there again: one email to the size's list, none for the piece's list (both already had it), nobody by phone.
 	stock(m, 2)
 	calls := run()
@@ -122,6 +135,9 @@ func TestAlertJourneys(t *testing.T) {
 	}
 	if c := run(); len(c) != 0 {
 		t.Errorf("told again: %v", c)
+	}
+	if list, news := byPhone(); !list || !news {
+		t.Errorf("by phone in stock: list %v, news %v", list, news)
 	}
 	// Asked again after being told: a new wait, so a new email with an id of its own.
 	first := e.queryStr(`SELECT id::text FROM content.journey_emails WHERE kind = 'back_in_stock' AND handed_at >= $1::timestamptz ORDER BY handed_at DESC LIMIT 1`, start)
@@ -197,5 +213,27 @@ func TestAlertJourneys(t *testing.T) {
 	}
 	if c := run(); len(c) != 0 {
 		t.Errorf("a second note: %v", c)
+	}
+
+	// Welcome (G5): an account made over an hour ago by someone who said yes to offers, once; not one made just now, nor
+	// one whose person said no.
+	exec(`UPDATE commerce.customers SET signed_up_at = now() - interval '70 minutes', offers_ok = (id = $1::uuid) WHERE id IN ($1::uuid, $2::uuid)`, saver, later)
+	e.exec(`UPDATE content.journeys SET is_on = kind = 'welcome', on_since = now() - interval '2 hours'`)
+	calls = run()
+	if len(calls) != 1 || !strings.Contains(calls[0], `"people":["`+saver+`"]`) || !strings.Contains(calls[0], `"channel":"offers"`) {
+		t.Errorf("welcome: %v", calls)
+	}
+	exec(`UPDATE commerce.customers SET signed_up_at = now(), offers_ok = true WHERE id = $1::uuid`, later)
+	if c := run(); len(c) != 0 {
+		t.Errorf("a second welcome, or one too soon: %v", c)
+	}
+
+	// phone still waits for M, which the open batch lets people reserve: told, it leaves Lists' count and the news.
+	if list, news := byPhone(); !list || !news {
+		t.Errorf("by phone with a batch open: list %v, news %v", list, news)
+	}
+	exec(`UPDATE commerce.list_joins SET told_at = now() WHERE customer_id = $1::uuid`, phone)
+	if list, news := byPhone(); list || news {
+		t.Errorf("by phone once told: list %v, news %v", list, news)
 	}
 }

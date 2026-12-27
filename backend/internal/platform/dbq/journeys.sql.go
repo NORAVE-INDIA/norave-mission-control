@@ -560,6 +560,45 @@ func (q *Queries) JourneyStockDue(ctx context.Context, onSince time.Time) ([]Jou
 	return items, nil
 }
 
+const journeyWelcomesDue = `-- name: JourneyWelcomesDue :many
+SELECT c.id::text AS customer_id
+FROM commerce.customers c
+WHERE c.signed_up_at >= $1::timestamptz
+  AND c.signed_up_at <= now() - make_interval(hours => $2::int)
+  AND c.signed_up_at > now() - make_interval(hours => $2::int) - interval '2 days'
+  AND c.anonymised_at IS NULL AND c.sign_in_blocked_at IS NULL AND c.email IS NOT NULL AND c.offers_ok
+  AND NOT EXISTS (SELECT 1 FROM content.journey_emails j WHERE j.customer_id = c.id AND j.kind = 'welcome')
+ORDER BY c.signed_up_at, c.id
+LIMIT 200
+`
+
+type JourneyWelcomesDueParams struct {
+	OnSince   time.Time `json:"on_since"`
+	WaitHours int32     `json:"wait_hours"`
+}
+
+// G5: people who made an account at least the wait ago (and not more than two days past it), since the journey was
+// switched on, who said yes to offers. Once a person, ever.
+func (q *Queries) JourneyWelcomesDue(ctx context.Context, arg JourneyWelcomesDueParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, journeyWelcomesDue, arg.OnSince, arg.WaitHours)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var customer_id string
+		if err := rows.Scan(&customer_id); err != nil {
+			return nil, err
+		}
+		items = append(items, customer_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const journeyWinBacksDue = `-- name: JourneyWinBacksDue :many
 SELECT DISTINCT ON (c.id) c.id::text AS customer_id, o.id::text AS order_id
 FROM commerce.orders o
@@ -607,7 +646,7 @@ const journeys = `-- name: Journeys :many
 
 SELECT kind, is_on, on_since, wait_hours, subject, body, button_label, button_path, updated_by_name, updated_at
 FROM content.journeys
-ORDER BY array_position(ARRAY['batch_opening', 'back_in_size', 'back_in_stock', 'saved_less', 'birthday', 'checkout_left', 'win_back', 'review_request'], kind)
+ORDER BY array_position(ARRAY['batch_opening', 'back_in_size', 'back_in_stock', 'saved_less', 'birthday', 'welcome', 'checkout_left', 'win_back', 'review_request'], kind)
 `
 
 // Journeys (15f): emails that go on their own. Plan: PHASE-15-CAMPAIGNS-PLAN.md 10.11.

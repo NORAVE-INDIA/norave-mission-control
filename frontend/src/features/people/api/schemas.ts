@@ -176,6 +176,7 @@ export const listRowSchema = z.object({
   today: z.number(),
   week: z.number(),
   untold: z.number(),
+  by_phone: z.number().catch(0),
   last_told_at: when,
 });
 export type ListRow = z.infer<typeof listRowSchema>;

@@ -151,6 +151,29 @@ LEFT JOIN catalog.products p ON p.id = CASE j.list_kind WHEN 'product' THEN j.li
 LEFT JOIN catalog.collections cl ON j.list_kind = 'collection' AND cl.id = j.list_id
 ORDER BY j.today DESC, j.week DESC, j.people DESC, 3;
 
+-- name: ListsByPhone :many
+-- G5: lists of a product or a sold out size that can be bought now (ready stock, or an open batch) and still hold people
+-- who agreed to be told but left only a number, so no email reaches them. since is when it last came in, or when the
+-- last of them joined if that is later. shortcut: collections have no single moment of coming in, so they are left out.
+SELECT j.list_kind::text AS kind, j.list_id::text AS id, concat_ws(', ', p.name, NULLIF(v.size, ''), NULLIF(v.colour, ''))::text AS name,
+       count(DISTINCT j.id)::int AS people, greatest(max(j.joined_at), max(came.at), max(b.opened_at))::timestamptz AS since
+FROM commerce.list_joins j
+JOIN commerce.customers c ON c.id = j.customer_id AND c.anonymised_at IS NULL
+LEFT JOIN catalog.variants v ON j.list_kind = 'variant' AND v.id = j.list_id
+JOIN catalog.products p ON p.id = CASE j.list_kind WHEN 'product' THEN j.list_id WHEN 'variant' THEN v.product_id END
+LEFT JOIN catalog.batches b ON p.sell_state = 'preorder' AND b.product_id = p.id AND b.state = 'open'
+LEFT JOIN LATERAL (
+  SELECT max(m.created_at) AS at FROM catalog.stock_movements m JOIN catalog.variants mv ON mv.id = m.variant_id
+  WHERE mv.product_id = p.id AND (v.id IS NULL OR mv.id = v.id) AND m.delta > 0
+) came ON p.sell_state = 'ready'
+WHERE j.told_at IS NULL AND c.email IS NULL AND c.phone IS NOT NULL AND (c.contact_ok OR j.told_ok)
+  -- variants_v3 holds only sizes on sale of a live product.
+  AND EXISTS (SELECT 1 FROM catalog_public.variants_v3 a WHERE a.product_id = p.id AND (v.id IS NULL OR a.id = v.id)
+                AND ((p.sell_state = 'ready' AND a.available > 0) OR b.id IS NOT NULL))
+GROUP BY j.list_kind, j.list_id, p.name, v.size, v.colour
+ORDER BY since DESC, name
+LIMIT 100;
+
 -- name: PeopleListName :one
 -- The name of a product, collection or size, whether it still has people on it or not. No row means it does not exist.
 SELECT concat_ws(', ', COALESCE(p.name, cl.name), NULLIF(v.size, ''), NULLIF(v.colour, ''))::text AS name

@@ -126,6 +126,11 @@ export function untoldText(n: number): string {
   return n === 1 ? "1 person not told yet" : `${n} people not told yet`;
 }
 
+/** Who still waits for a call or message about a piece that can be bought now, in a sentence. */
+export function phoneText(n: number): string {
+  return n === 1 ? "1 person left only a number" : `${n} people left only a number`;
+}
+
 /** The joins-per-day bar widths against the busiest day, 0 to 100. */
 export function barWidths(days: readonly { joins: number }[]): number[] {
   const top = Math.max(0, ...days.map((d) => d.joins));
