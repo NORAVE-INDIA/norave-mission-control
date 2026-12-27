@@ -154,3 +154,11 @@ UNION
 SELECT k::text AS key FROM unnest(sqlc.arg(keys)::text[]) AS k
 WHERE k LIKE '%/16x9/%' AND EXISTS (SELECT 1 FROM catalog.media_usages mu
     WHERE mu.asset_id = sqlc.arg(asset_id)::uuid AND mu.entity = 'campaign' AND mu.field = 'thumbnail');
+
+-- name: ListHeavyMedia :many
+-- Pictures whose files were made with less encoder effort than now and can be cut again from their master: the ones on
+-- products first. The job that asks runs every half hour over a library of hundreds, so no index.
+SELECT a.id FROM catalog.media_assets a
+WHERE a.status = 'ready' AND a.deleted_at IS NULL AND a.master_key IS NOT NULL
+  AND NOT a.variants @> jsonb_build_array(jsonb_build_object('effort', sqlc.arg(effort)::int))
+ORDER BY EXISTS (SELECT 1 FROM catalog.product_images p WHERE p.asset_id = a.id) DESC, a.created_at DESC, a.id;

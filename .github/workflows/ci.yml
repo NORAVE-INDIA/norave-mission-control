@@ -274,7 +274,9 @@ jobs:
           # The worker job gets the same settings without the sign in secrets it never uses. It keeps the Vault key:
           # the Razorpay payouts check and the order alerts read their keys and email settings from the Vault.
           WORKER_SECRETS=$(echo "$SECRETS" | tr ',' '\n' | grep -vE '^(SESSION_SECRET|TOTP_ENCRYPTION_KEY|STORE_SECRETS_KEY)=' | paste -sd, -)
-          echo "WORKER_ENV_VARS=$ENV_VARS" >> "$GITHUB_ENV"
+          # The worker has 1Gi, half the API's memory, so its Go limit is lower too. The rest is for the photo encoder,
+          # whose memory Go does not count.
+          echo "WORKER_ENV_VARS=${ENV_VARS/GOMEMLIMIT=1600MiB/GOMEMLIMIT=700MiB}" >> "$GITHUB_ENV"
           echo "WORKER_SECRETS=$WORKER_SECRETS" >> "$GITHUB_ENV"
 
       - name: Deploy the worker job
@@ -287,7 +289,7 @@ jobs:
             --service-account "mc-worker-run@$PROJECT.iam.gserviceaccount.com" \
             --set-env-vars "$WORKER_ENV_VARS" \
             --set-secrets "$WORKER_SECRETS" \
-            --cpu 1 --memory 512Mi --max-retries 0 --task-timeout 600s
+            --cpu 1 --memory 1Gi --max-retries 0 --task-timeout 600s
 
       - name: Deploy the website
         if: needs.changes.outputs.frontend == 'true'
@@ -467,7 +469,9 @@ jobs:
           # The worker job gets the same settings without the sign in secrets it never uses. It keeps the Vault key:
           # the Razorpay payouts check and the order alerts read their keys and email settings from the Vault.
           WORKER_SECRETS=$(echo "$SECRETS" | tr ',' '\n' | grep -vE '^(TURNSTILE_SECRET_KEY|SESSION_SECRET|TOTP_ENCRYPTION_KEY|STORE_SECRETS_KEY)=' | paste -sd, -)
-          echo "WORKER_ENV_VARS=$ENV_VARS" >> "$GITHUB_ENV"
+          # The worker has 1Gi, half the API's memory, so its Go limit is lower too. The rest is for the photo encoder,
+          # whose memory Go does not count.
+          echo "WORKER_ENV_VARS=${ENV_VARS/GOMEMLIMIT=1600MiB/GOMEMLIMIT=700MiB}" >> "$GITHUB_ENV"
           echo "WORKER_SECRETS=$WORKER_SECRETS" >> "$GITHUB_ENV"
 
       - name: Deploy the worker job
@@ -479,7 +483,7 @@ jobs:
             --service-account "mc-worker-run@$PROJECT.iam.gserviceaccount.com" \
             --set-env-vars "$WORKER_ENV_VARS" \
             --set-secrets "$WORKER_SECRETS" \
-            --cpu 1 --memory 512Mi --max-retries 0 --task-timeout 600s
+            --cpu 1 --memory 1Gi --max-retries 0 --task-timeout 600s
 
       - name: Deploy the website
         run: |

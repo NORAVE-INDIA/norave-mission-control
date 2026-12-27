@@ -227,7 +227,7 @@ func (s *Service) deleteKeys(ctx context.Context, keys []string) {
 func (s *Service) writeVariants(ctx context.Context, id, tag string, vs []process.Variant, share []byte) ([]VariantInfo, string, error) {
 	infos := make([]VariantInfo, len(vs))
 	for i, v := range vs {
-		infos[i] = VariantInfo{Ratio: v.Ratio, Width: v.Width, Height: v.Height, Key: VariantKey(id, tag, v.Ratio, v.Width), Bytes: len(v.Data)}
+		infos[i] = VariantInfo{Ratio: v.Ratio, Width: v.Width, Height: v.Height, Key: VariantKey(id, tag, v.Ratio, v.Width), Bytes: len(v.Data), Effort: process.WebPEffort}
 	}
 	shareKey := ShareKey(id, tag)
 	g, gctx := errgroup.WithContext(ctx)
