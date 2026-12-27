@@ -584,6 +584,25 @@ func TestOffCentreCropsKeepTheirPixels(t *testing.T) {
 	}
 }
 
+// The library left the encoder's effort unset, which means the least: files were a third larger than they need be.
+func TestEncodeWebPIsNotTheLazyDefault(t *testing.T) {
+	img := ramp(640, 800)
+	encode := func(effort int) []byte {
+		var buf bytes.Buffer
+		if err := webp.Encode(&buf, img, webp.Options{Quality: WebPQuality, Method: effort}); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	got, err := EncodeWebP(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, encode(WebPEffort)) || bytes.Equal(got, encode(0)) {
+		t.Error("photos must be saved with WebPEffort, not the encoder's own default")
+	}
+}
+
 func TestEncodeWebPIgnoresNonZeroOrigin(t *testing.T) {
 	src := ramp(800, 800)
 	sub := src.SubImage(image.Rect(500, 500, 700, 700))

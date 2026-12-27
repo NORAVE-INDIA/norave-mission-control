@@ -98,8 +98,8 @@ func TestTickFollowsTheSharedList(t *testing.T) {
 	if slices.Contains(names, "orphan_check") {
 		t.Error("orphan_check runs with the backup, not the tick")
 	}
-	if names[len(names)-1] != "razorpay_settlements" {
-		t.Error("razorpay_settlements must stay last, so a slow Razorpay holds up nothing")
+	if !slices.Equal(names[len(names)-2:], []string{"razorpay_settlements", "media_lighten"}) {
+		t.Error("razorpay_settlements then media_lighten must stay last, so a slow Razorpay or large photos hold up nothing else")
 	}
 	if _, ok := jobs["orphan_check"]; !ok {
 		t.Error("orphan_check must stay runnable on its own")

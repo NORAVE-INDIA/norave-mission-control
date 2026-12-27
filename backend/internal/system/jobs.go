@@ -96,9 +96,12 @@ var Jobs = []Job{
 	{Name: "store_messages", Title: "Send campaign emails", Every: EveryTick},
 	// What Google Search Console says about the store (R8b). Asked each tick, read once a day.
 	{Name: "google_search", Title: "Read Google search numbers", Every: EveryTick},
-	// Razorpay's payouts and their rows, this month and last (Phase 10). Last, so a slow Razorpay never holds up prices
+	// Razorpay's payouts and their rows, this month and last (Phase 10). Late, so a slow Razorpay never holds up prices
 	// or the calls to the store.
 	{Name: "razorpay_settlements", Title: "Read Razorpay payouts", Every: EveryTick, Loud: true},
+	// Photos saved before 27 Dec 2026 are saved again as lighter files, a few minutes of them per run until none is left.
+	// The very last: decoding large photos takes the most memory, so a run it breaks has already done everything else.
+	{Name: "media_lighten", Title: "Make older photos load faster", Every: EveryTick},
 	// The database backup (14d) runs on GitHub, not in the tick; its read only login may add only its own row, through
 	// admin.note_backup (00085, owner's choice 7 Dec 2026). Loud: a lost backup is lost data.
 	{Name: BackupJob, Title: "Back up the database", Every: EveryBackup, Loud: true},

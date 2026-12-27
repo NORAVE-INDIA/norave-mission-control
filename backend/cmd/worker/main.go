@@ -29,6 +29,8 @@ var jobs = map[string]func(ctx context.Context) error{
 	},
 	"orphan_check":  orphanCheckJob,
 	"media_cleanup": mediaCleanupJob,
+	// media_lighten saves older photos again as lighter files, just as sharp.
+	"media_lighten": mediaLightenJob,
 	"bill_cleanup":  billCleanupJob,
 	// recurring_costs adds the month's expense for each recurring cost whose day has come (11c).
 	"recurring_costs": recurringCostsJob,
