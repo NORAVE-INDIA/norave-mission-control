@@ -18,8 +18,8 @@ import (
 // Variant settings from the upload rules.
 const (
 	WebPQuality = 80
-	// WebPEffort is how hard the encoder looks for a smaller file at that quality (0 to 6). 2 makes files about a third
-	// smaller than 0, just as sharp; 4 saves 3% more for three times the wait (measured 27 Dec 2026).
+	// WebPEffort is how hard the encoder looks for a smaller file at that quality (0 to 6). 2 makes files 13%
+	// smaller than 0, just as sharp; 4 saves 2% more for twice the wait (20 of our photos, 27 Dec 2026).
 	WebPEffort   = 2
 	ShareQuality = 85
 	ShareWidth   = 1200
