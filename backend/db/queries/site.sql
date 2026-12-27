@@ -97,3 +97,12 @@ SELECT EXISTS (SELECT 1 FROM catalog_public.products_v1 WHERE slug = sqlc.arg(sl
                     OR (p.sell_state = 'preorder' AND EXISTS (SELECT 1 FROM catalog_public.batches_v1 b WHERE b.product_id = p.id AND b.taking))))::boolean AS can_buy,
        EXISTS (SELECT 1 FROM catalog_public.products_v1 p JOIN catalog_public.product_cutouts_v1 c ON c.product_id = p.id
                 WHERE p.slug = sqlc.arg(slug)::text)::boolean AS see_through;
+
+-- name: SeasonVersions :many
+-- The season of every version published since a moment, and of the one on the store then (W6).
+SELECT published_at::timestamptz AS at, COALESCE(payload->'season', '{}')::jsonb AS season
+FROM content.site_versions
+WHERE status <> 'draft' AND published_at >= COALESCE(
+  (SELECT max(b.published_at) FROM content.site_versions b WHERE b.status <> 'draft' AND b.published_at <= sqlc.arg(since)::timestamptz),
+  sqlc.arg(since)::timestamptz)
+ORDER BY published_at, version;

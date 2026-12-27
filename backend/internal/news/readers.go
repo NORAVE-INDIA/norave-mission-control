@@ -218,3 +218,14 @@ func siteLinkBroken(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) 
 	}
 	return unseen(ctx, q, a, "site_link_broken", items)
 }
+
+// seasonStays is a look put on by hand and still on the store past its time (W6). Keyed by the look and the year, so it
+// is one item until the look is taken down, and news again another year.
+func seasonStays(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+	look, since, over, err := site.SeasonOverdue(ctx, q, a.now)
+	if err != nil || !over {
+		return []Item{}, err
+	}
+	key := strings.ToLower(strings.ReplaceAll(look, " ", "-")) + since.Format("-2006")
+	return unseen(ctx, q, a, "season_stays", []Item{{Key: key, Row: "season", Line: "The " + look + " look is still on the store. Switch it off when you are ready", At: since}})
+}

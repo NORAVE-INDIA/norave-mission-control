@@ -54,6 +54,7 @@ import { RedirectFields } from "./redirect-fields";
 import { ModeFields } from "./mode-fields";
 import { AppCard, FrameCard, StoreDesignCard } from "./new-store-cards";
 import { SeasonLightsCard, SeasonLookCard, SeasonWordsCard } from "./season-cards";
+import { SeasonResultCard } from "./season-result-card";
 import { SeoFields } from "./seo-fields";
 import { SiteBar } from "./site-bar";
 import { PartTrail, ReadinessList, SiteHub } from "./site-hub";
@@ -561,6 +562,7 @@ export function SiteEditor({ site }: { site: Site }) {
                     </section>
                   ) : null}
                   {show("season") ? <SeasonLookCard {...season} preview={preview} /> : null}
+                  {show("season-result") ? <SeasonResultCard /> : null}
                   {show("season-words") ? <SeasonWordsCard {...season} defaults={site.defaults?.season} /> : null}
                   {show("season-lights") ? <SeasonLightsCard {...season} /> : null}
                   {part === "look" || part === "mode" ? (

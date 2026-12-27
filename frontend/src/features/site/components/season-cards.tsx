@@ -144,7 +144,7 @@ export function SeasonLookCard({ values, errors, disabled, canEdit, onChange, pr
   );
 }
 
-function OutLink({ href, children }: { href: string; children: ReactNode }) {
+export function OutLink({ href, children }: { href: string; children: ReactNode }) {
   return (
     <Link href={href} className="inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline sm:min-h-9">
       {children}

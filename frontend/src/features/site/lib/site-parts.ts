@@ -24,7 +24,7 @@ export const SITE_PARTS = [
   { id: "menu", title: "Menu and footer", text: "The links across the top and at the foot of every page.", sections: ["menu", "footer"], previews: ["top", "footer"] },
   { id: "home", title: "Home page", text: "The words and photograph at the top of the store.", sections: ["home"], previews: ["home"] },
   { id: "look", title: "Look", text: "The fonts and the shade of grey across the store.", sections: ["fonts", "greys"], previews: ["top", "home", "footer"] },
-  { id: "season", title: "Season", text: "The Christmas and New Year look: its dates, its words and where the lights show.", sections: ["season", "season-words", "season-lights"], previews: [] },
+  { id: "season", title: "Season", text: "The Christmas and New Year look: its dates, what it did, its words and where the lights show.", sections: ["season", "season-result", "season-words", "season-lights"], previews: [] },
   { id: "emails", title: "Emails", text: "The words of the emails customers get.", sections: ["emails"], previews: [] },
   { id: "seo", title: "Search results", text: "How the store shows in search engines and when a link is shared.", sections: ["seo"], previews: [] },
   { id: "redirects", title: "Redirects", text: "Old store addresses and where they now lead.", sections: ["redirects"], previews: [] },

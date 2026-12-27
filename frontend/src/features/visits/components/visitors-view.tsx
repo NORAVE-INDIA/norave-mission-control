@@ -1,6 +1,6 @@
 "use client";
 
-import { MonitorSmartphone, SearchCheck, Users } from "lucide-react";
+import { FastForward, LightbulbOff, MonitorSmartphone, PartyPopper, SearchCheck, Users } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
@@ -16,7 +16,7 @@ import { formatClock, formatDateIst } from "@/lib/format";
 
 import { useVisits } from "../api/hooks";
 import type { Visit } from "../api/schemas";
-import { DEVICES, lengthText, parseRange, pickOf, placeText, SOURCES, visitsQuery } from "../lib/visits";
+import { DEEDS, DEVICES, lengthText, parseRange, pickOf, placeText, SOURCES, visitsQuery } from "../lib/visits";
 import { DateRangeField } from "./date-range-field";
 import { RangeFailed } from "./range-failed";
 import { DEVICE_ICONS, DeviceMark, PlaceMark, ReturningMark, SourceCell, sourceIcon, VisitCard } from "./visit-parts";
@@ -37,12 +37,16 @@ function When({ visit }: { visit: Visit }) {
 const SOURCE_CHIPS = SOURCES.map((o) => ({ ...o, icon: sourceIcon(o.value) }));
 const DEVICE_CHIPS = DEVICES.map((o) => ({ ...o, icon: DEVICE_ICONS[o.value] }));
 
+const DEED_ICONS = { lights_off: LightbulbOff, midnight_seen: PartyPopper, midnight_skipped: FastForward } as const;
+const DEED_CHIPS = DEEDS.map((o) => ({ ...o, icon: DEED_ICONS[o.value] }));
+
 export function VisitorsView() {
   const { params, page, size, go } = useListParams();
   const range = parseRange(params);
   const source = pickOf(params.get("source"), SOURCES);
   const device = pickOf(params.get("device"), DEVICES);
-  const list = useVisits(visitsQuery({ ...range, source, device, page, size }));
+  const did = pickOf(params.get("did"), DEEDS);
+  const list = useVisits(visitsQuery({ ...range, source, device, did, page, size }));
   const [open, setOpen] = useState<string | null>(null);
 
   const columns = useMemo<Column<Visit>[]>(
@@ -67,7 +71,7 @@ export function VisitorsView() {
     [],
   );
 
-  const filtered = Boolean(source || device);
+  const filtered = Boolean(source || device || did);
   return (
     <>
       <PageHeader title="Visitors" description="Every visit to the store. Open one to see what the person did." />
@@ -84,6 +88,10 @@ export function VisitorsView() {
           </Link>
         </Reveal>
         <FilterChips label="Which device" allLabel="Any device" allIcon={MonitorSmartphone} options={DEVICE_CHIPS} value={device} onChange={(v) => go({ device: v, page: "" })} />
+        {/* Only while the season's result has narrowed the list, so it is not in the way the rest of the year. */}
+        <Reveal show={did !== ""}>
+          <FilterChips label="What they did" allLabel="Anything" options={DEED_CHIPS} value={did} onChange={(v) => go({ did: v, page: "" })} />
+        </Reveal>
       </div>
       {list.isPending ? (
         <div className="border border-border">
@@ -96,10 +104,10 @@ export function VisitorsView() {
           <EmptyState
             icon={Users}
             title={filtered ? "No visit matches" : "No visits in these days"}
-            text={filtered ? "Try another source or device, or other days." : "Pick other days, or share the store and check back."}
+            text={filtered ? did ? "Nobody did this in these days. Try other days, or every visit." : "Try another source or device, or other days." : "Pick other days, or share the store and check back."}
             action={
               filtered ? (
-                <Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => go({ source: "", device: "", page: "" })}>
+                <Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => go({ source: "", device: "", did: "", page: "" })}>
                   Show every visit
                 </Button>
               ) : undefined
