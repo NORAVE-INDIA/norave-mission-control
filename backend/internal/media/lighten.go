@@ -26,7 +26,7 @@ type LightenResult struct {
 // shortcut: the old files stay in storage for good, also after a later crop or the trash (published pages and emails
 // may show them), clear them if storage ever nears its free limit.
 func (s *Service) Lighten(ctx context.Context, budget time.Duration) (LightenResult, error) {
-	ids, err := s.q.ListOldMedia(ctx, dbq.ListOldMediaParams{Effort: process.WebPEffort, Widest: int32(process.Widths[len(process.Widths)-1])})
+	ids, err := s.q.ListOldMedia(ctx, dbq.ListOldMediaParams{Effort: process.WebPEffort, Widest: int32(process.Widths[len(process.Widths)-1])}) //nolint:gosec // our own list of sizes, 2560 at most
 	if err != nil {
 		return LightenResult{}, fmt.Errorf("list photos to save again: %w", err)
 	}
