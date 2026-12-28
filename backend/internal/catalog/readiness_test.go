@@ -165,3 +165,29 @@ func TestReadinessSmallPhotoForGoogle(t *testing.T) {
 		t.Errorf("only the first photo counts: %v", got)
 	}
 }
+
+func TestReadinessComingSoonNeedsNoSaleFacts(t *testing.T) {
+	// Only pictures and words: enough for Notify me, never enough to sell.
+	p := &Product{SellState: SellNotify, Description: "A boot.", SEODescription: "Boot.", Images: []Image{{AssetID: "a"}}, Variants: []Variant{{Status: "active"}}}
+	for _, i := range Readiness(p) {
+		if i.Level == levelRequired {
+			t.Errorf("%s blocks a coming soon piece", i.Code)
+		}
+		if i.Code == "NO_PRICE" && i.Message != soonPrice {
+			t.Errorf("message: %q", i.Message)
+		}
+	}
+	for _, state := range []string{SellPreorder, SellReady} {
+		p.SellState = state
+		got := codes(Readiness(p))
+		for _, c := range []string{"NO_PRICE", "NO_HSN", "NO_GST_RATE", "NO_LEGAL_MAKER", "NO_LEGAL_QUANTITY", "NO_LEGAL_DATE", "NO_CARE_CONTACT"} {
+			if got[c] != levelRequired {
+				t.Errorf("%s must block %s, got %q", c, state, got[c])
+			}
+		}
+	}
+	p.SellState, p.Images = SellNotify, nil
+	if codes(Readiness(p))["NO_IMAGE"] != levelRequired {
+		t.Error("a coming soon piece still needs a picture")
+	}
+}
