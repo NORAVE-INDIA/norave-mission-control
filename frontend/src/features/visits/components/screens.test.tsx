@@ -123,12 +123,12 @@ describe("Visitors", () => {
   });
 
   it("narrows to one thing people did in the season, from the season's result, and lets go of it", async () => {
-    query = "did=lights_off&from=2026-12-24&to=2026-12-26";
+    query = "did=midnight_seen&from=2026-12-24&to=2026-12-26";
     const { calls } = stubApi([(url) => (url.includes("/v1/analytics/visits?") ? [200, { visits: [], total: 0 }] : undefined)]);
     show(<VisitorsView />);
     expect(await screen.findByText("No visit matches")).toBeInTheDocument();
-    expect(calls.find((c) => c.url.includes("/v1/analytics/visits?"))?.url).toContain("did=lights_off");
-    expect(screen.getByRole("button", { name: "Switched the lights off", pressed: true })).toBeInTheDocument();
+    expect(calls.find((c) => c.url.includes("/v1/analytics/visits?"))?.url).toContain("did=midnight_seen");
+    expect(screen.getByRole("button", { name: "Saw midnight through", pressed: true })).toBeInTheDocument();
     window.history.replaceState(null, "", `/visitors?${query}`);
     await userEvent.click(screen.getByRole("button", { name: "Show every visit" }));
     expect(window.location.search).not.toContain("did=");

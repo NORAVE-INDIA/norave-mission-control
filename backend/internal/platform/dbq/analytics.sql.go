@@ -780,17 +780,15 @@ WITH per AS (
   SELECT v.id, (v.started_at AT TIME ZONE 'Asia/Kolkata')::date AS day,
          COALESCE(bool_or(e.name = 'product_view'), false) AS product,
          COALESCE(bool_or(e.name IN ('list_join', 'bag_add')), false) AS bag,
-         COALESCE(bool_or(e.name = 'lights' AND e.props @> '{"on": false}'), false) AS lights_off,
          COALESCE(bool_or(e.name = 'midnight' AND e.props @> '{"step": "seen"}'), false) AS seen,
          COALESCE(bool_or(e.name = 'midnight' AND e.props @> '{"step": "skipped"}'), false) AS skipped
   FROM analytics.visits v
-  LEFT JOIN analytics.events e ON e.visit_id = v.id AND e.name IN ('product_view', 'list_join', 'bag_add', 'lights', 'midnight')
+  LEFT JOIN analytics.events e ON e.visit_id = v.id AND e.name IN ('product_view', 'list_join', 'bag_add', 'midnight')
   WHERE v.started_at >= $1::timestamptz AND v.started_at < $2::timestamptz
   GROUP BY v.id, day
 )
 SELECT to_char(day, 'YYYY-MM-DD')::text AS day, count(*)::bigint AS visits,
        count(*) FILTER (WHERE product)::bigint AS products, count(*) FILTER (WHERE bag)::bigint AS bags,
-       count(*) FILTER (WHERE lights_off)::bigint AS lights_off,
        count(*) FILTER (WHERE seen)::bigint AS seen, count(*) FILTER (WHERE skipped)::bigint AS skipped
 FROM per
 GROUP BY day
@@ -803,13 +801,12 @@ type SeasonDaysParams struct {
 }
 
 type SeasonDaysRow struct {
-	Day       string `json:"day"`
-	Visits    int64  `json:"visits"`
-	Products  int64  `json:"products"`
-	Bags      int64  `json:"bags"`
-	LightsOff int64  `json:"lights_off"`
-	Seen      int64  `json:"seen"`
-	Skipped   int64  `json:"skipped"`
+	Day      string `json:"day"`
+	Visits   int64  `json:"visits"`
+	Products int64  `json:"products"`
+	Bags     int64  `json:"bags"`
+	Seen     int64  `json:"seen"`
+	Skipped  int64  `json:"skipped"`
 }
 
 // Visits per IST day for the season's result (W6), with what they did in them. The product and bag steps are the
@@ -828,7 +825,6 @@ func (q *Queries) SeasonDays(ctx context.Context, arg SeasonDaysParams) ([]Seaso
 			&i.Visits,
 			&i.Products,
 			&i.Bags,
-			&i.LightsOff,
 			&i.Seen,
 			&i.Skipped,
 		); err != nil {

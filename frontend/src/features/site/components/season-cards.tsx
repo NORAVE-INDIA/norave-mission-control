@@ -1,9 +1,9 @@
 "use client";
 
-import { ArrowUpRight, CalendarCheck, CalendarDays, Lamp, LampDesk, Lightbulb, Monitor, PartyPopper, Smartphone, Sparkles, Store, TreePine, Type, X, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, CalendarCheck, CalendarDays, Lamp, LampDesk, Lightbulb, Mars, Monitor, PartyPopper, Smartphone, Sparkles, Store, TreePine, Type, Venus, X, type LucideIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { useId, useRef, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 
 import { aiFor } from "@/components/shared/ai-words";
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
@@ -40,9 +40,15 @@ const STRENGTHS = [
   { value: "quiet", label: "Quiet", icon: LampDesk, description: "Fewer lights, and nothing travels or follows." },
 ] as const satisfies readonly { value: Season["strength"]; label: string; icon: LucideIcon; description: string }[];
 
+/** Which side a preview opens. */
+const SIDES = [
+  { value: "men", label: "Men's side", icon: Mars },
+  { value: "women", label: "Women's side", icon: Venus },
+] as const;
+
 const PLACES = [
-  { key: "home", label: "Home page", text: "The lit window at the top, when the home page opens with the hat." },
-  { key: "rail", label: "Trending rail", text: "Fairy lights wound round the rail that sway as it turns, with fir at Christmas." },
+  { key: "home", label: "Home page", text: "The lit window at the top, when the home page opens with the hat. Strands of pearls and lamps at the top of the women's page." },
+  { key: "rail", label: "Trending rail", text: "Fairy lights wound round the rail that sway as it turns, with fir at Christmas. Pearls on the women's side." },
   { key: "product", label: "Product page", text: "Light behind the photos, and behind each piece and collection in the shop." },
   { key: "buttons", label: "Buttons", text: "A warm edge on the main buttons and the phone dock, and a light that travels to the bag." },
   { key: "header", label: "Header and ribbon", text: "The ribbon and its bow across the top corner of every page, and a thin line that grows as people read." },
@@ -51,7 +57,7 @@ const PLACES = [
 const PIECE = "/products/";
 const slugOf = (href: string) => (href.startsWith(PIECE) ? href.slice(PIECE.length) : "");
 
-type PreviewProps = Omit<React.ComponentProps<typeof PreviewButton>, "look" | "phone" | "label" | "icon">;
+type PreviewProps = Omit<React.ComponentProps<typeof PreviewButton>, "look" | "women" | "phone" | "label" | "icon">;
 type Props = {
   values: Season;
   errors: BrandErrors;
@@ -73,6 +79,9 @@ const Note = ({ children }: { children: ReactNode }) => <p className="text-sm te
 export function SeasonLookCard({ values, errors, disabled, canEdit, onChange, preview }: Props & { preview: PreviewProps }) {
   const id = useId();
   const { shut, note } = useSeasonRole(canEdit, disabled);
+  const [side, setSide] = useState<(typeof SIDES)[number]["value"]>("men");
+  // With the look kept off her side there is nothing to see there.
+  const open = { ...preview, women: side === "women" && !values.men_only };
   const now = new Date();
   const dateErrors = LOOKS.some((l) => errors[`season.${l.id}.from`] || errors[`season.${l.id}.to`]);
   const noDates = LOOKS.every((l) => !values[l.id].from && !values[l.id].to);
@@ -115,21 +124,27 @@ export function SeasonLookCard({ values, errors, disabled, canEdit, onChange, pr
           <ChoiceToggle label="How strong the lights are" options={STRENGTHS} value={values.strength} disabled={shut} onChange={(strength) => onChange({ ...values, strength })} />
           <div role="alert" className="text-sm text-danger empty:hidden"><Reveal show={Boolean(errors["season.strength"])}>{errors["season.strength"]}</Reveal></div>
         </div>
+        <div className="border-t border-border pt-2">
+          <SwitchRow label="On the women's side too" text="Her pages wear the look in their own way, with pearls, rose ribbons and their own words below. Off, they stay as they are every day." checked={!values.men_only} disabled={shut} onChange={(on) => onChange({ ...values, men_only: !on })} />
+        </div>
         {canEdit ? (
           <div className="grid gap-2 border-t border-border pt-4">
             <p className="text-sm font-medium text-foreground">See it before shoppers do</p>
+            <Reveal show={!values.men_only} className="-mx-1 -mb-2 px-1 pt-1 pb-3">
+              <ChoiceToggle label="Which side to open" options={SIDES} value={side} onChange={setSide} />
+            </Reveal>
             <div className="grid gap-x-8 gap-y-2 @xl:grid-cols-2">
               {LOOKS.map((l) => (
                 <div key={l.id} role="group" aria-label={`Preview ${l.name}`} className="flex items-center gap-2">
                   <p aria-hidden className="w-18 shrink-0 text-sm text-muted-foreground">{l.name}</p>
-                  <PreviewButton {...preview} look={l.id} label="Computer" icon={Monitor} />
-                  <PreviewButton {...preview} look={l.id} phone label="Phone" icon={Smartphone} />
+                  <PreviewButton {...open} look={l.id} label="Computer" icon={Monitor} />
+                  <PreviewButton {...open} look={l.id} phone label="Phone" icon={Smartphone} />
                 </div>
               ))}
               <div role="group" aria-label="Play midnight" className="flex items-center gap-2">
                 <p aria-hidden className="w-18 shrink-0 text-sm text-muted-foreground">Midnight</p>
-                <PreviewButton {...preview} look="midnight" label="Computer" icon={Monitor} />
-                <PreviewButton {...preview} look="midnight" phone label="Phone" icon={Smartphone} />
+                <PreviewButton {...open} look="midnight" label="Computer" icon={Monitor} />
+                <PreviewButton {...open} look="midnight" phone label="Phone" icon={Smartphone} />
               </div>
             </div>
             <Note>Opens the store with your saved changes in that look, whatever the dates say. Midnight opens at Christmas and turns to the New Year a few seconds later. Only you see it.</Note>
@@ -194,17 +209,24 @@ function LookDates({ name, field, value, errors, disabled, onChange }: DatesProp
   );
 }
 
-/** The words of the opening, the closing line and the ribbon while a look runs. */
-export function SeasonWordsCard({ values, errors, disabled, canEdit, defaults, onChange }: Props & { defaults?: Season["words"] }) {
+const WORDS = {
+  words: { id: "season-words", ai: "site.season", icon: Type, title: "Season words", text: "What the top of the home page, the foot of the store and the ribbon say while each look runs. The everyday words come back by themselves." },
+  words_women: { id: "season-words-women", ai: "site.season_women", icon: Venus, title: "Season words on the women's side", text: "The same words for the women's pages: the top of their front page, the foot and the ribbon." },
+} as const;
+
+/** One side's words of the opening, the closing line and the ribbon while a look runs. */
+export function SeasonWordsCard({ side, values, errors, disabled, canEdit, defaults, onChange }: Props & { side: keyof typeof WORDS; defaults?: Season["words"] }) {
+  const { id, ai, icon, title, text } = WORDS[side];
   return (
-    <section id="season-words" aria-labelledby="season-words-title" className="scroll-mt-20 border border-border bg-background">
+    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-20 border border-border bg-background">
       <header className="border-b border-border px-4 py-3 sm:px-5">
-        <h2 id="season-words-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={Type} />Season words</h2>
-        <p className="mt-0.5 text-sm text-muted-foreground">What the top of the home page, the foot of the store and the ribbon say while each look runs. The everyday words come back by themselves.</p>
+        <h2 id={`${id}-title`} className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={icon} />{title}</h2>
+        <p className="mt-0.5 text-sm text-muted-foreground">{text}</p>
       </header>
       <div className="grid gap-6 p-4 sm:p-5">
+        {side === "words_women" ? <Reveal show={values.men_only} className="-mb-6"><div className="pb-6"><Note>The look is kept off the women&apos;s side now, so these words wait.</Note></div></Reveal> : null}
         {LOOKS.map((l) => (
-          <LookWords key={l.id} name={l.name} field={`season.words.${l.id}`} values={values.words[l.id]} defaults={defaults?.[l.id]} errors={errors} disabled={disabled} canEdit={canEdit} onChange={(w) => onChange({ ...values, words: { ...values.words, [l.id]: w } })} />
+          <LookWords key={l.id} name={l.name} field={`season.${side}.${l.id}`} ai={ai} values={values[side][l.id]} defaults={defaults?.[l.id]} errors={errors} disabled={disabled} canEdit={canEdit} onChange={(w) => onChange({ ...values, [side]: { ...values[side], [l.id]: w } })} />
         ))}
         <Note>Leave a box empty to use the words shown faintly inside it. Put * on both sides of a word to slant it. On the ribbon, put / between greetings and it tells them in turn.</Note>
       </div>
@@ -213,13 +235,13 @@ export function SeasonWordsCard({ values, errors, disabled, canEdit, defaults, o
 }
 
 type Words = Season["words"][SeasonLook];
-type WordsProps = { name: string; field: string; values: Words; defaults?: Words; errors: BrandErrors; disabled: boolean; canEdit: boolean; onChange: (next: Words) => void };
+type WordsProps = { name: string; field: string; ai: string; values: Words; defaults?: Words; errors: BrandErrors; disabled: boolean; canEdit: boolean; onChange: (next: Words) => void };
 
-function LookWords({ name, field, values, defaults, errors, disabled, canEdit, onChange }: WordsProps) {
+function LookWords({ name, field, ai, values, defaults, errors, disabled, canEdit, onChange }: WordsProps) {
   const base = useId();
   const set = (k: keyof Words, v: string) => onChange({ ...values, [k]: v });
   const r = restoreFor(defaults, values, set, { canRestore: canEdit, disabled, blankIsDefault: true });
-  const a = aiFor("site.season", values, set, { canEdit, disabled });
+  const a = aiFor(ai, values, set, { canEdit, disabled });
   const line = (k: "headline" | "line" | "closing", label: string) => {
     const id = `${base}-${k}`;
     const error = errors[`${field}.${k}`];
@@ -250,7 +272,7 @@ function LookWords({ name, field, values, defaults, errors, disabled, canEdit, o
   );
 }
 
-/** Where the lights show, the pieces they fall on, midnight and the evening theme. */
+/** Where the lights show, the piece in the window and midnight. The evening theme waits, with the store's theme switch. */
 export function SeasonLightsCard({ values, errors, disabled, canEdit, onChange }: Props) {
   const base = useId();
   const { shut, note } = useSeasonRole(canEdit, disabled);
@@ -267,17 +289,14 @@ export function SeasonLightsCard({ values, errors, disabled, canEdit, onChange }
             <SwitchRow key={p.key} label={p.label} text={p.text} checked={values.where[p.key]} disabled={shut} onChange={(on) => onChange({ ...values, where: { ...values.where, [p.key]: on } })} />
           ))}
         </div>
-        <PiecePick id={`${base}-ledge`} label="Piece in the window" empty="The house hat stands there" hint="A piece needs a see-through photo to stand there." field="season.ledge" value={values.ledge} error={errors["season.ledge"]} disabled={shut} onChange={(ledge) => onChange({ ...values, ledge })} />
+        <PiecePick id={`${base}-ledge`} label="Piece in the window" empty="The house hat stands there" hint="A piece needs a see-through photo to stand there. The women's side has no window." field="season.ledge" value={values.ledge} error={errors["season.ledge"]} disabled={shut} onChange={(ledge) => onChange({ ...values, ledge })} />
         <div className="grid gap-3 border-t border-border pt-2">
-          <SwitchRow label="Midnight on 31 December" text="For anyone on the home page as the year turns: the window's lights go out one by one, the ribbon leaves the hat and the New Year lights come up. Later visitors in the dark store see the new lights brighten once." checked={values.midnight.on} disabled={shut} onChange={(on) => onChange({ ...values, midnight: { ...values.midnight, on } })} />
+          <SwitchRow label="Midnight on 31 December" text="For anyone on the home page as the year turns: the lights go out one by one, the ribbon leaves the hat and the New Year lights come up. Later visitors in the dark store see the new lights brighten once." checked={values.midnight.on} disabled={shut} onChange={(on) => onChange({ ...values, midnight: { ...values.midnight, on } })} />
           <Reveal show={values.midnight.on} className="-mx-1 px-1">
             <div className="pb-1">
               <PiecePick id={`${base}-midnight`} label="Piece the New Year button opens" empty="Opens the home page's own link" hint="Make sure it can be bought or reserved by then." field="season.midnight.product" value={values.midnight.product} error={errors["season.midnight.product"]} disabled={shut} onChange={(product) => onChange({ ...values, midnight: { ...values.midnight, product } })} />
             </div>
           </Reveal>
-        </div>
-        <div className="border-t border-border pt-2">
-          <SwitchRow label="Evening theme for new visitors" text="Someone who never chose light or dark starts in dark while a look runs. Their own choice always wins." checked={values.evening} disabled={shut} onChange={(evening) => onChange({ ...values, evening })} />
         </div>
       </div>
     </section>

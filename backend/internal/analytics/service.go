@@ -164,7 +164,6 @@ type Filter struct {
 
 // deeds are what the visitors list can be narrowed to (W6): the event, and what it must carry.
 var deeds = map[string]struct{ name, props string }{
-	"lights_off":       {"lights", `{"on": false}`},
 	"midnight_seen":    {"midnight", `{"step": "seen"}`},
 	"midnight_skipped": {"midnight", `{"step": "skipped"}`},
 }
@@ -339,7 +338,7 @@ func (s *Service) List(ctx context.Context, f Filter) (VisitList, error) {
 	}
 	deed, known := deeds[f.Did]
 	if f.Did != "" && !known {
-		bad["did"] = "Use lights_off, midnight_seen or midnight_skipped."
+		bad["did"] = "Use midnight_seen or midnight_skipped."
 	}
 	if len(bad) > 0 {
 		return VisitList{}, invalid(bad)

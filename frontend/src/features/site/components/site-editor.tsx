@@ -568,7 +568,8 @@ export function SiteEditor({ site }: { site: Site }) {
                   {show("women-search") ? <WomenSearchCard {...women} pattern={brand.seo.template} /> : null}
                   {show("season") ? <SeasonLookCard {...season} preview={preview} /> : null}
                   {show("season-result") ? <SeasonResultCard /> : null}
-                  {show("season-words") ? <SeasonWordsCard {...season} defaults={site.defaults?.season} /> : null}
+                  {show("season-words") ? <SeasonWordsCard side="words" {...season} defaults={site.defaults?.season} /> : null}
+                  {show("season-words-women") ? <SeasonWordsCard side="words_women" {...season} defaults={site.defaults?.season_women} /> : null}
                   {show("season-lights") ? <SeasonLightsCard {...season} /> : null}
                   {part === "look" || part === "mode" ? (
                     <Link href="/site?part=season" replace={dirty} scroll={false} className="inline-flex min-h-11 items-center gap-2 justify-self-start text-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline sm:min-h-9">

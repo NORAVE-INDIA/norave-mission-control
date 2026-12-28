@@ -1,6 +1,6 @@
 "use client";
 
-import { FastForward, LightbulbOff, MonitorSmartphone, PartyPopper, SearchCheck, Users } from "lucide-react";
+import { FastForward, MonitorSmartphone, PartyPopper, SearchCheck, Users } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
@@ -37,7 +37,7 @@ function When({ visit }: { visit: Visit }) {
 const SOURCE_CHIPS = SOURCES.map((o) => ({ ...o, icon: sourceIcon(o.value) }));
 const DEVICE_CHIPS = DEVICES.map((o) => ({ ...o, icon: DEVICE_ICONS[o.value] }));
 
-const DEED_ICONS = { lights_off: LightbulbOff, midnight_seen: PartyPopper, midnight_skipped: FastForward } as const;
+const DEED_ICONS = { midnight_seen: PartyPopper, midnight_skipped: FastForward } as const;
 const DEED_CHIPS = DEEDS.map((o) => ({ ...o, icon: DEED_ICONS[o.value] }));
 
 export function VisitorsView() {

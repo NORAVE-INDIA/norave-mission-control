@@ -52,7 +52,8 @@ type Defaults struct {
 	Contact      ContactWords         `json:"contact"`
 	App          App                  `json:"app"`
 	Season       SeasonWordSet        `json:"season"` // the words of the Christmas and New Year looks
-	Women        WomenWords           `json:"women"`  // her menu and her words in search results
+	SeasonWomen  SeasonWordSet        `json:"season_women"`
+	Women        WomenWords           `json:"women"` // her menu and her words in search results
 	Home         HomeWords            `json:"home"`
 	Footer       FooterWords          `json:"footer"`
 	SEO          SEOWords             `json:"seo"`
@@ -114,9 +115,10 @@ var SiteDefaults = Defaults{
 		{Question: "Do you charge for delivery?", Answer: "No. Delivery is free on every order."},
 		{Question: "Can I send it as a gift?", Answer: "Yes. At the last step, choose This is a gift and write your note. We print it on a card and leave every price out of the parcel."},
 	}},
-	App:    defaultApp(),
-	Season: seasonWords,
-	Women:  womenWords,
+	App:         defaultApp(),
+	Season:      seasonWords,
+	SeasonWomen: seasonWordsWomen,
+	Women:       womenWords,
 	Home: HomeWords{
 		Eyebrow:  "ESTD 2026",
 		Headline: "Western wear, quietly made.",
