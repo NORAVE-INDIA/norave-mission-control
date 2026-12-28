@@ -109,8 +109,9 @@ export function pictureOf(a: Pick<Account, "about" | "photo_url">, ownPhoto: str
 export const ACCOUNT_ACTIONS_REFUSED = "Only owners and admins sign a shopper out or block them.";
 
 /** The kind of list in a word. */
-export function kindLabel(kind: "product" | "collection" | "batch"): string {
+export function kindLabel(kind: "product" | "collection" | "variant" | "batch"): string {
   if (kind === "batch") return "Everyone who asked to hear of every batch";
+  if (kind === "variant") return "Sold out size";
   return kind === "collection" ? "Collection" : "Product";
 }
 
@@ -123,6 +124,11 @@ export function toldText(told: string | null): string {
 export function untoldText(n: number): string {
   if (n <= 0) return "Everyone is told";
   return n === 1 ? "1 person not told yet" : `${n} people not told yet`;
+}
+
+/** Who still waits for a call or message about a piece that can be bought now, in a sentence. */
+export function phoneText(n: number): string {
+  return n === 1 ? "1 person left only a number" : `${n} people left only a number`;
 }
 
 /** The joins-per-day bar widths against the busiest day, 0 to 100. */

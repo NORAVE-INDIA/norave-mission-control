@@ -90,7 +90,7 @@ func listRef(kind, id string) error {
 	if isBatch(kind, id) {
 		return nil
 	}
-	if (kind != "product" && kind != "collection") || !uuidRe.MatchString(id) {
+	if (kind != "product" && kind != "collection" && kind != "variant") || !uuidRe.MatchString(id) {
 		return notFound("LIST_NOT_FOUND", "That list is not here.")
 	}
 	return nil
@@ -168,6 +168,14 @@ func (s *Service) Lists(ctx context.Context) ([]ListRow, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read the every new batch list: %w", err)
 	}
+	waiting, err := s.q.ListsByPhone(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read who waits by phone: %w", err)
+	}
+	byPhone := map[string]int{}
+	for _, w := range waiting {
+		byPhone[w.Kind+w.ID] = int(w.People)
+	}
 	out := make([]ListRow, 0, len(rows)+1)
 	// First, while anyone is on it: everyone on it agreed, and it has no told date (the store keeps none for it).
 	if batch.People > 0 {
@@ -177,6 +185,7 @@ func (s *Service) Lists(ctx context.Context) ([]ListRow, error) {
 		item := ListRow{
 			Kind: r.Kind, ID: r.ID, Name: nameOrFallback(r.Name, r.Kind), Slug: r.Slug,
 			People: int(r.People), Agreed: int(r.Agreed), Today: int(r.Today), Week: int(r.Week), Untold: int(r.Untold),
+			ByPhone: byPhone[r.Kind+r.ID],
 		}
 		if t, ok := r.LastToldAt.(time.Time); ok {
 			u := t.UTC()
@@ -192,13 +201,16 @@ func nameOrFallback(name, kind string) string {
 	if name != "" {
 		return name
 	}
-	if kind == "collection" {
+	switch kind {
+	case "collection":
 		return "A removed collection"
+	case "variant":
+		return "A removed size"
 	}
 	return "A removed product"
 }
 
-// listName is the name of a list, or 404 when the product or collection does not exist.
+// listName is the name of a list, or 404 when the product, collection or size does not exist.
 func (s *Service) listName(ctx context.Context, q *dbq.Queries, kind, id string) (string, error) {
 	if isBatch(kind, id) {
 		return nameBatch, nil

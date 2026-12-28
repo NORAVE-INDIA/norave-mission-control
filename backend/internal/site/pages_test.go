@@ -173,7 +173,8 @@ func TestCheckPagesDocument(t *testing.T) {
 
 func TestPagesRoundTrip(t *testing.T) {
 	in := PagesDoc{
-		Home: HomePage{Sections: []Section{{ID: "s_aaaa", Type: typeHero, Headline: "Hi", CTA: &CTA{Label: "Shop", Href: "/products"}, Hat: true}, {ID: "s_bbbb", Type: typeBand}}},
+		Home:  HomePage{Sections: []Section{{ID: "s_aaaa", Type: typeHero, Headline: "Hi", CTA: &CTA{Label: "Shop", Href: "/products"}, Hat: true}, {ID: "s_bbbb", Type: typeBand}}},
+		Women: HomePage{Sections: []Section{{ID: "s_dddd", Type: typeJournal, Heading: "The Journal"}}},
 		List: []Page{{ID: "p_aaaa", Slug: "our-story", Title: "Our story", SEO: PageSEO{Title: "T", Description: "D"}, Hidden: true,
 			Sections: []Section{{ID: "s_cccc", Type: typePhoto, AssetID: goodID, Alt: "A", Focus: &Focus{X: 1, Y: 2}}}}},
 	}
@@ -185,7 +186,7 @@ func TestPagesRoundTrip(t *testing.T) {
 	if string(mustJSON(got)) != string(mustJSON(in)) {
 		t.Errorf("round trip\n got %s\nwant %s", mustJSON(got), mustJSON(in))
 	}
-	if pg := pagesOf(map[string]any{}); pg.Home.Sections == nil || pg.List == nil {
+	if pg := pagesOf(map[string]any{}); pg.Home.Sections == nil || pg.Women.Sections == nil || pg.List == nil {
 		t.Error("no pages reads as empty lists, not null")
 	}
 	if pg := pagesOf(map[string]any{"pages": "junk"}); len(pg.List) != 0 {

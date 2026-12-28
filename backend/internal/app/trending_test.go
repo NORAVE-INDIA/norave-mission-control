@@ -15,18 +15,19 @@ import (
 // end. Products it stars are named with the run prefix and removed by the catalog cleanup.
 
 type trendSnapshot struct {
-	rows []trendRow
-	rail trendRailRow
+	rows  []trendRow
+	rails []trendRailRow // one per side
 }
 
 type trendRow struct {
-	productID, byName string
-	position          int
-	by                *string
-	at                time.Time
+	side, productID, byName string
+	position                int
+	by                      *string
+	at                      time.Time
 }
 
 type trendRailRow struct {
+	side             string
 	enabled          bool
 	eyebrow, heading string
 	style            string
@@ -39,40 +40,47 @@ func (e *env) snapshotTrending() {
 	e.t.Helper()
 	ctx := context.Background()
 	var snap trendSnapshot
-	rows, err := e.mig.Query(ctx, `SELECT product_id::text, position, starred_by::text, starred_by_name, starred_at FROM catalog.trending ORDER BY position`)
+	rows, err := e.mig.Query(ctx, `SELECT side, product_id::text, position, starred_by::text, starred_by_name, starred_at FROM catalog.trending ORDER BY side, position`)
 	if err != nil {
 		e.t.Fatalf("snapshot trending: %v", err)
 	}
 	for rows.Next() {
 		var r trendRow
-		if err := rows.Scan(&r.productID, &r.position, &r.by, &r.byName, &r.at); err != nil {
+		if err := rows.Scan(&r.side, &r.productID, &r.position, &r.by, &r.byName, &r.at); err != nil {
 			rows.Close()
 			e.t.Fatalf("snapshot trending: %v", err)
 		}
 		snap.rows = append(snap.rows, r)
 	}
 	rows.Close()
-	r := &snap.rail
-	if err := e.mig.QueryRow(ctx, `SELECT enabled, eyebrow, heading, style, updated_by_name, updated_at FROM catalog.trending_rail`).
-		Scan(&r.enabled, &r.eyebrow, &r.heading, &r.style, &r.updatedByName, &r.updatedAt); err != nil {
-		e.t.Fatalf("snapshot rail: %v", err)
+	for _, side := range []string{"men", "women"} {
+		r := trendRailRow{side: side}
+		if err := e.mig.QueryRow(ctx, `SELECT enabled, eyebrow, heading, style, updated_by_name, updated_at FROM catalog.trending_rail WHERE side = $1`, side).
+			Scan(&r.enabled, &r.eyebrow, &r.heading, &r.style, &r.updatedByName, &r.updatedAt); err != nil {
+			e.t.Fatalf("snapshot rail: %v", err)
+		}
+		snap.rails = append(snap.rails, r)
 	}
 	e.t.Cleanup(func() {
 		e.exec(`DELETE FROM catalog.trending`)
 		for _, row := range snap.rows {
-			e.exec(`INSERT INTO catalog.trending (product_id, position, starred_by, starred_by_name, starred_at) VALUES ($1::uuid, $2::int, $3::uuid, $4::text, $5)`,
-				row.productID, row.position, row.by, row.byName, row.at)
+			e.exec(`INSERT INTO catalog.trending (side, product_id, position, starred_by, starred_by_name, starred_at) VALUES ($1::text, $2::uuid, $3::int, $4::uuid, $5::text, $6)`,
+				row.side, row.productID, row.position, row.by, row.byName, row.at)
 		}
-		e.exec(`UPDATE catalog.trending_rail SET enabled = $1, eyebrow = $2, heading = $3, style = $4, updated_by_name = $5, updated_at = $6`,
-			r.enabled, r.eyebrow, r.heading, r.style, r.updatedByName, r.updatedAt)
+		for _, r := range snap.rails {
+			e.exec(`UPDATE catalog.trending_rail SET enabled = $1, eyebrow = $2, heading = $3, style = $4, updated_by_name = $5, updated_at = $6 WHERE side = $7::text`,
+				r.enabled, r.eyebrow, r.heading, r.style, r.updatedByName, r.updatedAt, r.side)
+		}
 	})
 	e.exec(`DELETE FROM catalog.trending`) // an empty rail to work in
 }
 
-// trendOrder is the starred product ids in rail order, read straight from the table.
-func (e *env) trendOrder() []string {
+// trendOrder is the starred product ids of the men's rail in order, read straight from the table.
+func (e *env) trendOrder() []string { return e.sideOrder("men") }
+
+func (e *env) sideOrder(side string) []string {
 	e.t.Helper()
-	rows, err := e.mig.Query(context.Background(), `SELECT product_id::text FROM catalog.trending ORDER BY position`)
+	rows, err := e.mig.Query(context.Background(), `SELECT product_id::text FROM catalog.trending WHERE side = $1 ORDER BY position`, side)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -266,7 +274,7 @@ func TestTrendingHTTP(t *testing.T) {
 		}
 		expectNoChange("same words again", 200, "trending.rail_saved", func() *resp { return save(true, eyebrow, heading) })
 		expectChange("switch off", 200, "trending.rail_saved", func() *resp { return save(false, eyebrow, heading) })
-		if on := e.queryInt(`SELECT count(*) FROM catalog.trending_rail WHERE enabled`); on != 0 {
+		if on := e.queryInt(`SELECT count(*) FROM catalog.trending_rail WHERE enabled AND side = 'men'`); on != 0 {
 			t.Errorf("the rail is still on")
 		}
 		bad := save(true, eyebrow, "   ")
@@ -279,6 +287,57 @@ func TestTrendingHTTP(t *testing.T) {
 		if long.field("eyebrow") == "" {
 			t.Errorf("no eyebrow message: %s", long.body)
 		}
+	})
+
+	t.Run("each side has its own rail", func(t *testing.T) {
+		men := e.trendOrder()
+		hers, everyone := p[0], p[1]
+		e.exec(`UPDATE catalog.products SET made_for = 'women' WHERE id = $1::uuid`, hers)
+		e.exec(`UPDATE catalog.products SET made_for = 'everyone' WHERE id = $1::uuid`, everyone)
+		women := func(ids ...string) *resp {
+			return owner.b.put("/v1/trending/products?side=women", map[string]any{"ids": ids})
+		}
+		expectChange("star on her rail", 204, "trending.starred", func() *resp { return women(hers) })
+		mustCode(t, "a piece for everyone", women(everyone), 204, "")
+		if got := e.sideOrder("women"); !sameIDs(got, []string{hers, everyone}) {
+			t.Fatalf("her rail %v", got)
+		}
+		if got := e.trendOrder(); !sameIDs(got, men) {
+			t.Fatalf("her stars moved his rail: %v, was %v", got, men)
+		}
+		// A piece hangs only where it is made for, and the answer names it.
+		r := women(p[2])
+		mustCode(t, "his piece on her rail", r, 409, "WRONG_SIDE")
+		if !strings.Contains(string(r.body), "trend hat 03") {
+			t.Errorf("the refusal does not name the piece: %s", r.body)
+		}
+		mustCode(t, "her piece on his rail", star(hers), 409, "WRONG_SIDE")
+		mustCode(t, "an unknown side", owner.b.get("/v1/trending?side=kids"), 400, "VALIDATION")
+
+		expectChange("reorder hers", 204, "trending.reordered", func() *resp {
+			return owner.b.put("/v1/trending/order?side=women", map[string]any{"ids": []string{everyone, hers}})
+		})
+		expectChange("her words", 200, "trending.rail_saved", func() *resp {
+			return owner.b.put("/v1/trending/rail?side=women", map[string]any{"enabled": true, "eyebrow": "For her", "heading": "Her rail " + e.run})
+		})
+		page := viewer.b.get("/v1/trending?side=women")
+		if page.str("side") != "women" || page.json["rail"].(map[string]any)["heading"] != "Her rail "+e.run || len(page.arr("items")) != 2 {
+			t.Errorf("her page: %s", page.body)
+		}
+		if his := viewer.b.get("/v1/trending"); strings.Contains(string(his.body), "Her rail") || his.str("side") != "men" {
+			t.Errorf("his page shows her rail: %s", his.body)
+		}
+		// The views the store reads today still answer his rail only, one row.
+		for _, view := range []string{"trending_rail_v1", "trending_rail_v2"} {
+			if n := e.queryInt(`SELECT count(*) FROM content_public.` + view); n != 1 {
+				t.Errorf("%s has %d rows, want 1", view, n)
+			}
+		}
+		expectChange("unstar hers", 204, "trending.unstarred", func() *resp { return owner.b.del("/v1/trending/products/" + everyone + "?side=women") })
+		if got := e.sideOrder("women"); !sameIDs(got, []string{hers}) {
+			t.Errorf("her rail after taking one off: %v", got)
+		}
+		mustCode(t, "viewer on her rail", viewer.b.put("/v1/trending/products?side=women", map[string]any{"ids": []string{everyone}}), 403, "FORBIDDEN")
 	})
 
 	t.Run("a role without catalog.manage is refused", func(t *testing.T) {

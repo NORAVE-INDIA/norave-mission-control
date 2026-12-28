@@ -59,7 +59,7 @@ export const BasicsSection = memo(function BasicsSection({ product, disabled }: 
           control={control}
           name="made_for"
           render={({ field, fieldState }) => (
-            <FormField id={madeForId} label="Made for" error={fieldState.error?.message} hint="Google Shopping shows the piece to these shoppers.">
+            <FormField id={madeForId} label="Made for" error={fieldState.error?.message} hint="The side of the store it shows on, and the shoppers Google shows it to.">
               <MadeForChoice value={field.value} onChange={field.onChange} disabled={disabled} describedBy={`${madeForId}-hint`} />
             </FormField>
           )}

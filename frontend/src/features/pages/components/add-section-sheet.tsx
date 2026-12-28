@@ -2,17 +2,17 @@
 
 import { DetailSheet } from "@/components/shared/detail-sheet";
 
-import { cannotAdd, type SectionValue } from "../lib/pages-form";
-import { SECTION_KINDS, type SectionType } from "../lib/sections";
+import { cannotAdd, kindsFor, type SectionValue } from "../lib/pages-form";
+import { SECTION_KINDS, type PageKind, type SectionType } from "../lib/sections";
 
-type Props = { open: boolean; onOpenChange: (open: boolean) => void; sections: readonly SectionValue[]; onAdd: (type: SectionType) => void };
+type Props = { page: PageKind; open: boolean; onOpenChange: (open: boolean) => void; sections: readonly SectionValue[]; onAdd: (type: SectionType) => void };
 
-/** The seven kinds of section, each with one line. A kind the page cannot take now says why and cannot be picked. */
-export function AddSectionSheet({ open, onOpenChange, sections, onAdd }: Props) {
+/** The kinds of section this page can carry, each with one line. A kind it cannot take now says why and cannot be picked. */
+export function AddSectionSheet({ page, open, onOpenChange, sections, onAdd }: Props) {
   return (
     <DetailSheet open={open} onOpenChange={onOpenChange} title="Add a section" description="Pick what the new section shows. It goes at the end of the page.">
       <ul className="divide-y divide-border">
-        {SECTION_KINDS.map((k) => {
+        {kindsFor(page, SECTION_KINDS).map((k) => {
           const why = cannotAdd(sections, k.type);
           const Icon = k.icon;
           return (

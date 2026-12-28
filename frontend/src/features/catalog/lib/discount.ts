@@ -30,6 +30,13 @@ export function codeFor(c: Pick<DiscountCode, "for_person">): string {
   return `Only for ${p.name || p.email}`;
 }
 
+/** Who a code is for, as the list says it, and whether the bag shows it: "New shoppers, shown in the bag". */
+export function codeWho(c: Pick<DiscountCode, "for_person" | "first_order_only" | "offered" | "batch_size">): string {
+  if (c.for_person) return codeFor(c);
+  if (c.batch_size) return c.first_order_only ? "One each, for new shoppers" : "One code each";
+  return `${c.first_order_only ? "New shoppers" : "Everyone"}${c.offered ? ", shown in the bag" : ""}`;
+}
+
 /** "Every product", "3 products and sizes", or "4 products" for a code with its own saving on each. */
 export function codeCovers(c: Pick<DiscountCode, "applies_to" | "target_count">): string {
   if (c.applies_to === "all") return "Every product";

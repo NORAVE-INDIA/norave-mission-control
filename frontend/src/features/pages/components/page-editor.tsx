@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { LayoutList, Newspaper, Plus, Settings2, Sparkles } from "lucide-react";
+import { LayoutList, Newspaper, Plus, Settings2, Sparkles, Venus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -24,9 +24,10 @@ import { useTransientMessage } from "@/hooks/use-transient-message";
 import { ApiError } from "@/lib/api/client";
 
 import { usePagesSave } from "../api/hooks";
-import { blankSection, HOME_ID, legacyStarter, mapPagesError, samePages, sectionsOf, toPagesForm, validatePage, withPage, withSections, type PageErrors, type PagesValues, type SectionValue } from "../lib/pages-form";
+import { blankSection, legacyStarter, mapPagesError, pageKind, samePages, sectionsOf, toPagesForm, validatePage, withPage, withSections, womenStarter, type PageErrors, type PagesValues, type SectionValue } from "../lib/pages-form";
 import { type SectionType } from "../lib/sections";
 import { AddSectionSheet } from "./add-section-sheet";
+import { OnWomensPage } from "./section-fields";
 import { PageSettings } from "./page-settings";
 import { PartnersSwitch } from "./partners-switch";
 import { InStory } from "./section-image-field";
@@ -39,7 +40,15 @@ function jumpToReadiness() {
   document.getElementById("pages-readiness")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
 }
 
-/** The settings, the sections and the bar for one page, or for the home page when `id` is "home". */
+/** Under the sections of each kind of page: what they are, a link to what else shapes it, and what the store shows while there are none. */
+const ABOUT = {
+  home: { line: "What the home page shows, from top to bottom.", empty: "The home page has no sections yet, so the store shows the home text set in Site.", start: "Use the home text as sections" },
+  women: { line: "What the women's front page shows, from top to bottom.", empty: "This page has no sections yet, so the store shows the opening, the rail, the Lookbook and the shop.", start: "Use those as sections" },
+  page: { line: "What this page shows, from top to bottom.", empty: "This page has no sections yet.", start: null },
+};
+const LINK = "inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline sm:min-h-9";
+
+/** The settings, the sections and the bar for one page, or for a front page when `id` is "home" or "women". */
 export function PageEditor({ site, id }: { site: Site; id: string }) {
   const { can } = useSession();
   const qc = useQueryClient();
@@ -72,8 +81,10 @@ export function PageEditor({ site, id }: { site: Site; id: string }) {
   const [justAdded, setJustAdded] = useState<string | null>(null);
   const [notice, showNotice] = useTransientMessage(4000);
 
-  const isHome = id === HOME_ID;
-  const page = isHome ? null : (values.list.find((p) => p.id === id) ?? null);
+  const kind = pageKind(id);
+  const isHome = kind === "home";
+  const about = ABOUT[kind];
+  const page = kind !== "page" ? null : (values.list.find((p) => p.id === id) ?? null);
   const sections = sectionsOf(values, id) ?? [];
   const live = useMemo(() => validatePage(values, id), [values, id]);
   const shown: PageErrors = { ...(attempted ? live : {}), ...apiErrors };
@@ -177,7 +188,7 @@ export function PageEditor({ site, id }: { site: Site; id: string }) {
   usePublishParam(can("publish.run") && hasDraft && !dirty, () => setAsk("publish"));
   const pageReadiness = site.readiness.filter((i) => i.section === "pages");
 
-  if (!isHome && !page) return null;
+  if (kind === "page" && !page) return null;
   return (
     <>
       <div className="grid gap-4">
@@ -227,12 +238,18 @@ export function PageEditor({ site, id }: { site: Site; id: string }) {
           <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
             <div className="min-w-0">
               <h2 id="page-sections-title" className="flex items-center gap-2 font-display text-lg leading-snug text-foreground"><TitleIcon icon={LayoutList} />Sections</h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">{isHome ? "What the home page shows, from top to bottom." : "What this page shows, from top to bottom."}</p>
+              <p className="mt-0.5 text-sm text-muted-foreground">{about.line}</p>
               {isHome ? <p className="mt-0.5 text-sm text-muted-foreground">While the Christmas or New Year look runs, its own words stand in for the opening&apos;s.</p> : null}
               {isHome ? (
-                <Link href="/site?part=season" className="inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline sm:min-h-9">
+                <Link href="/site?part=season" className={LINK}>
                   <Sparkles aria-hidden strokeWidth={1.5} className="size-3.5 text-muted-foreground" />
                   The Christmas and New Year look
+                </Link>
+              ) : null}
+              {kind === "women" ? (
+                <Link href="/site?part=women" className={LINK}>
+                  <Venus aria-hidden strokeWidth={1.5} className="size-3.5 text-muted-foreground" />
+                  Who sees the women&apos;s side, its menu and its colours
                 </Link>
               ) : null}
             </div>
@@ -252,14 +269,16 @@ export function PageEditor({ site, id }: { site: Site; id: string }) {
             <PartnersSwitch sections={sections} disabled={disabled} onChange={setSections} />
             {sections.length > 0 ? (
               <InStory value={page?.story.on ?? false}>
-                <SectionList sections={sections} errors={shown} disabled={!canEdit} pending={isPending} justAdded={justAdded} home={isHome} onChange={setSections} />
+                <OnWomensPage value={kind === "women"}>
+                  <SectionList sections={sections} errors={shown} disabled={!canEdit} pending={isPending} justAdded={justAdded} home={isHome} onChange={setSections} />
+                </OnWomensPage>
               </InStory>
             ) : (
               <div className="grid justify-items-start gap-3 text-sm text-muted-foreground">
-                <p>{isHome ? "The home page has no sections yet, so the store shows the home text set in Site." : "This page has no sections yet."}</p>
-                {isHome && canEdit ? (
-                  <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={products.isPending} onClick={() => setSections(legacyStarter(site.home, products.data?.items[0]?.slug ?? null))}>
-                    Use the home text as sections
+                <p>{about.empty}</p>
+                {about.start && canEdit ? (
+                  <Button type="button" variant="outline" className="h-11 px-3 sm:h-9" disabled={needStarter && products.isPending} onClick={() => setSections(isHome ? legacyStarter(site.home, products.data?.items[0]?.slug ?? null) : womenStarter(site.women.title))}>
+                    {about.start}
                   </Button>
                 ) : null}
               </div>
@@ -291,13 +310,14 @@ export function PageEditor({ site, id }: { site: Site; id: string }) {
         canPublish={can("publish.run")}
         problem={problem}
         publishReason={publishReason}
-        previewSlot={<PreviewButton canEdit={canEdit} dirty={dirty} hasDraft={hasDraft} disabled={isPending} ensureSaved={() => new Promise<boolean>((done) => doSave(done))} onProblem={setProblem} />}
+        previewSlot={<PreviewButton women={kind === "women"} canEdit={canEdit} dirty={dirty} hasDraft={hasDraft} disabled={isPending} ensureSaved={() => new Promise<boolean>((done) => doSave(done))} onProblem={setProblem} />}
         onSave={() => doSave()}
         onDiscard={() => (dirty ? (setValues(base.values), clearErrors(), setAttempted(false)) : setAsk("discard"))}
         onPublish={() => setAsk("publish")}
         onHistory={() => setAsk("history")}
       />
       <AddSectionSheet
+        page={kind}
         open={adding}
         onOpenChange={setAdding}
         sections={sections}

@@ -42,8 +42,7 @@ func TestTicketClock(t *testing.T) {
 
 func TestTicketAlertMessage(t *testing.T) {
 	p := func(s string) *string { return &s }
-	yes := true
-	r := dbq.TicketAlertsDueRow{ID: "t-1", Number: p("T-1001"), Topic: p("damaged"), OrderNumber: p("NRV-1101"), IsTest: &yes,
+	r := dbq.TicketAlertsDueRow{ID: "t-1", Number: p("T-1001"), Topic: p("damaged"), OrderNumber: "NRV-1101", IsTest: true,
 		OpenedAt: pgtype.Timestamptz{Time: time.Date(2026, 12, 2, 9, 40, 0, 0, time.UTC), Valid: true}, LastMessage: p("The belt came scratched."),
 		LastAt: pgtype.Timestamptz{Time: time.Date(2026, 12, 2, 9, 40, 0, 0, time.UTC), Valid: true}}
 	m := TicketAlertMessage(r, "Akash Sharma", "https://mc.example/")
@@ -63,6 +62,13 @@ func TestTicketAlertMessage(t *testing.T) {
 	if m.Subject != "Shopper wrote again: T-1001 on NRV-1101" || !strings.Contains(m.Text, "A shopper wrote again, Akash.") ||
 		!strings.Contains(m.Text, "at 10:30 AM IST on 3 Dec 2026") || strings.Contains(m.Text, "48 hours") {
 		t.Errorf("wrote again: %q\n%s", m.Subject, m.Text)
+	}
+	// A question from the contact page has no order, and the law's month is for complaints.
+	r.AlertedAt, r.Topic, r.OrderNumber, r.IsTest, r.LastMessage = nil, p(TopicQuestion), "", false, p("Do you ship on Sundays?")
+	m = TicketAlertMessage(r, "Akash Sharma", "https://mc.example/")
+	if m.Subject != "Question asked: T-1001" || !strings.Contains(m.Text, "A visitor asked a question, Akash.") ||
+		!strings.Contains(m.Text, "Ticket T-1001 from the contact page") || strings.Contains(m.Text, "The law") || strings.Contains(m.Text, "on order") {
+		t.Errorf("question: %q\n%s", m.Subject, m.Text)
 	}
 }
 
@@ -84,6 +90,9 @@ func TestTicketTopicsMatchTheStore(t *testing.T) {
 		t.Skip("the store repo is not beside this one")
 	}
 	for key, words := range TicketTopics {
+		if key == TopicQuestion { // asked on the contact page, not one of the choices on an order
+			continue
+		}
 		if !strings.Contains(string(raw), `"`+key+`":`) || !strings.Contains(string(raw), `"`+words+`"`) {
 			t.Errorf("the store has no topic %q (%s)", key, words)
 		}

@@ -175,7 +175,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
         statusBadge={<PublishStatus status={product.status} hasChanges={product.has_unpublished_changes} deleted={deleted} />}
         publishButton={<PublishButton facts={facts} onAsk={setAsk} />}
         publishItems={<PublishMenuItems facts={facts} onAsk={setAsk} />}
-        star={deleted ? undefined : <StarButton variant="label" id={product.id} name={product.name} onNotice={showNotice} />}
+        star={deleted ? undefined : <StarButton variant="label" id={product.id} name={product.name} madeFor={product.made_for} onNotice={showNotice} />}
         indicator={editable ? indicator : ""}
         canManage={can("catalog.manage")}
         active={active}

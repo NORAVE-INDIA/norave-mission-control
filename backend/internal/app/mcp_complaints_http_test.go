@@ -107,6 +107,27 @@ func TestMCPComplaintsHTTP(t *testing.T) {
 	refused("answer_complaint", map[string]any{"id": ticket, "action": "reply", "text": "One more thing."}, "is closed")
 	call(oa, "add_complaint_note", map[string]any{"id": ticket, "text": "Settled."})
 
+	// A question from the contact page (G4) has no order: the lists, the ticket and the chat name who asked instead.
+	var ask string
+	if err := store.QueryRow(ctx, `INSERT INTO commerce.order_tickets (topic, name, email) VALUES ('question', 'Test Visitor', $1) RETURNING id::text`, email).Scan(&ask); err != nil {
+		t.Fatalf("ask a question: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = store.Exec(context.Background(), `DELETE FROM commerce.ticket_messages WHERE ticket_id = $1::uuid`, ask)
+		_, _ = store.Exec(context.Background(), `DELETE FROM commerce.order_tickets WHERE id = $1::uuid`, ask)
+	})
+	if _, err := store.Exec(ctx, `INSERT INTO commerce.ticket_messages (ticket_id, author, body) VALUES ($1::uuid, 'shopper', 'Is the brim wide?')`, ask); err != nil {
+		t.Fatal(err)
+	}
+	q := c.ops.b.get("/v1/complaints/" + ask)
+	if q.str("topic") != "question" || q.str("order_id") != "" || q.str("order_number") != "" || q.str("shopper") != "Test Visitor" || q.str("email") != email {
+		t.Fatalf("the question on Complaints: %s", q.body)
+	}
+	if list := call(oa, "get_complaints", map[string]any{"state": "open", "size": 100}); !strings.Contains(list, ask) {
+		t.Fatalf("the question is not in the list: %s", list)
+	}
+	yes("answer_complaint", map[string]any{"id": ask, "action": "reply", "text": "It is ten centimetres."}, "a question from the contact page")
+
 	// Finance reads complaints but answers none; an editor's app has no complaints at all.
 	fa := newMCPApp(e)
 	fa.connect(c.finance, true)

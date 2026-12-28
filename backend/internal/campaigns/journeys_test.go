@@ -10,6 +10,8 @@ func TestJourneyWords(t *testing.T) {
 	batch, _ := defOf(JourneyBatchOpening)
 	checkout, _ := defOf(JourneyCheckoutLeft)
 	review, _ := defOf(JourneyReviewRequest)
+	stock, _ := defOf(JourneyBackInStock)
+	birthday, _ := defOf(JourneyBirthday)
 	cases := []struct {
 		name  string
 		d     journeyDef
@@ -25,6 +27,9 @@ func TestJourneyWords(t *testing.T) {
 		{"product in the review request", review, EmailInput{Subject: "How is your {product}?", Body: "{first_name}, tell us.", ButtonLabel: "Write a review"}, ""},
 		{"no batch in the review request", review, EmailInput{Subject: "{batch}", Body: "y", ButtonLabel: "Go"}, "subject"},
 		{"the review request's button needs words", review, EmailInput{Subject: "x", Body: "y"}, "button_label"},
+		{"product in a piece journey", stock, EmailInput{Subject: "{product} is here", Body: "y", ButtonLabel: "See it"}, ""},
+		{"no batch in a piece journey", stock, EmailInput{Subject: "{batch}", Body: "y", ButtonLabel: "See it"}, "subject"},
+		{"no product in the birthday note", birthday, EmailInput{Subject: "{product}", Body: "y", ButtonLabel: "Go", ButtonPath: "/"}, "subject"},
 		{"the review request's typed page is ignored", review, EmailInput{Subject: "x", Body: "y", ButtonLabel: "Go", ButtonPath: "//evil.example"}, ""},
 	}
 	for _, c := range cases {
@@ -34,7 +39,7 @@ func TestJourneyWords(t *testing.T) {
 			t.Errorf("%s: refused %v", c.name, bad)
 		case c.field != "" && bad[c.field] == "":
 			t.Errorf("%s: %s not refused (%v)", c.name, c.field, bad)
-		case (c.d.Batch || c.d.Review) && out.ButtonPath != "":
+		case (c.d.Batch || c.d.Review || c.d.Piece) && out.ButtonPath != "":
 			t.Errorf("%s: kept a page %q", c.name, out.ButtonPath)
 		}
 	}
@@ -66,6 +71,11 @@ func TestJourneyFill(t *testing.T) {
 	if review.MinWait != 72 || review.MaxWait != 720 || !review.Days || review.Channel != "reviews" {
 		t.Errorf("review wait or channel: %+v", review)
 	}
+	stock, _ := defOf(JourneyBackInStock)
+	got = stock.fill(stock.Defaults, pieceName("The Ranger", "M", "Black"), "", "the-ranger")
+	if got.Subject != "The Ranger in Black, size M is here" || got.ButtonPath != "/products/the-ranger" {
+		t.Errorf("piece fill: %+v", got)
+	}
 	win, _ := defOf(JourneyWinBack)
 	if got := win.fill(win.Defaults, "x", "y", "z"); got != win.Defaults {
 		t.Errorf("a one person journey changed: %+v", got)
@@ -92,5 +102,19 @@ func TestFillFitsTheLimits(t *testing.T) {
 	}
 	if out.Body != long {
 		t.Errorf("a body within the limit changed: %q", out.Body)
+	}
+}
+
+func TestPieceName(t *testing.T) {
+	for _, c := range [][4]string{
+		{"The Ranger", "", "", "The Ranger"},
+		{"The Ranger", "M", "", "The Ranger in size M"},
+		{"The Ranger", "", "Tan", "The Ranger in Tan"},
+		{"The Wallet", "One size", "", "The Wallet"},
+		{"The Wallet", "Free Size", "Tan", "The Wallet in Tan"},
+	} {
+		if got := pieceName(c[0], c[1], c[2]); got != c[3] {
+			t.Errorf("pieceName(%q, %q, %q) = %q, want %q", c[0], c[1], c[2], got, c[3])
+		}
 	}
 }

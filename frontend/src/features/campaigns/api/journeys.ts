@@ -7,7 +7,7 @@ import { campaignKeys } from "./campaigns";
 import { type EmailInput } from "./emails";
 
 /**
- * Journeys (15f): emails that go on their own when a batch opens, a checkout is left unpaid or a buyer has been away.
+ * Journeys (15f): emails that go on their own when a batch opens, a size is back, a checkout is left unpaid or a buyer has been away.
  * Everyone who sees campaigns reads them; owners, admins and editors change their words and wait; owners and admins
  * switch them on or off.
  */
@@ -29,6 +29,7 @@ const journeySchema = z.object({
   wait_days: z.boolean(),
   batch: z.boolean(),
   review: z.boolean().catch(false),
+  piece: z.boolean().catch(false),
   words: inputSchema,
   defaults: inputSchema,
   sent: z.number(),

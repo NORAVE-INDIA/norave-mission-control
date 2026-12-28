@@ -2,19 +2,23 @@
 
 import { Aperture, ImagePlus, Link2 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { AnimatePresence, motion } from "motion/react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { memo, useCallback, useState } from "react";
 
 import { EmptyState } from "@/components/shared/empty-state";
 import { MediaPicker } from "@/components/shared/media-picker";
 import { PageHeader } from "@/components/shared/page-header";
+import { SideTabs, type Side } from "@/components/shared/side-tabs";
 import { SortableList } from "@/components/shared/sortable-list";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useSession } from "@/features/auth/components/session-provider";
+import { WomensSideNote } from "@/features/site/components/womens-side-note";
 import { ApiError, errorMessage } from "@/lib/api/client";
+import { duration, ease, easeInOut } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 import {
@@ -25,9 +29,24 @@ import {
   type Look,
 } from "../api/looks";
 import { FITTABLE_CODES } from "../lib/look-fit";
+import { withShownOrder } from "../lib/shown-order";
 import { LookFitDialog } from "./look-fit-dialog";
 
 const BUTTON = "h-11 px-4 sm:h-9";
+const HREFS = { men: "/looks", women: "/looks?side=women" };
+/** What each side's Lookbook is made of. */
+const ABOUT = {
+  men: {
+    text: "Photos of the pieces worn together: the model cut out on a see-through background, full length, in a tall portrait. Tag each product on the photo and shoppers can tap a pin to open it. Looks show on any page with a Lookbook section and on the page of every tagged product.",
+    empty: "Add a photo, then tag the products worn in it.",
+    list: "Looks, in runway order",
+  },
+  women: {
+    text: "Whole photos of the pieces worn in a real place. Tag each product on the photo, give it a title and one line, and add closer photos of the pieces. Looks show in the women's Lookbook, on her front page and on the page of every tagged product.",
+    empty: "Add a photo of the pieces worn in a real place, then tag them on it.",
+    list: "Women's looks, in order",
+  },
+} as const;
 
 /** Loading look of the Lookbook screen: rows with a photo, a title and a switch, of varied widths. */
 export function LooksSkeleton() {
@@ -86,18 +105,20 @@ const LookRow = memo(function LookRow({ look, canEdit, onProblem }: RowProps) {
               loading="lazy"
               decoding="async"
               className="size-full object-cover"
+              style={{ objectPosition: `${look.focus_x}% ${look.focus_y}%` }} // the look's own focus point
             />
           ) : null}
         </div>
         <span className="min-w-0">
-          <span className="block truncate text-sm font-medium text-foreground">
+          <span className="line-clamp-2 text-sm font-medium text-foreground">
             {look.title || "Untitled look"}
           </span>
-          <span className="block truncate text-xs text-muted-foreground">
+          <span className="block text-xs text-muted-foreground">
             {pieceText(look.piece_count)}
           </span>
         </span>
       </Link>
+      {look.side === "both" ? <Badge variant="outline">Both sides</Badge> : null}
       {look.visible && !look.on_store ? (
         <Badge variant="outline">Hidden by the store</Badge>
       ) : null}
@@ -121,8 +142,10 @@ const LookRow = memo(function LookRow({ look, canEdit, onProblem }: RowProps) {
   );
 });
 
-/** The Lookbook screen: every look in runway order, with its switch. A look is a photo tagged with products. */
+/** The Lookbook screen: one side's looks in order (?side=women), each with its switch. A look is a photo tagged with products. */
 export function LooksView() {
+  const side: Side = useSearchParams().get("side") === "women" ? "women" : "men";
+  const about = ABOUT[side];
   const router = useRouter();
   const { can } = useSession();
   const canEdit = can("content.edit");
@@ -130,11 +153,15 @@ export function LooksView() {
   const create = useCreateLook();
   const reorder = useReorderLooks();
   const [picking, setPicking] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  // A problem belongs to the Lookbook it happened on, so it goes when the other side opens.
+  const [failed, setFailed] = useState<{ side: Side; text: string } | null>(null);
+  const setProblem = useCallback((text: string | null) => setFailed(text === null ? null : { side, text }), [side]);
+  const problem = failed?.side === side ? failed.text : null;
 
   const onReorder = (ids: string[]) => {
     setProblem(null);
-    reorder.mutate(ids, {
+    // One order holds the looks of both sides, so the other side's keep their places.
+    reorder.mutate(withShownOrder((looks.data?.looks ?? []).map((l) => l.id), ids), {
       onError: (e) =>
         setProblem(
           e instanceof ApiError && e.code === "STALE_ORDER"
@@ -151,30 +178,31 @@ export function LooksView() {
       setProblem(null);
       const id = ids[0];
       create.mutate(
-        { asset_id: id },
+        side === "women" ? { asset_id: id, side, kind: "scene" } : { asset_id: id },
         {
           onSuccess: (look) => router.push(`/looks/${look.id}`),
           // A cut-out that is off the look frame is placed on it, never refused.
           onError: (e) =>
-            e instanceof ApiError && FITTABLE_CODES.has(e.code)
+            side === "men" && e instanceof ApiError && FITTABLE_CODES.has(e.code)
               ? setFitting({ id, reason: e.message })
               : setProblem(`The look was not added. ${errorMessage(e)}`),
         },
       );
     },
-    [create, router],
+    [create, router, side, setProblem],
   );
 
   const data = looks.data;
   const full = data ? data.looks.length >= data.max : false;
+  const shown = data?.looks.filter((l) => l.side === side || l.side === "both") ?? [];
   return (
     <>
       <PageHeader
         title="Lookbook"
-        description="Photos of the pieces worn together: the model cut out on a see-through background, full length, in a tall portrait. Tag each product on the photo and shoppers can tap a pin to open it. Looks show on any page with a Lookbook section and on the page of every tagged product."
+        description={about.text}
         action={
           <div className="flex flex-wrap items-center gap-2">
-            {can("catalog.manage") ? (
+            {side === "men" && can("catalog.manage") ? (
               // A private link to the lookbook, for a buyer or the press (Phase 17a).
               <Link href="/share-links?new=lookbook" className={cn(buttonVariants({ variant: "outline" }), BUTTON, "gap-2")}>
                 <Link2 aria-hidden strokeWidth={1.5} />
@@ -190,6 +218,7 @@ export function LooksView() {
           </div>
         }
       />
+      <SideTabs label="Whose Lookbook" side={side} hrefs={HREFS} className="mb-6" />
       <p
         role="status"
         aria-live="polite"
@@ -201,58 +230,59 @@ export function LooksView() {
       >
         {problem}
       </p>
-      {looks.isPending ? (
-        <LooksSkeleton />
-      ) : !data ? (
-        <div className="border border-border">
-          <EmptyState
-            icon={Aperture}
-            title="The lookbook did not load"
-            text={errorMessage(looks.error)}
-            action={
-              <Button
-                variant="outline"
-                className={BUTTON}
-                onClick={() => void looks.refetch()}
-              >
-                Try again
-              </Button>
-            }
-          />
-        </div>
-      ) : data.looks.length === 0 ? (
-        <div className="border border-border">
-          <EmptyState
-            icon={Aperture}
-            title="No looks yet"
-            text="Add a photo, then tag the products worn in it."
-            action={
-              canEdit ? (
-                <Button className={BUTTON} onClick={() => setPicking(true)}>
-                  Add a look
-                </Button>
-              ) : undefined
-            }
-          />
-        </div>
-      ) : (
-        <section aria-label="Looks" className="flex flex-col gap-3">
-          <p className="text-xs text-muted-foreground tabular-nums">{`${data.looks.length} of ${data.max} looks. The store shows them in this order.`}</p>
-          <SortableList
-            items={data.looks}
-            getId={(l) => l.id}
-            getLabel={(l) => l.title || "Untitled look"}
-            label="Looks, in runway order"
-            draggable
-            pending={reorder.isPending}
-            readOnly={!canEdit}
-            onReorder={onReorder}
-            renderItem={(l) => (
-              <LookRow look={l} canEdit={canEdit} onProblem={setProblem} />
-            )}
-          />
-        </section>
-      )}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={side} initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: duration.menu, ease } }} exit={{ opacity: 0, transition: { duration: duration.fast / 2, ease: easeInOut } }} className="flex flex-col gap-4">
+          {side === "women" ? <WomensSideNote path="/women/lookbook" /> : null}
+          {canEdit ? null : <p className="text-sm text-muted-foreground">Only owners, admins and editors change the looks.</p>}
+          {looks.isPending ? (
+            <LooksSkeleton />
+          ) : !data ? (
+            <div className="border border-border">
+              <EmptyState
+                icon={Aperture}
+                title="The lookbook did not load"
+                text={errorMessage(looks.error)}
+                action={
+                  <Button variant="outline" className={BUTTON} onClick={() => void looks.refetch()}>
+                    Try again
+                  </Button>
+                }
+              />
+            </div>
+          ) : shown.length === 0 ? (
+            <div className="border border-border">
+              <EmptyState
+                icon={Aperture}
+                title="No looks yet"
+                text={about.empty}
+                action={
+                  canEdit ? (
+                    <Button className={BUTTON} disabled={full} onClick={() => setPicking(true)}>
+                      Add a look
+                    </Button>
+                  ) : undefined
+                }
+              />
+            </div>
+          ) : (
+            <section aria-label="Looks" className="flex flex-col gap-3">
+              <p className="text-xs text-muted-foreground tabular-nums">{`${shown.length} ${shown.length === 1 ? "look" : "looks"}, shown on the store in this order. ${data.looks.length} of ${data.max} across both sides.`}</p>
+              <SortableList
+                items={shown}
+                getId={(l) => l.id}
+                getLabel={(l) => l.title || "Untitled look"}
+                label={about.list}
+                layout="stacked"
+                draggable
+                pending={reorder.isPending}
+                readOnly={!canEdit}
+                onReorder={onReorder}
+                renderItem={(l) => <LookRow look={l} canEdit={canEdit} onProblem={setProblem} />}
+              />
+            </section>
+          )}
+        </motion.div>
+      </AnimatePresence>
       <MediaPicker
         open={picking}
         onOpenChange={setPicking}

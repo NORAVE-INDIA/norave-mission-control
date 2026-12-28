@@ -38,7 +38,7 @@ function RowInner<T>({ row, columns, onRowClick }: RowProps<T>) {
         onRowClick
           ? (e) => {
               // A click on the row's own link or button does its own thing.
-              if (!(e.target as Element).closest("a, button, input, [role=menuitem]")) onRowClick(row);
+              if (!(e.target as Element).closest("a, button, input, [role^=menu]")) onRowClick(row);
             }
           : undefined
       }

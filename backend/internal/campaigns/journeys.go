@@ -28,6 +28,12 @@ const (
 	JourneyWinBack      = "win_back"
 	// JourneyReviewRequest asks a buyer for a review some days after delivery (Phase 8d).
 	JourneyReviewRequest = "review_request"
+	// Alerts the store promised (G3): a sold out size or piece can be bought, a saved piece costs less, a birthday.
+	JourneyBackInStock = "back_in_stock"
+	JourneySavedLess   = "saved_less"
+	JourneyBirthday    = "birthday"
+	// JourneyWelcome greets a person who made an account (G5).
+	JourneyWelcome = "welcome"
 )
 
 // The store's channels a journey email goes out on: who may get it is checked against that yes when it is sent.
@@ -35,6 +41,7 @@ const (
 	channelNewBatches = "new_batches"
 	channelList       = "list"
 	channelReviews    = "reviews"
+	channelBirthday   = "birthday"
 )
 
 // noSwitch is what a person who may not switch a journey reads, next to the switch and from the server.
@@ -56,6 +63,8 @@ type journeyDef struct {
 	Batch bool
 	// Review is the review request: it fills in {product} (the first piece left to review) and opens the buyer's order.
 	Review bool
+	// Piece journeys are about one product: they fill in {product} and open its page.
+	Piece bool
 	// MinWait and MaxWait bound the wait in hours; both 0 means the email goes at once.
 	MinWait, MaxWait int
 	// Days says the wait is shown and typed in days.
@@ -74,6 +83,26 @@ var journeyDefs = []journeyDef{
 		Defaults: EmailInput{Subject: "{product} is back",
 			Body:        "{first_name},\n\nYou asked us to tell you when {product} came back. {batch} is open now, and your size can be reserved.\n\nThe places in a batch are few, so we wanted you to hear first.",
 			ButtonLabel: "Reserve your size"}},
+	{Kind: JourneyBackInStock, Title: "Back in stock", When: "A sold out size or piece can be bought again", Who: "People who asked to be told about it",
+		Channel: channelList, Code: "back-in-stock", CampaignID: "0f1a7c2e-15f0-4a00-8000-000000000006", Piece: true,
+		Defaults: EmailInput{Subject: "{product} is here",
+			Body:        "{first_name},\n\nYou asked us to tell you when {product} came in. It is here now and ready to send.\n\nWe keep only a few of each, so we wanted you to hear first.",
+			ButtonLabel: "See the piece"}},
+	{Kind: JourneySavedLess, Title: "A saved piece costs less", When: "The price of a piece comes down", Who: "People who saved it, if they said yes to offers",
+		Channel: channelOffers, Code: "saved-piece", CampaignID: "0f1a7c2e-15f0-4a00-8000-000000000007", Piece: true,
+		Defaults: EmailInput{Subject: "{product} costs less now",
+			Body:        "{first_name},\n\nYou saved {product}, and its price has come down.\n\nIf it is still on your mind, it is waiting for you.",
+			ButtonLabel: "See the piece"}},
+	{Kind: JourneyBirthday, Title: "Birthday note", When: "It is their birthday", Who: "People who gave us their birthday",
+		Channel: channelBirthday, Code: "birthday", CampaignID: "0f1a7c2e-15f0-4a00-8000-000000000008",
+		Defaults: EmailInput{Subject: "Happy birthday from NORAVÉ",
+			Body:        "{first_name},\n\nHappy birthday. We hope the day is a good one, spent with the people you like best.\n\nThank you for being with us.",
+			ButtonLabel: "Visit the store", ButtonPath: "/"}},
+	{Kind: JourneyWelcome, Title: "Welcome", When: "Someone makes an account", Who: "That person, if they said yes to offers",
+		Channel: channelOffers, Code: "welcome", CampaignID: "0f1a7c2e-15f0-4a00-8000-000000000009", MinWait: 1, MaxWait: 72,
+		Defaults: EmailInput{Subject: "Welcome to NORAVÉ",
+			Body:        "{first_name},\n\nWelcome to NORAVÉ. Our pieces are made in small batches and finished by hand, to be worn for years.\n\nTake your time and look around. When a question comes up about size or care, the Contact page reaches a person.",
+			ButtonLabel: "See the pieces", ButtonPath: "/shop"}},
 	{Kind: JourneyCheckoutLeft, Title: "Checkout left behind", When: "An order is left unpaid", Who: "That person, if they said yes to offers",
 		Channel: channelOffers, Code: "checkout-reminder", CampaignID: "0f1a7c2e-15f0-4a00-8000-000000000003", MinWait: 1, MaxWait: 72,
 		Defaults: EmailInput{Subject: "Your pieces are still waiting",
@@ -106,13 +135,13 @@ func (d journeyDef) details() []string {
 	switch {
 	case d.Batch:
 		return []string{"first_name", "product", "batch"}
-	case d.Review:
+	case d.Review, d.Piece:
 		return []string{"first_name", "product"}
 	}
 	return firstName
 }
 
-// Samples fill a batch journey's or the review request's details in a preview and a test; the review request's
+// Samples fill the details of the journeys that name a product in a preview and a test; the review request's
 // button opens the buyer's orders there, as no order is named.
 const (
 	sampleProduct = "The Ranger"
@@ -123,9 +152,25 @@ const (
 // batchLabel is how a batch is named in an email.
 func batchLabel(n int32) string { return fmt.Sprintf("Batch %02d", n) }
 
-// fill puts a product and batch into a batch journey's words, and the product and the order's page into the review
-// request's (page is the product's slug for a batch journey, the order's page for the review request); other words
-// are returned as they are.
+// pieceName is a product as an email names it, with the size and colour a person asked for: "The Ranger in Black, size
+// M". A size that already says it is one ("One size") adds nothing.
+func pieceName(name, size, colour string) string {
+	var of []string
+	if colour != "" {
+		of = append(of, colour)
+	}
+	if size != "" && !strings.Contains(strings.ToLower(size), "size") {
+		of = append(of, "size "+size)
+	}
+	if len(of) == 0 {
+		return name
+	}
+	return name + " in " + strings.Join(of, ", ")
+}
+
+// fill puts a product and batch into a batch or piece journey's words, and the product and the order's page into the
+// review request's (page is the product's slug, or the order's page for the review request); other words are returned
+// as they are.
 func (d journeyDef) fill(in EmailInput, product, batch, page string) EmailInput {
 	if d.Review {
 		r := strings.NewReplacer("{product}", product)
@@ -136,7 +181,7 @@ func (d journeyDef) fill(in EmailInput, product, batch, page string) EmailInput 
 		}
 		return in
 	}
-	if !d.Batch {
+	if !d.Batch && !d.Piece {
 		return in
 	}
 	r := strings.NewReplacer("{product}", product, "{batch}", batch)
@@ -157,10 +202,10 @@ func fit(s string, limit int) string {
 	return strings.TrimSpace(string([]rune(s)[:limit-1])) + "…"
 }
 
-// check cleans a journey's words: the batch journeys' button opens the product's page and the review request's the
+// check cleans a journey's words: the batch and piece journeys' button opens the product's page and the review request's the
 // buyer's order, so their page is not typed.
 func (d journeyDef) check(in EmailInput) (EmailInput, map[string]string) {
-	fixed := d.Batch || d.Review
+	fixed := d.Batch || d.Review || d.Piece
 	if fixed {
 		in.ButtonPath = "/shop"
 	}
@@ -198,7 +243,9 @@ type Journey struct {
 	// Batch says the words may use {product} and {batch} and the button opens the product's page.
 	Batch bool `json:"batch"`
 	// Review says the words may use {product} and the button opens the buyer's order (the review request).
-	Review    bool       `json:"review"`
+	Review bool `json:"review"`
+	// Piece says the words may use {product} and the button opens the product's page.
+	Piece     bool       `json:"piece"`
 	Words     EmailInput `json:"words"`
 	Defaults  EmailInput `json:"defaults"`
 	Sent      int        `json:"sent"`
@@ -260,7 +307,7 @@ func (s *Service) Journeys(ctx context.Context, a Actor) (Journeys, error) {
 			continue
 		}
 		j := Journey{Kind: d.Kind, Title: d.Title, When: d.When, Who: d.Who, On: r.IsOn, OnSince: r.OnSince, WaitHours: int(r.WaitHours),
-			MinWait: d.MinWait, MaxWait: d.MaxWait, WaitDays: d.Days, Batch: d.Batch, Review: d.Review, Words: wordsOf(d, r), Defaults: d.Defaults,
+			MinWait: d.MinWait, MaxWait: d.MaxWait, WaitDays: d.Days, Batch: d.Batch, Review: d.Review, Piece: d.Piece, Words: wordsOf(d, r), Defaults: d.Defaults,
 			UpdatedBy: str(r.UpdatedByName, ""), UpdatedAt: r.UpdatedAt.UTC()}
 		for _, c := range counts {
 			if c.Kind == r.Kind {

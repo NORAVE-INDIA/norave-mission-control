@@ -39,7 +39,7 @@ function CloseForm({ ticket, onClose, onDone }: { ticket: TicketDetail; onClose:
       open
       onOpenChange={(v) => !v && !close.isPending && onClose()}
       title={`Close ${ticket.number}`}
-      description="The shopper is emailed the outcome, and it shows on their order. They can open a new ticket if they need more."
+      description={`The shopper is emailed the outcome${ticket.order_id ? ", and it shows on their order" : ""}. They can write again if they need more.`}
       submitLabel="Close the ticket"
       savingLabel="Closing"
       pending={close.isPending}
@@ -71,11 +71,11 @@ function Answer({ ticket, onDone }: { ticket: TicketDetail; onDone: (m: string) 
       <LabelRow htmlFor={id} label="Your words" ai={canReply ? { field: "support.reply", value: text, onChange: setText, disabled: busy, facts: replyFacts(ticket) } : undefined} />
       <Textarea id={id} value={text} maxLength={MAX} rows={4} disabled={busy} onChange={(e) => setText(e.target.value)} aria-describedby={`${id}-n`} />
       <p id={`${id}-n`} className="text-xs text-muted-foreground">
-        A reply is emailed to the shopper and shows on their order. A note stays with the team, for a phone call or an email reply. {text.length} of {MAX}.
+        A reply is emailed to the shopper{ticket.order_id ? " and shows on their order" : ""}. A note stays with the team, for a phone call or an email reply. {text.length} of {MAX}.
       </p>
       {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" className={BUTTON} disabled={busy || !text.trim()} onClick={() => send(reply, "Reply sent. The shopper is emailed and sees it on their order.")}>
+        <Button type="button" className={BUTTON} disabled={busy || !text.trim()} onClick={() => send(reply, ticket.order_id ? "Reply sent. The shopper is emailed and sees it on their order." : "Reply sent to their email.")}>
           {reply.isPending ? "Sending" : "Send reply"}
         </Button>
         <Button type="button" variant="outline" className={BUTTON} disabled={busy || !text.trim()} onClick={() => send(note, "Note added. The shopper does not see it.")}>
@@ -140,14 +140,23 @@ export function TicketSheet({ id, onClose }: { id: string | null; onClose: () =>
                 <span className="text-foreground">{ticketStateText(t)}</span>
                 {t.is_test ? <TestMark /> : null}
               </p>
-              <p className="text-sm text-muted-foreground">
-                {clockText(t)}. {t.state === "closed" ? "" : `To be settled by ${formatDateIst(new Date(t.due_by))}.`}
-              </p>
+              {/* A question has no day to settle it by, so its line waits until it says more than the mark above. */}
+              {t.order_id || t.clock !== "green" ? (
+                <p className="text-sm text-muted-foreground">
+                  {clockText(t)}. {t.state === "closed" || !t.order_id ? "" : `To be settled by ${formatDateIst(new Date(t.due_by))}.`}
+                </p>
+              ) : null}
               <p className="text-sm">
-                Order{" "}
-                <Link href={`/orders?open=${t.order_id}`} className="underline decoration-current/40 underline-offset-4">
-                  {t.order_number}
-                </Link>
+                {t.order_id ? (
+                  <>
+                    Order{" "}
+                    <Link href={`/orders?open=${t.order_id}`} className="underline decoration-current/40 underline-offset-4">
+                      {t.order_number}
+                    </Link>
+                  </>
+                ) : (
+                  "Asked on the contact page"
+                )}
                 {t.shopper ? `, ${t.shopper}` : ""}
                 {t.email ? <span className="text-muted-foreground">, {t.email}</span> : null}
               </p>

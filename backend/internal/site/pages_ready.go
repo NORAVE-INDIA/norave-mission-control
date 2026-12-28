@@ -12,6 +12,7 @@ var sectionLabels = map[string]string{
 	typeHero: "Hero", typeBand: "Band", typeFeatured: "Featured product", typeProducts: "Products",
 	typeTrending: "Trending", typePhoto: "Photo", typeText: "Text", typeLookbook: "Lookbook", typeDocument: "Document",
 	typePerson: "Person", typeTiles: "Category tiles", typeSignup: "Signup",
+	typeDoor: "Door to Women", typeJournal: "Journal",
 }
 
 // sectionsHome says whether the home page is built from sections. The flat form carries pages_home only then.
@@ -77,6 +78,17 @@ func sectionItems(ctx context.Context, p pages, ss []Section, where string) ([]I
 				return nil, err
 			} else if !live {
 				out = append(out, Item{"TILES_EMPTY", fmt.Sprintf("%s, section %d (%s): shows nothing until a category with a cover is on the store. Publish one under Collections.",
+					capitalFirst(where), i+1, sectionLabels[s.Type]), "pages", levelWarning})
+			}
+		case typeDoor:
+			if s.Heading == "" {
+				missing(i, s, "a heading")
+			}
+			if s.AssetID != "" && s.Alt == "" {
+				add("SECTION_ALT_MISSING", "describe the photograph for people who cannot see it.", i, s)
+			}
+			if !p.women {
+				out = append(out, Item{"DOOR_WAITS", fmt.Sprintf("%s, section %d (%s): stays out of sight until the women's side is open to everyone.",
 					capitalFirst(where), i+1, sectionLabels[s.Type]), "pages", levelWarning})
 			}
 		case typePhoto:

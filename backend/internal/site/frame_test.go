@@ -29,6 +29,18 @@ func TestCheckFrame(t *testing.T) {
 	}
 }
 
+func TestCheckFrameSearchNames(t *testing.T) {
+	for text, ok := range map[string]bool{
+		"hat: topi, cap; wallet: purse": true, "hat: topi": true, "hat: topi, cap;": true, SiteDefaults.Frame.SearchNames: true,
+		"hat topi": false, "hat:": false, "hat: ,": false, "topi, hat: cap": false, "hat: topi;; wallet: purse": false,
+	} {
+		v, bad := checkFrame(Frame{SearchNames: text})
+		if (bad["frame.search_names"] == "") != ok || (v != nil) != ok {
+			t.Errorf("%q: %v, bad %v", text, v, bad)
+		}
+	}
+}
+
 func TestFrameOfAndFlat(t *testing.T) {
 	if got := frameOf(map[string]any{}); got != (Frame{}) {
 		t.Errorf("no frame = %+v", got)

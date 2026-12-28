@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, Hourglass, LifeBuoy, MessageCircleQuestion, MessageCircleReply, PackageSearch, PackageX, Ruler, Undo2, type LucideIcon } from "lucide-react";
+import { CircleCheck, Hourglass, LifeBuoy, Mail, MessageCircleQuestion, MessageCircleReply, PackageSearch, PackageX, Ruler, Undo2, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
@@ -50,7 +50,10 @@ function StateCell({ ticket: t }: { ticket: TicketRow }) {
   );
 }
 
-const TOPIC_ICON: Record<string, LucideIcon> = { not_arrived: PackageSearch, damaged: PackageX, size: Ruler, cancel_change: Undo2, other: MessageCircleQuestion };
+const TOPIC_ICON: Record<string, LucideIcon> = { not_arrived: PackageSearch, damaged: PackageX, size: Ruler, cancel_change: Undo2, other: MessageCircleQuestion, question: Mail };
+
+/** Where a question came from, in the place an order number would stand. */
+const NO_ORDER = "Contact page";
 
 /** What happened, with its icon so the kind of trouble is seen before it is read (E10b). */
 function TopicCell({ topic }: { topic: string }) {
@@ -85,7 +88,7 @@ export function ComplaintsView() {
     () => [
       { id: "number", header: "Ticket", cell: (t) => <NumberCell ticket={t} /> },
       { id: "topic", header: "What happened", cell: (t) => <TopicCell topic={t.topic} /> },
-      { id: "order", header: "Order", cell: (t) => <span className="grid"><span className="text-sm tabular-nums">{t.order_number}</span>{t.shopper ? <span className="truncate text-xs text-muted-foreground">{t.shopper}</span> : null}</span> },
+      { id: "order", header: "Order", cell: (t) => <span className="grid"><span className="text-sm tabular-nums">{t.order_number || NO_ORDER}</span>{t.shopper ? <span className="truncate text-xs text-muted-foreground">{t.shopper}</span> : null}</span> },
       { id: "opened", header: "Opened", cell: (t) => <span className="text-sm whitespace-nowrap">{formatDateIst(new Date(t.opened_at))}</span> },
       { id: "clock", header: "Clock", cell: (t) => <ClockMark ticket={t} /> },
       { id: "state", header: "State", cell: (t) => <StateCell ticket={t} /> },
@@ -99,7 +102,7 @@ export function ComplaintsView() {
 
   return (
     <>
-      <PageHeader title="Complaints" action={<MarkAllSeen tab="/complaints" />} description="Help with this order, from the store. Each shopper was promised a reply within 48 hours; the law gives a month to settle it. The clock turns amber at three weeks and red at four." />
+      <PageHeader title="Complaints" action={<MarkAllSeen tab="/complaints" />} description="Help with an order and questions from the contact page. Each shopper was promised a reply within 48 hours; the law gives a month to settle it. The clock turns amber at three weeks and red at four." />
       {counts && counts.red + counts.amber > 0 ? (
         <p role="status" className="mb-4 border-l-2 border-danger pl-3 text-sm text-foreground">
           {counts.red > 0 ? `${counts.red} past four weeks. ` : ""}
@@ -120,7 +123,7 @@ export function ComplaintsView() {
         </div>
       ) : tickets.data.items.length === 0 ? (
         <div className="border border-border">
-          <EmptyState icon={LifeBuoy} title={state === "open" ? "Nothing waiting" : "No complaints here"} text={state === "open" ? "When a shopper asks for help with an order, it appears here with its clock." : "Closed tickets stay here as the record."} action={state === "open" ? undefined : <Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => go({ state: "", page: "" })}>Show open complaints</Button>} />
+          <EmptyState icon={LifeBuoy} title={state === "open" ? "Nothing waiting" : "No complaints here"} text={state === "open" ? "When a shopper asks for help with an order or sends a question, it appears here with its clock." : "Closed tickets stay here as the record."} action={state === "open" ? undefined : <Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => go({ state: "", page: "" })}>Show open complaints</Button>} />
         </div>
       ) : (
         <div className="border border-border">
@@ -137,7 +140,7 @@ export function ComplaintsView() {
                   <ClockMark ticket={t} />
                 </span>
                 <TopicCell topic={t.topic} />
-                <span className="text-xs text-muted-foreground">{[t.order_number, t.shopper, formatDateIst(new Date(t.opened_at))].filter(Boolean).join(", ")}</span>
+                <span className="text-xs text-muted-foreground">{[t.order_number || NO_ORDER, t.shopper, formatDateIst(new Date(t.opened_at))].filter(Boolean).join(", ")}</span>
                 <StateCell ticket={t} />
               </button>
             )}

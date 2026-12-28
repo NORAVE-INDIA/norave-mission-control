@@ -310,7 +310,7 @@
   {
     "id": "campaign-journeys",
     "title": "Emails that go on their own: batch opening, back for your size, checkout left behind, win back",
-    "keywords": ["journeys", "journey", "automatic email", "abandoned cart", "checkout reminder", "win back", "back in size", "batch opening email", "automation"],
+    "keywords": ["journeys", "journey", "automatic email", "abandoned cart", "checkout reminder", "win back", "back in size", "back in stock", "price drop", "birthday", "welcome email", "batch opening email", "automation"],
     "why": "Apps read, change and switch journeys with get_campaigns, save_journey and switch_journey, each asking the person first; seeing a journey's email as shoppers get it stays on the screen.",
     "perms": ["campaigns.view"],
     "fresh_code": false,

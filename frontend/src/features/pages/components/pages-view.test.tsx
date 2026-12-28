@@ -45,12 +45,14 @@ describe("the pages list", () => {
     expect(screen.getByLabelText("Loading the pages")).toBeInTheDocument();
     const list = await screen.findByRole("list", { name: "Pages" });
     const rows = within(list).getAllByRole("listitem");
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(3);
     expect(within(rows[0]).getByText("Home page")).toBeInTheDocument();
     expect(within(rows[0]).getByText(/1 section/)).toBeInTheDocument();
-    expect(within(rows[1]).getByText("/pages/our-story · 2 sections")).toBeInTheDocument();
-    expect(within(rows[1]).getByText("Hidden")).toBeInTheDocument();
-    expect(within(rows[1]).getByRole("link", { name: "Edit Our story" })).toHaveAttribute("href", "/pages/p_story001");
+    expect(within(rows[1]).getByRole("link", { name: "Edit Women's front page" })).toHaveAttribute("href", "/pages/women");
+    expect(within(rows[1]).getByText("Off")).toBeInTheDocument();
+    expect(within(rows[2]).getByText("/pages/our-story · 2 sections")).toBeInTheDocument();
+    expect(within(rows[2]).getByText("Hidden")).toBeInTheDocument();
+    expect(within(rows[2]).getByRole("link", { name: "Edit Our story" })).toHaveAttribute("href", "/pages/p_story001");
     expect(within(rows[0]).getByRole("link", { name: "Edit Home page" })).toHaveAttribute("href", "/pages/home");
     // The row is the link, not a button stretched over it: pressing that button moved its tap area and lost the tap.
     expect(within(rows[0]).getByText("Home page").closest("a")).toHaveAttribute("href", "/pages/home");
@@ -60,12 +62,12 @@ describe("the pages list", () => {
     const page = (id: string, over = {}) => ({ id, slug: id, title: id, sections: [], ...over });
     const cover = { id: "c", type: "photo" };
     stubApi([
-      getSite([200, site({ pages: { home: { sections: [] }, list: [page("older", { story: { on: true, date: "2026-12-10", cover } }), page("about"), page("undated", { hidden: true, story: { on: true, date: "", cover } }), page("newer", { story: { on: true, date: "2026-12-20", cover } }), page("once", { story: { on: false, date: "2026-12-21", cover } })] } })]),
+      getSite([200, site({ pages: { home: { sections: [] }, list: [page("older", { story: { on: true, date: "2026-12-10", cover } }), page("about"), page("undated", { hidden: true, story: { on: true, date: "", cover } }), page("newer", { story: { on: true, date: "2026-12-20", cover, side: "women" } }), page("once", { story: { on: false, date: "2026-12-21", cover } })] } })]),
     ]);
     show();
     const stories = within(await screen.findByRole("list", { name: "Journal stories" })).getAllByRole("listitem");
-    expect(stories.map((l) => l.textContent)).toEqual(["undatedHiddenDated the day you publish · 0 sectionsEdit", "newer20 Dec 2026 · 0 sectionsEdit", "older10 Dec 2026 · 0 sectionsEdit"]);
-    expect(within(screen.getByRole("list", { name: "Pages" })).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/pages/home", "/pages/about", "/pages/once"]);
+    expect(stories.map((l) => l.textContent)).toEqual(["undatedHiddenDated the day you publish · 0 sectionsEdit", "newerWomen20 Dec 2026 · 0 sectionsEdit", "older10 Dec 2026 · 0 sectionsEdit"]);
+    expect(within(screen.getByRole("list", { name: "Pages" })).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/pages/home", "/pages/women", "/pages/about", "/pages/once"]);
     expect(screen.getByRole("link", { name: "Write the line under its title" })).toHaveAttribute("href", "/site?part=words#frame");
   });
 

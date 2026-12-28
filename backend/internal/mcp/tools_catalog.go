@@ -113,6 +113,7 @@ var listProductsCard = Card{
 		"q":          text("Words or an SKU to search for.", 100),
 		"status":     map[string]any{"type": "string", "enum": []string{"all", "draft", "active", "archived"}, "description": "Only products in this state; all by default."},
 		"stock":      map[string]any{"type": "string", "enum": []string{"all", "ok", "low", "none"}, "description": "Only products with this much stock."},
+		"for":        map[string]any{"type": "string", "enum": []string{"all", "men", "women", "everyone"}, "description": "Only products on this side of the store, everyone's pieces included; everyone lists only the ones on both sides."},
 		"sub_brand":  text("Only this sub-brand's products: its id from get_sub_brands.", 36),
 		"collection": text("Only products in this category: its id from list_collections, or none for products in no category.", 36),
 		"trash":      map[string]any{"type": "boolean", "description": "true lists deleted products, which restore_deleted brings back."},
@@ -122,7 +123,7 @@ var listProductsCard = Card{
 	Covers: []string{"GET /products"},
 	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
 		q := url.Values{}
-		for _, k := range []string{"q", "status", "stock", "sub_brand", "collection"} {
+		for _, k := range []string{"q", "status", "stock", "for", "sub_brand", "collection"} {
 			if v := argString(args, k); v != "" {
 				q.Set(k, v)
 			}

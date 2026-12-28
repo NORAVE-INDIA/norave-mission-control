@@ -4,15 +4,15 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 
-import { type NotifyValues } from "../lib/notify-form";
+import { NO_NOTIFY, type NotifyValues } from "../lib/notify-form";
 import { NotifyFields } from "./notify-fields";
 
 const render = (ui: React.ReactElement) => plainRender(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>);
 
-const DEFAULTS = { button: "Tell me when it opens", line: "We use this only to tell you when it opens.", done: "You are on the list." };
+const DEFAULTS = { ...NO_NOTIFY, size_button: "Tell me when it is back", button: "Tell me when it opens", line: "We use this only to tell you when it opens.", done: "You are on the list." };
 
 function Harness({ errors = {}, disabled = false, canRestore = true }: { errors?: Record<string, string>; disabled?: boolean; canRestore?: boolean }) {
-  const [values, setValues] = useState<NotifyValues>({ button: "", line: "", done: "" });
+  const [values, setValues] = useState<NotifyValues>(NO_NOTIFY);
   return <NotifyFields values={values} errors={errors} disabled={disabled} onChange={setValues} defaults={DEFAULTS} canRestore={canRestore} />;
 }
 
@@ -22,7 +22,8 @@ describe("Notify me words", () => {
     render(<Harness />);
     expect(screen.getByLabelText("Button")).toHaveAttribute("placeholder", DEFAULTS.button);
     expect(screen.getByLabelText("Thank you line")).toHaveAttribute("placeholder", DEFAULTS.done);
-    expect(screen.getByText("0 of 30")).toBeInTheDocument();
+    expect(screen.getByLabelText("Button on a sold out size")).toHaveAttribute("placeholder", DEFAULTS.size_button);
+    expect(screen.getAllByText("0 of 30")).toHaveLength(2);
     await user.type(screen.getByLabelText("Button"), "Tell me");
     expect(screen.getByText("7 of 30")).toBeInTheDocument();
   });

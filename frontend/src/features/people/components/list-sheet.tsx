@@ -1,7 +1,7 @@
 "use client";
 
 import { NewsPart } from "@/features/news/components/news-bits";
-import { ChartColumn } from "lucide-react";
+import { ChartColumn, Phone } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 
 import { useDownloadList, useListDays, useMarkTold } from "../api/hooks";
 import type { ListRow } from "../api/schemas";
-import { barWidths, listValue, markedText, toldText, untoldText } from "../lib/people";
+import { barWidths, listValue, markedText, phoneText, toldText, untoldText } from "../lib/people";
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
@@ -109,6 +109,14 @@ export function ListSheet({ list, onClose }: { list: ListRow | null; onClose: ()
               {batch ? null : <Stat label="Not told yet" value={String(list.untold)} />}
               {batch ? null : <Stat label="Last told" value={toldText(list.last_told_at).replace("Told ", "")} />}
             </dl>
+            {list.by_phone > 0 ? (
+              <NewsPart row={listValue(list)} part="phone" className="grid gap-1 border-b border-border p-4 sm:p-5">
+                <h3 className="flex items-center gap-2 text-sm font-medium text-foreground"><TitleIcon icon={Phone} />{phoneText(list.by_phone)}</h3>
+                <p className="text-sm text-pretty text-muted-foreground">
+                  This can be bought now, and no email reaches them. {manage ? "Download the list for their numbers, call or message them, then press Mark as told." : "Only owners and admins see their numbers and tell them."}
+                </p>
+              </NewsPart>
+            ) : null}
             {download.error ? <p role="alert" className="px-4 pt-4 text-sm text-danger sm:px-5">{errorMessage(download.error)}</p> : null}
             <NewsPart row={listValue(list)} part="joins" className="grid gap-4 p-4 sm:p-5">
               <h3 className="flex items-center gap-2 text-sm font-medium text-foreground"><TitleIcon icon={ChartColumn} />Joins per day</h3>

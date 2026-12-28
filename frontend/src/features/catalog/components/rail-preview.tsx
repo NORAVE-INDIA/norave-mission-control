@@ -7,15 +7,9 @@ import { orderToCommit } from "@/components/shared/sortable-list";
 import { cn } from "@/lib/utils";
 
 import type { RailPictures } from "../api/trending";
+import { withShownOrder } from "../lib/shown-order";
 import { ClothingPieceArt } from "./clothing-piece-art";
 import { ProductThumb } from "./product-row-parts";
-
-/** The whole order after the pieces shown on the rail were moved. Pieces the rail does not show (not on the store) keep their places. */
-export function withShownOrder(all: readonly string[], shown: readonly string[]): string[] {
-  const moved = new Set(shown);
-  let n = 0;
-  return all.map((id) => (moved.has(id) ? shown[n++] : id));
-}
 
 /** What the rail picture needs of a piece. Clothing rail pieces also bring their cut-outs and what they hang from. */
 export type RailPiece = { product_id: string; image_url: string | null; on_store: boolean; pictures?: RailPictures; show?: "pictures" | "model" };

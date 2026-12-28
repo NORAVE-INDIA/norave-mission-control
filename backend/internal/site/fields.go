@@ -30,7 +30,7 @@ const (
 func Starter() map[string]any {
 	return map[string]any{
 		"brand":        map[string]any{"name": "NORAVÉ", "tagline": ""},
-		"contact":      map[string]any{"email": "", "phone": "", "hours": "", "grievance": map[string]any{"name": "", "designation": "", "email": "", "phone": ""}},
+		"contact":      map[string]any{"email": "", "phone": "", "hours": ""},
 		"fonts":        map[string]any{"heading": defaultHeading, "body": defaultBody},
 		"theme":        map[string]any{"greys": defaultGreys},
 		"emails":       map[string]any{},

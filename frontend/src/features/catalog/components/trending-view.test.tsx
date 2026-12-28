@@ -9,8 +9,9 @@ import { sessionFor } from "../test/fixtures";
 import { TrendingView } from "./trending-view";
 
 let granted: string[] = [];
+let address = "";
 vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor(...granted) }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/trending", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/trending", useSearchParams: () => new URLSearchParams(address) }));
 
 const RAIL = { enabled: true, eyebrow: "Trending", heading: "On the rail this week", updated_by_name: "Test Person", updated_at: "2026-11-12T09:00:00Z" };
 const item = (id: string, name: string, onStore = true) => ({ product_id: id, name, slug: id, status: onStore ? "live" : "draft", image_url: null, on_store: onStore, starred_by_name: "Test Person", starred_at: "2026-11-12T09:00:00Z" });
@@ -28,6 +29,7 @@ function show() {
 }
 
 beforeEach(() => {
+  address = "";
   granted = ["catalog.view", "catalog.manage"];
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -151,7 +153,29 @@ describe("TrendingView", () => {
     expect(screen.queryByRole("button", { name: "Unstar Ranch Hat" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Move Ranch Hat down" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    expect(screen.getByText("Only owners, admins and editors change the rail, its words and its products.")).toBeInTheDocument();
     expect(screen.getByLabelText("Heading")).toBeDisabled();
+  });
+
+  it("the women's rail has its own pieces and words, no clothing rail, and marks a piece made for men since", async () => {
+    address = "side=women";
+    const user = userEvent.setup();
+    const site = { women: { state: "off" } };
+    const { calls } = stubApi([
+      (u, init) => (u.endsWith("/v1/trending/order?side=women") && init.method === "PUT" ? [204, null] : undefined),
+      (u) => (u.endsWith("/v1/trending?side=women") ? page([{ ...item("a", "Blush Boot"), made_for: "women" }, { ...item("b", "Ranch Hat", false), made_for: "men", wrong_side: true }]) : undefined),
+      (u) => (u.endsWith("/v1/site") ? [200, site] : undefined),
+    ]);
+    show();
+    expect(await screen.findByText("Blush Boot")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Women" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Men" })).toHaveAttribute("href", "/trending");
+    expect(screen.queryByRole("radio", { name: /Clothing rail/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Show the rail on the women's front page" })).toBeInTheDocument();
+    expect(screen.getByText("Made for men")).toBeInTheDocument();
+    expect(screen.queryByText("Not on the store")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Move Blush Boot down" }));
+    await waitFor(() => expect(calls.some((c) => c.init.method === "PUT" && c.url.endsWith("/v1/trending/order?side=women"))).toBe(true));
   });
 
   it("offers Try again when the rail does not load", async () => {

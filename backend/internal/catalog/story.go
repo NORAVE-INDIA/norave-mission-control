@@ -63,15 +63,16 @@ func checkDetails(in []Detail, bad map[string]string) []Detail {
 	return out
 }
 
-// checkQuestions cleans the questions a person typed and returns the problem per field (questions.1.answer).
-func checkQuestions(in []Question, bad map[string]string) []Question {
+// CheckQuestions cleans the questions a person typed and returns the problem per field (questions.1.answer), the field
+// names starting with field. The contact page's questions keep the same rules.
+func CheckQuestions(in []Question, field string, bad map[string]string) []Question {
 	if len(in) > maxQuestions {
-		bad["questions"] = fmt.Sprintf("Keep to %d questions.", maxQuestions)
+		bad[field] = fmt.Sprintf("Keep to %d questions.", maxQuestions)
 		return nil
 	}
 	out := make([]Question, 0, len(in))
 	for i, q := range in {
-		f := fmt.Sprintf("questions.%d", i)
+		f := fmt.Sprintf("%s.%d", field, i)
 		question := storyLine(q.Question, maxQuestionText, false, f+".question", bad)
 		answer := storyLine(q.Answer, maxAnswerText, true, f+".answer", bad)
 		switch {
@@ -100,7 +101,7 @@ func storyLine(raw string, max int, multiline bool, field string, bad map[string
 	return v
 }
 
-// detailsText and questionsText are the lists in plain words, for the history (one line each).
+// detailsText is the details in plain words, for the history (one line each).
 func detailsText(list []Detail) string {
 	lines := make([]string, 0, len(list))
 	for _, d := range list {
@@ -109,7 +110,8 @@ func detailsText(list []Detail) string {
 	return strings.Join(lines, "\n")
 }
 
-func questionsText(list []Question) string {
+// QuestionsText is the questions in plain words, for the history (one line each).
+func QuestionsText(list []Question) string {
 	lines := make([]string, 0, len(list))
 	for _, q := range list {
 		lines = append(lines, q.Question+" "+q.Answer)

@@ -255,7 +255,9 @@ CREATE TABLE commerce.order_tickets (
   opened_at timestamp with time zone,
   answered_at timestamp with time zone,
   closed_at timestamp with time zone,
-  updated_at timestamp with time zone
+  updated_at timestamp with time zone,
+  name text,
+  email public.citext
 );
 
 CREATE TABLE commerce.orders (

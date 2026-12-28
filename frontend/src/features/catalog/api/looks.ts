@@ -8,11 +8,17 @@ import { mediaKeys } from "@/features/media/api/keys";
 import { mediaAssetSchema } from "@/features/media/api/schemas";
 import { apiGet, apiSend, noContent } from "@/lib/api/client";
 
-/** Looks (S6h): one photo tagged with up to 8 products by pins. Every change is live at once, like stock. */
+/**
+ * Looks (S6h): one photo tagged with up to 8 products by pins, on the men's side, the women's or both. A cut-out walks
+ * the runway; a scene is a whole photo with a line of words and up to 4 closer photos, for the women's Lookbook. Every
+ * change is live at once, like stock.
+ */
 
 export const MAX_LOOKS = 24;
 export const MAX_PINS = 8;
 export const MAX_TITLE = 80;
+export const MAX_LINE = 160;
+export const MAX_SHOTS = 4;
 
 export const lookPinSchema = z.object({
   product_id: z.string(),
@@ -30,9 +36,27 @@ export const lookPinSchema = z.object({
 });
 export type LookPin = z.infer<typeof lookPinSchema>;
 
+/** One closer photo of a scene, and the piece it is about. */
+export const lookShotSchema = z.object({
+  asset_id: z.string(),
+  product_id: z.string().nullable(),
+  product_name: z.string().default(""),
+  image_url: z.string().nullable(),
+  alt_text: z.string().default(""),
+  focus_x: z.number(),
+  focus_y: z.number(),
+});
+export type LookShot = z.infer<typeof lookShotSchema>;
+
 export const lookSchema = z.object({
   id: z.string(),
   title: z.string(),
+  /** A short line under the title, on the women's side. */
+  line: z.string().default(""),
+  side: z.enum(["men", "women", "both"]).catch("men"),
+  kind: z.enum(["cut_out", "scene"]).catch("cut_out"),
+  focus_x: z.number().default(50),
+  focus_y: z.number().default(50),
   position: z.number(),
   visible: z.boolean(),
   asset_id: z.string(),
@@ -46,6 +70,7 @@ export const lookSchema = z.object({
   /** Plain words for why it cannot be shown, or why the store hides it. */
   reason: z.string(),
   pins: z.array(lookPinSchema).default([]),
+  shots: z.array(lookShotSchema).default([]),
   updated_at: z.string(),
 });
 export type Look = z.infer<typeof lookSchema>;
@@ -127,11 +152,11 @@ export function useProductLooks(productId: string) {
   return useQuery({ queryKey: lookKeys.ofProduct(productId), queryFn: ({ signal }) => apiGet(`/v1/products/${enc(productId)}/looks`, productLooksSchema, signal) });
 }
 
-/** Adds a look from a photo already in the media library. It starts hidden. */
+/** Adds a look from a photo already in the media library. It starts hidden. Left out, the side is Men and the kind a cut-out. */
 export function useCreateLook() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { asset_id: string; title?: string }) => apiSend("POST", "/v1/looks", body, lookSchema),
+    mutationFn: (body: { asset_id: string; title?: string; side?: Look["side"]; kind?: Look["kind"] }) => apiSend("POST", "/v1/looks", body, lookSchema),
     onSettled: () => qc.invalidateQueries({ queryKey: lookKeys.all }),
   });
 }
@@ -141,15 +166,17 @@ function useKeep() {
   const qc = useQueryClient();
   return (look: Look) => {
     qc.setQueryData<Look>(lookKeys.detail(look.id), look);
-    qc.setQueryData<LookList>(lookKeys.list(), (before) => (before ? { ...before, looks: before.looks.map((l) => (l.id === look.id ? { ...look, pins: [] } : l)) } : before));
+    qc.setQueryData<LookList>(lookKeys.list(), (before) => (before ? { ...before, looks: before.looks.map((l) => (l.id === look.id ? { ...look, pins: [], shots: [] } : l)) } : before));
   };
 }
+
+export type LookPatch = { title?: string; line?: string; side?: Look["side"]; focus_x?: number; focus_y?: number; visible?: boolean };
 
 export function useUpdateLook(id: string) {
   const qc = useQueryClient();
   const keep = useKeep();
   return useMutation({
-    mutationFn: (body: { title?: string; visible?: boolean }) => apiSend("PATCH", `/v1/looks/${enc(id)}`, body, lookSchema),
+    mutationFn: (body: LookPatch) => apiSend("PATCH", `/v1/looks/${enc(id)}`, body, lookSchema),
     onSuccess: keep,
     onSettled: () => qc.invalidateQueries({ queryKey: lookKeys.all }),
   });
@@ -160,6 +187,18 @@ export function useSetPins(id: string) {
   const keep = useKeep();
   return useMutation({
     mutationFn: (pins: PinInput[]) => apiSend("PUT", `/v1/looks/${enc(id)}/pins`, { pins }, lookSchema),
+    onSuccess: keep,
+    onSettled: () => qc.invalidateQueries({ queryKey: lookKeys.all }),
+  });
+}
+
+/** Saves the closer photos of a scene, all of them in order. */
+export function useSetShots(id: string) {
+  const qc = useQueryClient();
+  const keep = useKeep();
+  return useMutation({
+    mutationFn: (shots: readonly LookShot[]) =>
+      apiSend("PUT", `/v1/looks/${enc(id)}/shots`, { shots: shots.map((s) => ({ asset_id: s.asset_id, product_id: s.product_id, focus_x: s.focus_x, focus_y: s.focus_y })) }, lookSchema),
     onSuccess: keep,
     onSettled: () => qc.invalidateQueries({ queryKey: lookKeys.all }),
   });

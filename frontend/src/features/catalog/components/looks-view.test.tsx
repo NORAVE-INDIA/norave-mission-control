@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,8 +9,11 @@ import { sessionFor } from "../test/fixtures";
 import { LooksView } from "./looks-view";
 
 let granted: string[] = [];
+let address = "";
+const push = vi.fn();
+vi.mock("@/components/shared/media-picker", () => ({ MediaPicker: ({ open, onPick }: { open: boolean; onPick: (ids: string[]) => void }) => (open ? <button onClick={() => onPick(["photo-1"])}>Pick the photo</button> : null) }));
 vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor(...granted) }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/looks", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn() }), usePathname: () => "/looks", useSearchParams: () => new URLSearchParams(address) }));
 
 const look = (id: string, title: string, o: Record<string, unknown> = {}) => ({
   id, title, position: 0, visible: false, asset_id: `asset-${id}`, alt_text: "A model", image_url: null, thumb_url: null, piece_count: 2,
@@ -27,6 +30,8 @@ function show() {
 }
 
 beforeEach(() => {
+  address = "";
+  push.mockClear();
   granted = ["catalog.view", "content.edit"];
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -91,5 +96,44 @@ describe("LooksView", () => {
     expect(await screen.findByRole("switch", { name: "Show One on the store" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.queryByRole("button", { name: /Add a look/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Move One down" })).not.toBeInTheDocument();
+    expect(screen.getByText("Only owners, admins and editors change the looks.")).toBeInTheDocument();
+  });
+
+  it("each side lists its own looks, and one for both shows on both", async () => {
+    const looks = [look("a", "Runway"), look("b", "First Light", { side: "women", kind: "scene" }), look("c", "Shared", { side: "both" })];
+    stubApi([() => page(looks)]);
+    show();
+    const his = await screen.findByRole("list", { name: "Looks, in runway order" });
+    expect(within(his).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/looks/a", "/looks/c"]);
+    expect(within(his).getByText("Both sides")).toBeInTheDocument();
+    cleanup();
+    address = "side=women";
+    show();
+    const hers = await screen.findByRole("list", { name: "Women's looks, in order" });
+    expect(within(hers).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/looks/b", "/looks/c"]);
+    expect(screen.getByRole("link", { name: "Women" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("moving her looks leaves his where they are in the one order", async () => {
+    address = "side=women";
+    const user = userEvent.setup();
+    const looks = [look("b", "First Light", { side: "women" }), look("a", "Runway"), look("c", "Long Lunch", { side: "women" })];
+    const { calls } = stubApi([(u, init) => (u.endsWith("/v1/looks/order") && init.method === "PUT" ? [204, null] : undefined), () => page(looks)]);
+    show();
+    await user.click(await screen.findByRole("button", { name: "Move First Light down" }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith("/v1/looks/order"))).toBe(true));
+    expect(JSON.parse(String(calls.find((c) => c.url.endsWith("/v1/looks/order"))?.init.body))).toEqual({ ids: ["c", "a", "b"] });
+  });
+
+  it("a photo added on her side becomes a whole scene, with no cutting out", async () => {
+    address = "side=women";
+    const user = userEvent.setup();
+    const { calls } = stubApi([(u, init) => (u.endsWith("/v1/looks") && init.method === "POST" ? [201, look("n", "", { side: "women", kind: "scene" })] : undefined), (u) => (u.endsWith("/v1/looks") ? page([look("b", "First Light", { side: "women" })]) : undefined)]);
+    show();
+    await screen.findByRole("list", { name: "Women's looks, in order" });
+    await user.click(screen.getByRole("button", { name: /Add a look/ }));
+    await user.click(await screen.findByRole("button", { name: "Pick the photo" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/looks/n"));
+    expect(JSON.parse(String(calls.find((c) => c.init.method === "POST")?.init.body))).toEqual({ asset_id: "photo-1", side: "women", kind: "scene" });
   });
 });

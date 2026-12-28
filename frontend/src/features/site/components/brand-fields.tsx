@@ -4,7 +4,8 @@ import { useId } from "react";
 
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { aiFor } from "@/components/shared/ai-words";
-import { restoreFor } from "@/components/shared/restore-default";
+import { RestoreDefault, restoreFor } from "@/components/shared/restore-default";
+import { QuestionsField } from "@/components/shared/questions-field";
 import { LetterCount } from "@/components/shared/letter-count";
 import { Input } from "@/components/ui/input";
 
@@ -34,16 +35,20 @@ export function BrandFields({ values, errors, disabled, onChange, defaults, canR
   );
 }
 
-/** Customer care, then the grievance officer, as the store's contact page shows them. */
-export function ContactFields({ values, errors, disabled, onChange }: Props) {
-  const ids = { care: useId(), officer: useId(), email: useId(), phone: useId(), hours: useId(), gName: useId(), gRole: useId(), gEmail: useId(), gPhone: useId() };
-  const officer = (patch: Partial<BrandValues["officer"]>) => onChange({ ...values, officer: { ...values.officer, ...patch } });
+/** One question a line, for comparing lists and showing one whole. */
+const asText = (list: BrandValues["questions"]) => list.map((q) => `${q.question.trim()}\n${q.answer.trim()}`).join("\n\n");
+
+type ContactProps = Props & { defaults?: { questions: BrandValues["questions"] }; canRestore?: boolean };
+
+/** Customer care, then the questions, as the store's contact page shows them. */
+export function ContactFields({ values, errors, disabled, onChange, defaults, canRestore = false }: ContactProps) {
+  const ids = { care: useId(), questions: useId(), email: useId(), phone: useId(), hours: useId() };
   return (
     <div className="@container grid gap-6">
       <div role="group" aria-labelledby={ids.care} className="grid gap-5 @md:grid-cols-2">
         <p id={ids.care} className="text-sm font-medium text-foreground @md:col-span-2">Customer care</p>
-        <FormField id={ids.email} label="Email" error={errors["contact.email"]}>
-          <Input {...fieldProps(ids.email, errors["contact.email"])} data-site-field="contactEmail" type="email" inputMode="email" value={values.email} disabled={disabled} placeholder="care@example.com" onChange={(e) => onChange({ ...values, email: e.target.value })} autoComplete="off" className={INPUT} />
+        <FormField id={ids.email} label="Email" error={errors["contact.email"]} hint="Questions asked on this page arrive in Complaints. Replies to the store's emails come here.">
+          <Input {...fieldProps(ids.email, errors["contact.email"], true)} data-site-field="contactEmail" type="email" inputMode="email" value={values.email} disabled={disabled} placeholder="care@example.com" onChange={(e) => onChange({ ...values, email: e.target.value })} autoComplete="off" className={INPUT} />
         </FormField>
         <FormField id={ids.phone} label="Phone" error={errors["contact.phone"]} hint="Optional">
           <Input {...fieldProps(ids.phone, errors["contact.phone"], true)} type="tel" inputMode="tel" value={values.phone} disabled={disabled} placeholder="+91 98765 43210" onChange={(e) => onChange({ ...values, phone: e.target.value })} autoComplete="off" className={INPUT} />
@@ -52,24 +57,18 @@ export function ContactFields({ values, errors, disabled, onChange }: Props) {
           <Input {...fieldProps(ids.hours, errors["contact.hours"], true)} value={values.hours} disabled={disabled} placeholder="Monday to Saturday, 10 AM to 6 PM IST" onChange={(e) => onChange({ ...values, hours: e.target.value })} autoComplete="off" className={INPUT} />
         </FormField>
       </div>
-      <div role="group" aria-labelledby={ids.officer} className="grid gap-5 border-t border-border pt-5 @md:grid-cols-2">
-        <div className="grid gap-0.5 @md:col-span-2">
-          <p id={ids.officer} className="text-sm font-medium text-foreground">Grievance officer</p>
-          <p className="text-xs text-pretty text-muted-foreground">The person who handles complaints. The e-commerce rules ask every online seller to name one on the store.</p>
+      <fieldset disabled={disabled} aria-labelledby={ids.questions} className="grid gap-3 border-t border-border pt-5">
+        <div className="grid gap-0.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p id={ids.questions} className="text-sm font-medium text-foreground">Questions shoppers ask</p>
+            {canRestore && defaults ? (
+              <RestoreDefault label="questions" restore={{ value: asText(defaults.questions), current: asText(values.questions), onRestore: () => onChange({ ...values, questions: defaults.questions }), disabled }} />
+            ) : null}
+          </div>
+          <p className="text-xs text-pretty text-muted-foreground">Shown on the contact page with their answers, above the form to ask one. Search engines read them too.</p>
         </div>
-        <FormField id={ids.gName} label="Name" error={errors["contact.grievance.name"]}>
-          <Input {...fieldProps(ids.gName, errors["contact.grievance.name"])} data-site-field="grievanceName" value={values.officer.name} disabled={disabled} onChange={(e) => officer({ name: e.target.value })} autoComplete="off" className={INPUT} />
-        </FormField>
-        <FormField id={ids.gRole} label="Designation" error={errors["contact.grievance.designation"]}>
-          <Input {...fieldProps(ids.gRole, errors["contact.grievance.designation"])} value={values.officer.designation} disabled={disabled} placeholder="Proprietor" onChange={(e) => officer({ designation: e.target.value })} autoComplete="off" className={INPUT} />
-        </FormField>
-        <FormField id={ids.gEmail} label="Email" error={errors["contact.grievance.email"]}>
-          <Input {...fieldProps(ids.gEmail, errors["contact.grievance.email"])} data-site-field="grievanceEmail" type="email" inputMode="email" value={values.officer.email} disabled={disabled} onChange={(e) => officer({ email: e.target.value })} autoComplete="off" className={INPUT} />
-        </FormField>
-        <FormField id={ids.gPhone} label="Phone" error={errors["contact.grievance.phone"]} hint="Optional">
-          <Input {...fieldProps(ids.gPhone, errors["contact.grievance.phone"], true)} type="tel" inputMode="tel" value={values.officer.phone} disabled={disabled} onChange={(e) => officer({ phone: e.target.value })} autoComplete="off" className={INPUT} />
-        </FormField>
-      </div>
+        <QuestionsField value={values.questions} field="contact.questions" errors={errors} onChange={(questions) => onChange({ ...values, questions })} full="Eight questions is the most the page takes." hint={{ question: "When will my order reach me?", answer: "Say it in a sentence or two." }} />
+      </fieldset>
     </div>
   );
 }

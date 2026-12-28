@@ -715,7 +715,7 @@ WHERE read_at >= $1::timestamptz AND read_at < $2::timestamptz
     WHEN 'nothing' THEN results = 0
     WHEN 'let_go' THEN CASE WHEN jsonb_typeof(understood->'dropped') = 'array' THEN jsonb_array_length(understood->'dropped') > 0 ELSE false END
     WHEN 'closed' THEN cardinality(closed) > 0
-    WHEN 'rules' THEN read_by = 'words'
+    WHEN 'rules' THEN fell_back <> ''
     ELSE true END
 ORDER BY read_at DESC, id DESC
 LIMIT 50
@@ -742,7 +742,7 @@ type SearchReadingsRow struct {
 }
 
 // The newest 50 searches in a range, all of them or only one kind that went wrong: nothing found, a wish let go, a
-// chip the shopper closed, or read by the store's own rules.
+// chip the shopper closed, or read by the store's own rules when AI was wanted.
 func (q *Queries) SearchReadings(ctx context.Context, arg SearchReadingsParams) ([]SearchReadingsRow, error) {
 	rows, err := q.db.Query(ctx, searchReadings, arg.FromAt, arg.ToAt, arg.Show)
 	if err != nil {
