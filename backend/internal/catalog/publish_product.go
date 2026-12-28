@@ -131,7 +131,7 @@ func replaceLiveImages(ctx context.Context, q *dbq.Queries, productID, name stri
 func blockers(p *Product) (items []ReadinessItem, blocked bool) {
 	items = make([]ReadinessItem, 0, len(p.Readiness))
 	for _, it := range p.Readiness {
-		if it.Code == "NO_PRICE" {
+		if it.Code == "NO_PRICE" && it.Level == levelRequired {
 			it.Message = "Set a price that is already in force for every variant."
 		}
 		if it.Level == levelRequired {

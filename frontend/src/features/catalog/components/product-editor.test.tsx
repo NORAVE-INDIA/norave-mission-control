@@ -56,7 +56,7 @@ describe("product editor", () => {
     const cards = screen.getByRole("radiogroup", { name: "How it is sold" });
     expect(within(cards).getAllByRole("radio")).toHaveLength(3);
     expect(within(cards).getByRole("radio", { name: /Notify me/ })).toHaveAttribute("aria-checked", "true");
-    expect(within(cards).getByText("Shoppers leave their number or email to hear when it opens. They cannot buy yet.")).toBeInTheDocument();
+    expect(within(cards).getByText("Shoppers leave their number or email to hear when it opens. They cannot buy yet. With no price set, the store says Coming soon.")).toBeInTheDocument();
     await user.click(within(cards).getByRole("radio", { name: /Pre-order/ }));
     expect(within(cards).getByRole("radio", { name: /Pre-order/ })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
