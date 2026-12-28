@@ -132,7 +132,7 @@ var analyticsCard = Card{
 		"to":     rangeInput["to"],
 		"source": text("visits: only this source, like instagram.", 100),
 		"device": text("visits: only this device, like mobile.", 20),
-		"did":    map[string]any{"type": "string", "enum": []string{"lights_off", "midnight_seen", "midnight_skipped"}, "description": "visits: only those that switched the festive lights off, saw the midnight moment, or ended it early."},
+		"did":    map[string]any{"type": "string", "enum": []string{"midnight_seen", "midnight_skipped"}, "description": "visits: only those that saw the midnight moment, or ended it early."},
 		"show":   map[string]any{"type": "string", "enum": []string{"all", "nothing", "let_go", "closed", "rules"}, "description": "searches: which searches to list; all when left out."},
 		"by":     map[string]any{"type": "string", "enum": []string{"source", "campaign", "city", "device", "hour", "weekday"}, "description": "audience: how to split it; source when left out."},
 		"page":   map[string]any{"type": "integer", "minimum": 1, "description": "visits and bags_left: which page, from 1."},

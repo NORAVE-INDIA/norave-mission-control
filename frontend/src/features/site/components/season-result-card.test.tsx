@@ -11,8 +11,8 @@ import { SeasonResultCard } from "./season-result-card";
 let granted: string[] = [];
 vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor(...granted) }));
 
-const christmas = { look: "christmas", running: false, from: "2026-12-24", to: "2026-12-31", days: 8, visits: 80, products: 28, bags: 4, lights_off: 3, before: { from: "2026-12-16", to: "2026-12-23", days: 8, visits: 40, products: 10, bags: 1 } };
-const newYear = { look: "new_year", running: true, from: "2027-01-01", to: "2027-01-02", days: 2, visits: 30, products: 12, bags: 3, lights_off: 0, before: null };
+const christmas = { look: "christmas", running: false, from: "2026-12-24", to: "2026-12-31", days: 8, visits: 80, products: 28, bags: 4, before: { from: "2026-12-16", to: "2026-12-23", days: 8, visits: 40, products: 10, bags: 1 } };
+const newYear = { look: "new_year", running: true, from: "2027-01-01", to: "2027-01-02", days: 2, visits: 30, products: 12, bags: 3, before: null };
 const days = [{ day: "2026-12-23", look: "", visits: 5 }, { day: "2026-12-24", look: "christmas", visits: 12 }, { day: "2026-12-30", look: "christmas", visits: 7 }, { day: "2027-01-01", look: "new_year", visits: 9 }, { day: "2027-01-02", look: "new_year", visits: 21 }];
 const midnight = { from: "2026-12-31", to: "2027-01-02", seen: 5, skipped: 2 };
 
@@ -38,7 +38,6 @@ describe("What it did (W6)", () => {
     expect(screen.getByRole("link", { name: /^Visits/ })).toHaveAttribute("href", "/visitors?from=2027-01-01&to=2027-01-02");
     expect(screen.getByRole("link", { name: /^Opened a product/ })).toHaveAttribute("href", "/funnel?from=2027-01-01&to=2027-01-02");
     expect(screen.getByText("15 a day")).toBeInTheDocument();
-    expect(screen.getByText("No one switched the lights off.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "5 visits saw midnight through" })).toHaveAttribute("href", "/visitors?from=2026-12-31&to=2027-01-02&did=midnight_seen");
     expect(screen.getByRole("link", { name: "2 visits ended it early" })).toHaveAttribute("href", "/visitors?from=2026-12-31&to=2027-01-02&did=midnight_skipped");
     expect(screen.getByRole("figure", { name: /^Visits each day/ })).toBeInTheDocument();
@@ -46,7 +45,6 @@ describe("What it did (W6)", () => {
     await userEvent.click(screen.getByRole("radio", { name: "Christmas" }));
     expect(await screen.findByText("24 to 31 Dec, beside 16 to 23 Dec")).toBeInTheDocument();
     expect(screen.getByText("10 a day, 5 a day before")).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: "3 visits switched the lights off" })).toHaveAttribute("href", "/visitors?from=2026-12-24&to=2026-12-31&did=lights_off");
     await waitFor(() => expect(screen.queryByRole("link", { name: /midnight/ })).not.toBeInTheDocument());
   });
 

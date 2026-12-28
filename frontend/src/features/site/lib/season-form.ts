@@ -39,6 +39,7 @@ const toMinute = (iso: string) => {
 };
 const minutes = (d: SeasonDates): SeasonDates => ({ from: toMinute(d.from), to: toMinute(d.to) });
 const words = (w: Season["words"][SeasonLook]) => ({ headline: w.headline.trim(), line: w.line.trim(), button: w.button.trim(), closing: w.closing.trim(), ribbon: w.ribbon.trim() });
+const wordSet = (w: Season["words"]) => ({ christmas: words(w.christmas), new_year: words(w.new_year) });
 
 /** The season as the server stores it, so the same choice never reads as a change. */
 export function trimSeason(s: Season): Season {
@@ -51,7 +52,9 @@ export function trimSeason(s: Season): Season {
     ledge: s.ledge.trim(),
     midnight: { on: s.midnight.on, product: s.midnight.on ? s.midnight.product.trim() : "" },
     evening: s.evening,
-    words: { christmas: words(s.words.christmas), new_year: words(s.words.new_year) },
+    words: wordSet(s.words),
+    men_only: s.men_only,
+    words_women: wordSet(s.words_women),
   };
 }
 
@@ -65,16 +68,17 @@ export function validateSeason(s: Season): Record<string, string> {
     if (d.from && !d.to) e[`season.${id}.to`] = "Set the end too, or clear the start.";
     else if (d.to && !d.from) e[`season.${id}.from`] = "Set the start too, or clear the end.";
     else if (at && at.to <= at.from) e[`season.${id}.to`] = "The end must be after the start.";
-    const w = s.words[id];
-    for (const [key, name] of [["headline", "headline"], ["line", "line"], ["button", "button text"], ["closing", "closing line"], ["ribbon", "ribbon words"]] as const) {
-      const text = w[key].trim();
-      const field = `season.words.${id}.${key}`;
-      if (/\p{Cc}/u.test(text)) e[field] = "Remove the special characters.";
-      else if (key === "button" || key === "ribbon") {
-        if ([...text].length > SEASON_MAX[key]) e[field] = `Keep the ${name} to ${SEASON_MAX[key]} characters or fewer.`;
-      } else {
-        const msg = markdownError(text, "line", name, SEASON_MAX[key]);
-        if (msg) e[field] = msg;
+    for (const side of ["words", "words_women"] as const) {
+      for (const [key, name] of [["headline", "headline"], ["line", "line"], ["button", "button text"], ["closing", "closing line"], ["ribbon", "ribbon words"]] as const) {
+        const text = s[side][id][key].trim();
+        const field = `season.${side}.${id}.${key}`;
+        if (/\p{Cc}/u.test(text)) e[field] = "Remove the special characters.";
+        else if (key === "button" || key === "ribbon") {
+          if ([...text].length > SEASON_MAX[key]) e[field] = `Keep the ${name} to ${SEASON_MAX[key]} characters or fewer.`;
+        } else {
+          const msg = markdownError(text, "line", name, SEASON_MAX[key]);
+          if (msg) e[field] = msg;
+        }
       }
     }
   }

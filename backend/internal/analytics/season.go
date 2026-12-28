@@ -34,8 +34,7 @@ type SeasonLookResult struct {
 	Look    string `json:"look"`
 	Running bool   `json:"running"`
 	SeasonSpan
-	LightsOff int         `json:"lights_off"`
-	Before    *SeasonSpan `json:"before"`
+	Before *SeasonSpan `json:"before"`
 }
 
 // SeasonMidnight is how many were there as Christmas turned to the New Year, and how many of them hurried it.
@@ -131,7 +130,7 @@ func seasonResult(runs []site.SeasonRun, rows []dbq.SeasonDaysRow, since, now ti
 		for d := from; !d.After(to); d = d.AddDate(0, 0, 1) {
 			r := counts[dayOf(d)]
 			span.Days, span.Visits, span.Products, span.Bags = span.Days+1, span.Visits+int(r.Visits), span.Products+int(r.Products), span.Bags+int(r.Bags)
-			all.LightsOff, all.Seen, all.Skipped = all.LightsOff+r.LightsOff, all.Seen+r.Seen, all.Skipped+r.Skipped
+			all.Seen, all.Skipped = all.Seen+r.Seen, all.Skipped+r.Skipped
 		}
 		return span, all
 	}
@@ -155,8 +154,8 @@ func seasonResult(runs []site.SeasonRun, rows []dbq.SeasonDaysRow, since, now ti
 		for looks[dayOf(began.AddDate(0, 0, -1))] != "" {
 			began = began.AddDate(0, 0, -1)
 		}
-		span, all := sum(from, to)
-		result := SeasonLookResult{Look: look, SeasonSpan: span, LightsOff: int(all.LightsOff)}
+		span, _ := sum(from, to)
+		result := SeasonLookResult{Look: look, SeasonSpan: span}
 		result.Running = len(runs) > 0 && runs[len(runs)-1].Look == look && runs[len(runs)-1].To.Equal(now)
 
 		// As many days before the season, never further back than the first visit or than the steps are kept.

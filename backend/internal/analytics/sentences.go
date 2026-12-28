@@ -249,7 +249,8 @@ func (n Names) action(e Event) (string, bool) {
 			return "opened the store as an app", true
 		}
 		return "", false
-	// The season (W6): the lights switch, and the moment the store turned to the New Year.
+	// The season (W6): the lights switch shoppers had for its first days, still in old visits, and the moment the store
+	// turned to the New Year.
 	case "lights":
 		if on, _ := p["on"].(bool); on {
 			return "switched the festive lights on", true

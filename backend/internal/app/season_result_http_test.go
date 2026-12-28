@@ -64,8 +64,8 @@ func TestSeasonResultHTTP(t *testing.T) {
 	})
 	slug := `{"slug":"test-belt"}`
 	visit(day(42, 11), [2]string{"product_view", slug})
-	visit(day(40, 11), [2]string{"product_view", slug}, [2]string{"bag_add", slug}, [2]string{"lights", `{"on":false}`}, [2]string{"lights", `{"on":true}`})
-	visit(day(38, 0), [2]string{"page_view", `{}`}, [2]string{"lights", `{"on":true}`})
+	visit(day(40, 11), [2]string{"product_view", slug}, [2]string{"bag_add", slug}, [2]string{"midnight", `{"step":"seen"}`})
+	visit(day(38, 0), [2]string{"page_view", `{}`}, [2]string{"midnight", `{"step":"skipped"}`})
 
 	from, to := day(40, 0).Format("2006-01-02"), day(38, 0).Format("2006-01-02")
 	q := "?from=" + from + "&to=" + to
@@ -85,11 +85,11 @@ func TestSeasonResultHTTP(t *testing.T) {
 			m := s.(map[string]any)
 			steps[m["key"].(string)] = m["count"]
 		}
-		all, dark := p.b.get("/v1/analytics/visits"+q), p.b.get("/v1/analytics/visits"+q+"&did=lights_off")
+		all, saw := p.b.get("/v1/analytics/visits"+q), p.b.get("/v1/analytics/visits"+q+"&did=midnight_seen")
 		if l["look"] != "christmas" || l["from"] != from || l["to"] != to || l["running"] != false ||
 			l["visits"] != all.num("total") || l["visits"] != steps["visits"] || l["products"] != steps["product"] || l["bags"] != steps["bag"] ||
-			l["lights_off"] != dark.num("total") || l["visits"].(float64) < 2 || l["lights_off"] != float64(1) || len(dark.arr("visits")) != 1 {
-			t.Errorf("%s: season %v, funnel %v, visitors %v, lights off %v", role, l, steps, all.num("total"), dark.num("total"))
+			l["visits"].(float64) < 2 || saw.num("total") != 1 || len(saw.arr("visits")) != 1 {
+			t.Errorf("%s: season %v, funnel %v, visitors %v, saw midnight %v", role, l, steps, all.num("total"), saw.num("total"))
 		}
 		if b, _ := l["before"].(map[string]any); b == nil || b["to"] != day(41, 0).Format("2006-01-02") || b["visits"].(float64) < 1 {
 			t.Errorf("%s: before %v", role, l["before"])

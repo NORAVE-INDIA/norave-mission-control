@@ -20,13 +20,15 @@ const REFUSED = "Only owners and admins switch a season on or change its dates."
 const site = (over: Record<string, unknown> = {}): Site =>
   siteSchema.parse({ seo: { title: "NORAVÉ", title_template: "%s | NORAVÉ", description: "" }, brand: { name: "NORAVÉ", tagline: "" }, home: { eyebrow: "", headline: "Boots made to last", body: "", cta: null, hero: null }, draft_revision: 3, published_version: 1, readiness: [], ...over });
 
-function show(s: Site, saves: () => [number, unknown] = () => [200, s]) {
-  const { calls } = stubApi([(url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? saves() : undefined)]);
+const showOnly = (s: Site) =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
       <SiteEditor site={s} />
     </QueryClientProvider>,
   );
+function show(s: Site, saves: () => [number, unknown] = () => [200, s]) {
+  const { calls } = stubApi([(url, init) => (url.endsWith("/v1/site/draft") && init.method === "PUT" ? saves() : undefined)]);
+  showOnly(s);
   return { save: async () => {
     await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
     await vi.waitFor(() => expect(calls.some((c) => c.url.endsWith("/v1/site/draft"))).toBe(true));
@@ -59,16 +61,42 @@ describe("the Season part (W2)", () => {
     expect((await save()).season.where).toEqual({ home: true, rail: true, product: true, buttons: false, header: true });
   });
 
+  it("keeps the look off the women's side, and then offers no preview of it", async () => {
+    const { save } = show(site({ season: { look: "christmas" } }));
+    const look = card("Season look");
+    expect(look.getByRole("switch", { name: "On the women's side too" })).toBeChecked();
+    expect(look.getByRole("radio", { name: "Women's side" })).toBeInTheDocument();
+    await userEvent.click(look.getByRole("switch", { name: "On the women's side too" }));
+    await vi.waitFor(() => expect(look.queryByRole("radio", { name: "Women's side" })).not.toBeInTheDocument());
+    expect(card("Season words on the women's side").getByText(/these words wait/)).toBeInTheDocument();
+    expect((await save()).season).toMatchObject({ look: "christmas", men_only: true });
+  });
+
+  it("previews the women's side in the look that was picked", async () => {
+    const tab = { document: { title: "", body: { textContent: "" } }, closed: false, close: vi.fn(), opener: null, location: { href: "" } };
+    vi.stubGlobal("open", vi.fn(() => tab));
+    stubApi([(url) => (url.includes("/v1/site/preview") ? [200, { url: "https://store.example/api/preview?t=1", expires_at: "2026-12-29T00:00:00Z" }] : undefined)]);
+    showOnly(site({ season: { look: "christmas" } }));
+    const look = card("Season look");
+    await userEvent.click(look.getByRole("radio", { name: "Women's side" }));
+    await userEvent.click(within(look.getByRole("group", { name: "Preview New Year" })).getByRole("button", { name: "Computer" }));
+    await vi.waitFor(() => expect(tab.location.href).toBe("https://store.example/api/preview?t=1&look=new_year&for=women"));
+  });
+
   it("gives an editor the words and shuts the rest, saying why", async () => {
     granted = ["content.view", "content.edit", "publish.run"];
     const { save } = show(site());
-    for (const r of card("Season look").getAllByRole("radio")) expect(r).toBeDisabled();
+    for (const r of within(card("Season look").getByRole("radiogroup", { name: "Season look" })).getAllByRole("radio")) expect(r).toBeDisabled();
+    expect(card("Season look").getByRole("switch", { name: "On the women's side too" })).toHaveAttribute("aria-disabled", "true");
+    expect(card("Season look").getByRole("radio", { name: "Women's side" })).toBeEnabled();
     for (const s of card("Where the lights show").getAllByRole("switch")) expect(s).toHaveAttribute("aria-disabled", "true");
     expect(card("Season look").getByText(/^Only owners and admins switch a season on/)).toBeInTheDocument();
     await userEvent.type(card("Season words").getAllByRole("textbox", { name: "Button" })[0], "Come in");
+    await userEvent.type(card("Season words on the women's side").getAllByRole("textbox", { name: "Button" })[1], "Shine on");
     const { season } = await save();
     expect(season.words.christmas.button).toBe("Come in");
-    expect(season.look).toBe("off");
+    expect(season.words_women.new_year.button).toBe("Shine on");
+    expect(season).toMatchObject({ look: "off", men_only: false });
   });
 
   it("shows a role that only looks everything shut, with who runs it", () => {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/httpapi"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media/process"
+	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/platform/dbq"
 )
 
 // LightenResult says what a run did.
@@ -18,15 +19,16 @@ type LightenResult struct {
 	Failed int
 }
 
-// Lighten saves pictures made with less encoder effort again, from their masters, until none is left or no time is
-// left for one more. The crops, words and sharpness stay the same, only the files are smaller. Safe to run twice.
+// Lighten saves pictures made by an older rule again, from their masters, until none is left or no time is left for one
+// more: with less encoder effort, or without a copy at their own width. The crops and words stay the same. Safe to run
+// twice.
 //
 // shortcut: the old files stay in storage for good, also after a later crop or the trash (published pages and emails
 // may show them), clear them if storage ever nears its free limit.
 func (s *Service) Lighten(ctx context.Context, budget time.Duration) (LightenResult, error) {
-	ids, err := s.q.ListHeavyMedia(ctx, process.WebPEffort)
+	ids, err := s.q.ListOldMedia(ctx, dbq.ListOldMediaParams{Effort: process.WebPEffort, Widest: int32(process.Widths[len(process.Widths)-1])})
 	if err != nil {
-		return LightenResult{}, fmt.Errorf("list photos to make lighter: %w", err)
+		return LightenResult{}, fmt.Errorf("list photos to save again: %w", err)
 	}
 	res := LightenResult{Left: len(ids)}
 	stop := s.now().Add(budget)
@@ -50,7 +52,7 @@ func (s *Service) Lighten(ctx context.Context, budget time.Duration) (LightenRes
 	}
 	// One line a run, not one a photo: staging holds a hundred old test photos that never had files.
 	if lastErr != nil {
-		slog.WarnContext(ctx, "Some photos could not be made lighter, they are tried again next time", "photos", res.Failed, "last_asset_id", lastID, "error", lastErr)
+		slog.WarnContext(ctx, "Some photos could not be saved again, they are tried again next time", "photos", res.Failed, "last_asset_id", lastID, "error", lastErr)
 	}
 	return res, nil
 }

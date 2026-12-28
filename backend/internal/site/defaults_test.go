@@ -87,23 +87,26 @@ func TestDefaultsPass(t *testing.T) {
 // beside this one; the test is skipped when it is not there (CI checks out one repo).
 func TestDefaultsMatchTheStore(t *testing.T) {
 	root := "../../../../norave-store/frontend/src/lib/"
-	read := func(file, block string) map[string]string {
+	read := func(file string, blocks ...string) map[string]string {
 		t.Helper()
 		src, err := os.ReadFile(root + file)
 		if err != nil {
 			t.Skipf("the store's %s is not beside this repo", file)
 		}
 		text := string(src)
-		if block != "" {
+		for _, block := range blocks {
 			i := strings.Index(text, block)
 			if i < 0 {
 				t.Fatalf("%s has no %s", file, block)
 			}
-			end := strings.Index(text[i:], "} as const")
-			if end < 0 {
-				t.Fatalf("%s: %s does not end with } as const", file, block)
+			text = text[i:]
+		}
+		if len(blocks) > 0 {
+			end := blockEnd.FindStringIndex(text)
+			if end == nil {
+				t.Fatalf("%s: %v does not end", file, blocks)
 			}
-			text = text[i : i+end]
+			text = text[:end[0]]
 		}
 		out := map[string]string{}
 		for _, m := range storeWord.FindAllStringSubmatch(text, -1) {
@@ -126,8 +129,10 @@ func TestDefaultsMatchTheStore(t *testing.T) {
 	same("notify", read("notify-defaults.ts", "NOTIFY_DEFAULTS"), map[string]string{"button": d.Notify.Button, "line": d.Notify.Line, "done": d.Notify.Done,
 		"size_button": d.Notify.SizeButton, "size_line": d.Notify.SizeLine, "size_done": d.Notify.SizeDone})
 	same("notice", read("analytics/notice-defaults.ts", "NOTICE_DEFAULTS"), map[string]string{"text": d.Notice.Text, "allow": d.Notice.Allow, "day": d.Notice.Day})
-	for block, w := range map[string]SeasonWords{"CHRISTMAS_WORDS": d.Season.Christmas, "NEW_YEAR_WORDS": d.Season.NewYear} {
-		same("season "+block, read("season-words.ts", block), map[string]string{"headline": w.Headline, "line": w.Line, "button": w.Button, "closing": w.Closing, "ribbon": w.Ribbon})
+	for side, words := range map[string]SeasonWordSet{"HIS_WORDS": d.Season, "HER_WORDS": d.SeasonWomen} {
+		for look, w := range map[string]SeasonWords{"christmas: {": words.Christmas, "new_year: {": words.NewYear} {
+			same("season "+side+" "+look, read("season-words.ts", side, look), map[string]string{"headline": w.Headline, "line": w.Line, "button": w.Button, "closing": w.Closing, "ribbon": w.Ribbon})
+		}
 	}
 	app := read("app-words.ts", "APP_WORDS")
 	same("app", app, d.App.Words)
@@ -138,3 +143,6 @@ func TestDefaultsMatchTheStore(t *testing.T) {
 
 // storeWord reads one `key: "words",` line of the store's defaults files.
 var storeWord = regexp.MustCompile(`(?m)^\s+(\w+): "(.*)",$`)
+
+// blockEnd is the line that closes the innermost block of words.
+var blockEnd = regexp.MustCompile(`\n\s*\}`)

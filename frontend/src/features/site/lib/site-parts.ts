@@ -26,7 +26,7 @@ export const SITE_PARTS = [
   { id: "home", title: "Home page", text: "The words and photograph at the top of the store.", sections: ["home"], previews: ["home"] },
   { id: "women", title: "Women's side", text: "Who sees the women's store, its moving colours, its own menu and its words in search results.", sections: ["women", "women-menu", "women-search"], previews: [] },
   { id: "look", title: "Look", text: "The fonts and the shade of grey across the store.", sections: ["fonts", "greys"], previews: ["top", "home", "footer"] },
-  { id: "season", title: "Season", text: "The Christmas and New Year look: its dates, what it did, its words and where the lights show.", sections: ["season", "season-result", "season-words", "season-lights"], previews: [] },
+  { id: "season", title: "Season", text: "The Christmas and New Year look: its dates, what it did, its words on both sides and where the lights show.", sections: ["season", "season-result", "season-words", "season-words-women", "season-lights"], previews: [] },
   { id: "emails", title: "Emails", text: "The words of the emails customers get.", sections: ["emails"], previews: [] },
   { id: "seo", title: "Search results", text: "How the store shows in search engines and when a link is shared.", sections: ["seo"], previews: [] },
   { id: "redirects", title: "Redirects", text: "Old store addresses and where they now lead.", sections: ["redirects"], previews: [] },

@@ -70,14 +70,15 @@ type SeasonWords struct {
 	Ribbon   string `json:"ribbon"`
 }
 
-// SeasonWordSet is the words of both looks.
+// SeasonWordSet is the words of both looks, on one side of the store.
 type SeasonWordSet struct {
 	Christmas SeasonWords `json:"christmas"`
 	NewYear   SeasonWords `json:"new_year"`
 }
 
 // Season is the whole part, as the editor shows it, saves it and the payload stores it. Ledge is the piece in the
-// window (a product's address), or empty for the house hat.
+// window (a product's address), or empty for the house hat. MenOnly keeps the whole season off the women's side, which
+// otherwise wears it too, in its own lights and with WordsWomen.
 type Season struct {
 	Look      string         `json:"look"`
 	Christmas SeasonDates    `json:"christmas"`
@@ -88,6 +89,9 @@ type Season struct {
 	Midnight  SeasonMidnight `json:"midnight"`
 	Evening   bool           `json:"evening"`
 	Words     SeasonWordSet  `json:"words"`
+
+	MenOnly    bool          `json:"men_only"`
+	WordsWomen SeasonWordSet `json:"words_women"`
 }
 
 // defaultSeason is the season nobody touched: off, with everything ready for the day it is switched on.
@@ -95,11 +99,16 @@ func defaultSeason() Season {
 	return Season{Look: seasonOff, Strength: seasonFull, Where: SeasonWhere{true, true, true, true, true}, Midnight: SeasonMidnight{On: true}, Evening: true}
 }
 
-// seasonWords are the store's own words for both looks, put back by Restore default.
-// shortcut: the years are written in, so change the Christmas headline before next December.
+// seasonWords and seasonWordsWomen are the store's own words for both looks on each side, put back by Restore default.
+// The store shows the same ones for an empty word (lib/season-words.ts there).
+// shortcut: the years are written in, so change them on both sides before next December.
 var seasonWords = SeasonWordSet{
 	Christmas: SeasonWords{Headline: "The Night Before *2027*", Line: "A house of western couture, open through the holidays.", Button: "Step inside", Closing: "See you as the year turns.", Ribbon: "Merry Christmas / Happy New Year"},
 	NewYear:   SeasonWords{Headline: "A New Year, a New *House*", Line: "Happy New Year from NORAVÉ. The doors are open.", Button: "See the first piece", Closing: "Here is to a good year.", Ribbon: "Happy New Year / Welcome, 2027"},
+}
+var seasonWordsWomen = SeasonWordSet{
+	Christmas: SeasonWords{Headline: "The Night Wears *Pearls*", Line: "Boots, hats and a little sparkle, open through the holidays.", Button: "Step inside", Closing: "Keep a little of it for January.", Ribbon: "Merry Christmas / Happy New Year"},
+	NewYear:   SeasonWords{Headline: "First Look of *2027*", Line: "Happy New Year from NORAVÉ. Begin it beautifully dressed.", Button: "See the first piece", Closing: "Here is to everything ahead.", Ribbon: "Happy New Year / Welcome, 2027"},
 }
 
 // Limits of the season's words, in letters a shopper reads. The button keeps the home button's limit.
@@ -140,6 +149,8 @@ func checkSeason(in Season) (any, map[string]string) {
 	}
 	checkSeasonWords("season.words.christmas.", &in.Words.Christmas, bad)
 	checkSeasonWords("season.words.new_year.", &in.Words.NewYear, bad)
+	checkSeasonWords("season.words_women.christmas.", &in.WordsWomen.Christmas, bad)
+	checkSeasonWords("season.words_women.new_year.", &in.WordsWomen.NewYear, bad)
 	return in, bad
 }
 
@@ -237,7 +248,7 @@ func (d SeasonDates) text() string {
 
 // guarded is everything but the words: what only owners and admins move.
 func (s Season) guarded() Season {
-	s.Words = SeasonWordSet{}
+	s.Words, s.WordsWomen = SeasonWordSet{}, SeasonWordSet{}
 	return s
 }
 
@@ -249,10 +260,12 @@ func seasonAllowed(actor Actor, base, parts map[string]any) error {
 	return &httpapi.Problem{Status: http.StatusForbidden, Code: "FORBIDDEN", Message: seasonRefused, Fields: map[string]string{"season": seasonRefused}}
 }
 
-// seasonKeys are the readable fields of the season in the history and the diff. The first eight are guarded.
+// seasonKeys are the readable fields of the season in the history and the diff. The first nine are guarded.
 var seasonKeys = []string{"season_look", "season_christmas_dates", "season_new_year_dates", "season_strength", "season_where", "season_ledge",
-	"season_midnight", "season_evening", "season_christmas_headline", "season_christmas_line", "season_christmas_button", "season_christmas_closing", "season_christmas_ribbon",
-	"season_new_year_headline", "season_new_year_line", "season_new_year_button", "season_new_year_closing", "season_new_year_ribbon"}
+	"season_midnight", "season_evening", "season_women", "season_christmas_headline", "season_christmas_line", "season_christmas_button", "season_christmas_closing", "season_christmas_ribbon",
+	"season_new_year_headline", "season_new_year_line", "season_new_year_button", "season_new_year_closing", "season_new_year_ribbon",
+	"season_women_christmas_headline", "season_women_christmas_line", "season_women_christmas_button", "season_women_christmas_closing", "season_women_christmas_ribbon",
+	"season_women_new_year_headline", "season_women_new_year_line", "season_women_new_year_button", "season_women_new_year_closing", "season_women_new_year_ribbon"}
 
 // seasonFlat adds the season as readable fields for the history and the diff.
 func seasonFlat(s Season, out map[string]any) {
@@ -289,7 +302,11 @@ func seasonFlat(s Season, out map[string]any) {
 	if s.Evening {
 		out["season_evening"] = "On"
 	}
-	for look, w := range map[string]SeasonWords{"christmas": s.Words.Christmas, "new_year": s.Words.NewYear} {
+	out["season_women"] = "On"
+	if s.MenOnly {
+		out["season_women"] = "Off"
+	}
+	for look, w := range map[string]SeasonWords{"christmas": s.Words.Christmas, "new_year": s.Words.NewYear, "women_christmas": s.WordsWomen.Christmas, "women_new_year": s.WordsWomen.NewYear} {
 		out["season_"+look+"_headline"], out["season_"+look+"_line"], out["season_"+look+"_button"] = w.Headline, w.Line, w.Button
 		out["season_"+look+"_closing"], out["season_"+look+"_ribbon"] = w.Closing, w.Ribbon
 	}
