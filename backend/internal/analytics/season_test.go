@@ -46,14 +46,14 @@ func TestSeasonResult(t *testing.T) {
 	runs := []site.SeasonRun{run("christmas", "2026-12-29 00:00", "2027-01-01 00:00"), run("new_year", "2027-01-01 00:00", "2027-01-02 15:00")}
 	rows := []dbq.SeasonDaysRow{
 		seasonRow("2026-12-27", 4, 1, 0), seasonRow("2026-12-28", 6, 3, 1),
-		seasonRow("2026-12-29", 10, 5, 1), {Day: "2026-12-31", Visits: 20, Products: 12, Bags: 4, LightsOff: 2, Seen: 3, Skipped: 1},
+		seasonRow("2026-12-29", 10, 5, 1), {Day: "2026-12-31", Visits: 20, Products: 12, Bags: 4, Seen: 3, Skipped: 1},
 		seasonRow("2027-01-01", 30, 20, 6),
 	}
 	got := seasonResult(runs, rows, istAt("2026-07-01 00:00"), now)
 	want := SeasonResult{
 		Looks: []SeasonLookResult{
 			// Three days before would be 26 to 28 December; the first visit ever came on the 27th.
-			{Look: "christmas", SeasonSpan: SeasonSpan{"2026-12-29", "2026-12-31", 3, 30, 17, 5}, LightsOff: 2, Before: &SeasonSpan{"2026-12-27", "2026-12-28", 2, 10, 4, 1}},
+			{Look: "christmas", SeasonSpan: SeasonSpan{"2026-12-29", "2026-12-31", 3, 30, 17, 5}, Before: &SeasonSpan{"2026-12-27", "2026-12-28", 2, 10, 4, 1}},
 			{Look: "new_year", Running: true, SeasonSpan: SeasonSpan{"2027-01-01", "2027-01-02", 2, 30, 20, 6}, Before: &SeasonSpan{"2026-12-27", "2026-12-28", 2, 10, 4, 1}},
 		},
 		// Someone there as the year turned came in the evening before, so the count reaches back a day.

@@ -69,6 +69,8 @@ func TestCheckSeason(t *testing.T) {
 		{"closing line too long", func(s *Season) { s.Words.Christmas.Closing = strings.Repeat("a", 81) }, "season.words.christmas.closing", "80"},
 		{"ribbon words too long", func(s *Season) { s.Words.NewYear.Ribbon = strings.Repeat("a", 61) }, "season.words.new_year.ribbon", "60"},
 		{"button too long", func(s *Season) { s.Words.NewYear.Button = strings.Repeat("a", 31) }, "season.words.new_year.button", "30"},
+		{"her words are checked too", func(s *Season) { s.WordsWomen.Christmas.Headline = strings.Repeat("a", 61) }, "season.words_women.christmas.headline", "60"},
+		{"only on the men's side", func(s *Season) { s.MenOnly = true }, "", ""},
 		{"control character", func(s *Season) { s.Words.NewYear.Button = "Go\x00" }, "season.words.new_year.button", "special"},
 	}
 	for _, tt := range tests {
@@ -107,7 +109,7 @@ func TestSeasonOf(t *testing.T) {
 	}
 	// A setting added later reads as its default, never as switched off.
 	got := seasonOf(map[string]any{"season": map[string]any{"look": "christmas", "where": map[string]any{"rail": false}}})
-	if got.Look != seasonChristmas || got.Where.Rail || !got.Where.Home || !got.Evening || !got.Midnight.On {
+	if got.Look != seasonChristmas || got.Where.Rail || !got.Where.Home || !got.Evening || !got.Midnight.On || got.MenOnly {
 		t.Errorf("read %+v", got)
 	}
 }
@@ -121,6 +123,9 @@ func TestSeasonAllowed(t *testing.T) {
 	off.Look = seasonOff
 	evening := datedSeason()
 	evening.Evening = false
+	hers, menOnly := datedSeason(), datedSeason()
+	hers.WordsWomen.NewYear.Line = "Begin it beautifully dressed."
+	menOnly.MenOnly = true
 	tests := []struct {
 		name  string
 		actor Actor
@@ -134,6 +139,8 @@ func TestSeasonAllowed(t *testing.T) {
 		{"editor refused on a smaller setting", editor, base, &evening, false},
 		{"editor refused on a first draft", editor, map[string]any{}, &words, false},
 		{"editor changes the words", editor, base, &words, true},
+		{"editor changes her words", editor, base, &hers, true},
+		{"editor refused on keeping it off her side", editor, base, &menOnly, false},
 		{"editor leaves it out", editor, base, nil, true},
 		{"viewer refused", Actor{Role: "viewer"}, base, &off, false},
 	}
@@ -167,6 +174,13 @@ func TestRestoreNeverTurnsASeasonOn(t *testing.T) {
 	}
 	if got := seasonOf(restoredPayload(stored(t, datedSeason()), nil, map[string]any{})); got != seasonOf(stored(t, datedSeason())) {
 		t.Errorf("a version from before the season moved it: %+v", got)
+	}
+	// A version from before the lights reached the women's side has no words of hers to bring back.
+	now.WordsWomen.Christmas.Headline = "Hers today"
+	before := stored(t, old)
+	delete(before["season"].(map[string]any), "words_women")
+	if got := seasonOf(restoredPayload(stored(t, now), nil, before)); got.WordsWomen != now.WordsWomen || got.Words.NewYear.Line != "Old line" {
+		t.Errorf("an older version emptied her words: %+v", got)
 	}
 }
 

@@ -75,4 +75,20 @@ func TestMediaLightenSavesOlderPhotosAgain(t *testing.T) {
 	for _, k := range append(old, oldShare) {
 		_ = ms.Delete(ctx, memPublic, k)
 	}
+	// A photo saved before copies kept its own width is saved again too, once.
+	e.exec(`UPDATE catalog.media_assets SET variants = (SELECT jsonb_agg(v) FROM jsonb_array_elements(variants) v WHERE (v->>'width')::int < 1600) WHERE id = $1::uuid`, id)
+	narrow, _ := e.variantKeys(id)
+	if _, err := svc.Lighten(ctx, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	wide, _ := e.variantKeys(id)
+	if len(wide) <= len(narrow) || e.queryInt(`SELECT max((v->>'width')::int) FROM catalog.media_assets a, jsonb_array_elements(a.variants) v WHERE a.id = $1::uuid AND v->>'ratio' = 'orig'`, id) != 1600 {
+		t.Errorf("the photo must get a copy at its own width: %v then %v", narrow, wide)
+	}
+	if _, err := svc.Lighten(ctx, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := e.variantKeys(id); again[0] != wide[0] {
+		t.Error("a photo with its own width must be left alone")
+	}
 }

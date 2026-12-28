@@ -48,6 +48,7 @@ describe("the season's form (W2)", () => {
     const e = validateSeason(season({ words: { christmas: { headline: "a".repeat(61), line: "a".repeat(161), button: "", closing: "a".repeat(81), ribbon: "a".repeat(61) }, new_year: { headline: "", line: "", button: "a".repeat(31), closing: "", ribbon: "" } } }));
     expect(Object.keys(e).sort()).toEqual(["season.words.christmas.closing", "season.words.christmas.headline", "season.words.christmas.line", "season.words.christmas.ribbon", "season.words.new_year.button"]);
     expect(e["season.words.new_year.button"]).toBe("Keep the button text to 30 characters or fewer.");
+    expect(validateSeason(season({ words_women: { ...words, new_year: { ...words.new_year, ribbon: "a".repeat(61) } } }))).toEqual({ "season.words_women.new_year.ribbon": "Keep the ribbon words to 60 characters or fewer." });
   });
 
   it("knows which look the dates show at a moment, the last minute included", () => {

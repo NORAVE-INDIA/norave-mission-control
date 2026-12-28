@@ -184,17 +184,15 @@ WITH per AS (
   SELECT v.id, (v.started_at AT TIME ZONE 'Asia/Kolkata')::date AS day,
          COALESCE(bool_or(e.name = 'product_view'), false) AS product,
          COALESCE(bool_or(e.name IN ('list_join', 'bag_add')), false) AS bag,
-         COALESCE(bool_or(e.name = 'lights' AND e.props @> '{"on": false}'), false) AS lights_off,
          COALESCE(bool_or(e.name = 'midnight' AND e.props @> '{"step": "seen"}'), false) AS seen,
          COALESCE(bool_or(e.name = 'midnight' AND e.props @> '{"step": "skipped"}'), false) AS skipped
   FROM analytics.visits v
-  LEFT JOIN analytics.events e ON e.visit_id = v.id AND e.name IN ('product_view', 'list_join', 'bag_add', 'lights', 'midnight')
+  LEFT JOIN analytics.events e ON e.visit_id = v.id AND e.name IN ('product_view', 'list_join', 'bag_add', 'midnight')
   WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
   GROUP BY v.id, day
 )
 SELECT to_char(day, 'YYYY-MM-DD')::text AS day, count(*)::bigint AS visits,
        count(*) FILTER (WHERE product)::bigint AS products, count(*) FILTER (WHERE bag)::bigint AS bags,
-       count(*) FILTER (WHERE lights_off)::bigint AS lights_off,
        count(*) FILTER (WHERE seen)::bigint AS seen, count(*) FILTER (WHERE skipped)::bigint AS skipped
 FROM per
 GROUP BY day

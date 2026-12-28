@@ -28,6 +28,7 @@ func TestSiteSeasonHTTP(t *testing.T) {
 			"midnight":  map[string]any{"on": true, "product": ""},
 			"words": map[string]any{"christmas": map[string]any{"headline": headline, "line": "", "button": ""},
 				"new_year": map[string]any{"headline": "", "line": "", "button": ""}},
+			"words_women": map[string]any{"christmas": map[string]any{"headline": headline}},
 		}
 	}
 	save := func(b *browser, s map[string]any) *resp {
@@ -103,7 +104,7 @@ func TestSiteSeasonHTTP(t *testing.T) {
 
 	restored := owner.b.post(fmt.Sprintf("/v1/site/versions/%v/restore", version), map[string]any{})
 	mustCode(t, "restore", restored, 200, "")
-	if got := owner.b.get("/v1/site"); got.str("season", "look") != "dates" || got.str("season", "words", "christmas", "headline") != "" {
+	if got := owner.b.get("/v1/site"); got.str("season", "look") != "dates" || got.str("season", "words", "christmas", "headline") != "" || got.str("season", "words_women", "christmas", "headline") != "" {
 		t.Errorf("a restore left the season at %q with %q", got.str("season", "look"), got.str("season", "words", "christmas", "headline"))
 	}
 }

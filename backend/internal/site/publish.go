@@ -482,9 +482,13 @@ func restoredPayload(base, home, old map[string]any) map[string]any {
 		p["women"] = pagesMap(pagesOf(base))["women"]
 		out["pages"] = p
 	}
-	if _, ok := old["season"]; ok {
+	if o, ok := old["season"].(map[string]any); ok {
 		s := seasonOf(base) // only the words come back, never a look or its dates
-		s.Words = seasonOf(old).Words
+		was := seasonOf(old)
+		s.Words = was.Words
+		if _, ok := o["words_women"]; ok { // a version from before her lights keeps her words of today
+			s.WordsWomen = was.WordsWomen
+		}
 		out["season"] = s
 	}
 	if _, ok := old["women"]; ok {

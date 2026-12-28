@@ -96,17 +96,12 @@ function Result({ result: { looks, midnight, days } }: { result: SeasonResult })
       {/* Fewer bars than this say no more than the figures above. */}
       {days.length > 4 ? <LookChart days={days} /> : null}
       {/* Last, so the chart stays put when a look with more to say is picked. */}
-      <div className="flex flex-wrap gap-x-5">
-        <Swap id={shown.look}>
-          {shown.lights_off > 0 ? <OutLink href={`/visitors?${range(shown)}&did=lights_off`}>{`${visits(shown.lights_off)} switched the lights off`}</OutLink> : <p className="inline-flex min-h-11 items-center text-sm text-muted-foreground sm:min-h-9">No one switched the lights off.</p>}
-        </Swap>
-        {midnight ? (
-          <Reveal show={shown.look === "new_year"} className="flex flex-wrap gap-x-5">
-            {midnight.seen > 0 ? <OutLink href={`/visitors?${range(midnight)}&did=midnight_seen`}>{`${visits(midnight.seen)} saw midnight through`}</OutLink> : null}
-            {midnight.skipped > 0 ? <OutLink href={`/visitors?${range(midnight)}&did=midnight_skipped`}>{`${visits(midnight.skipped)} ended it early`}</OutLink> : null}
-          </Reveal>
-        ) : null}
-      </div>
+      {midnight ? (
+        <Reveal show={shown.look === "new_year"} className="flex flex-wrap gap-x-5">
+          {midnight.seen > 0 ? <OutLink href={`/visitors?${range(midnight)}&did=midnight_seen`}>{`${visits(midnight.seen)} saw midnight through`}</OutLink> : null}
+          {midnight.skipped > 0 ? <OutLink href={`/visitors?${range(midnight)}&did=midnight_skipped`}>{`${visits(midnight.skipped)} ended it early`}</OutLink> : null}
+        </Reveal>
+      ) : null}
     </div>
   );
 }

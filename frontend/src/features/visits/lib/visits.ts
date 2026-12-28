@@ -26,7 +26,6 @@ export const DEVICES = [
 
 /** What a visit did in the season (W6), as the server names it. */
 export const DEEDS = [
-  { value: "lights_off", label: "Switched the lights off" },
   { value: "midnight_seen", label: "Saw midnight through" },
   { value: "midnight_skipped", label: "Ended midnight early" },
 ] as const;

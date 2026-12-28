@@ -282,35 +282,6 @@ func (q *Queries) KeptPictureKeys(ctx context.Context, arg KeptPictureKeysParams
 	return items, nil
 }
 
-const listHeavyMedia = `-- name: ListHeavyMedia :many
-SELECT a.id FROM catalog.media_assets a
-WHERE a.status = 'ready' AND a.deleted_at IS NULL AND a.master_key IS NOT NULL
-  AND NOT a.variants @> jsonb_build_array(jsonb_build_object('effort', $1::int))
-ORDER BY EXISTS (SELECT 1 FROM catalog.product_images p WHERE p.asset_id = a.id) DESC, a.created_at DESC, a.id
-`
-
-// Pictures whose files were made with less encoder effort than now and can be cut again from their master: the ones on
-// products first. The job that asks runs every half hour over a library of hundreds, so no index.
-func (q *Queries) ListHeavyMedia(ctx context.Context, effort int32) ([]string, error) {
-	rows, err := q.db.Query(ctx, listHeavyMedia, effort)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []string{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listMediaByName = `-- name: ListMediaByName :many
 SELECT a.id, a.alt_text, a.original_filename, a.width, a.height, a.bytes, a.content_type, a.created_at,
        COALESCE(u.full_name, CASE WHEN a.uploaded_by IS NOT NULL THEN 'Former team member' END, '')::text AS uploaded_by_name, a.variants, a.deleted_at,
@@ -560,6 +531,43 @@ func (q *Queries) ListMediaUsages(ctx context.Context, assetID string) ([]ListMe
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOldMedia = `-- name: ListOldMedia :many
+SELECT a.id FROM catalog.media_assets a
+WHERE a.status = 'ready' AND a.deleted_at IS NULL AND a.master_key IS NOT NULL
+  AND (NOT a.variants @> jsonb_build_array(jsonb_build_object('effort', $1::int))
+    OR (a.width < $2::int AND a.width * 10 >= 11 * (
+      SELECT max((v->>'width')::int) FROM jsonb_array_elements(a.variants) v WHERE v->>'ratio' = 'orig')))
+ORDER BY EXISTS (SELECT 1 FROM catalog.product_images p WHERE p.asset_id = a.id) DESC, a.created_at DESC, a.id
+`
+
+type ListOldMediaParams struct {
+	Effort int32 `json:"effort"`
+	Widest int32 `json:"widest"`
+}
+
+// Pictures whose files were made by an older rule and can be cut again from their master, the ones on products first:
+// less encoder effort than now, or no copy at the photo's own width (keepsOwnWidth in internal/media/process). The job
+// that asks runs every half hour over a library of hundreds, so no index.
+func (q *Queries) ListOldMedia(ctx context.Context, arg ListOldMediaParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, listOldMedia, arg.Effort, arg.Widest)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -129,6 +129,9 @@ export const seasonSchema = z.object({
   midnight: z.object({ on: z.boolean().default(true), product: z.string().default("") }).default({ on: true, product: "" }),
   evening: z.boolean().default(true),
   words: seasonWordSetSchema.default(seasonWordSetSchema.parse({})),
+  /** Keeps the look off the women's side, which has its own words. */
+  men_only: z.boolean().default(false),
+  words_women: seasonWordSetSchema.default(seasonWordSetSchema.parse({})),
 });
 export type Season = z.infer<typeof seasonSchema>;
 
@@ -239,6 +242,7 @@ export const siteDefaultsSchema = z.object({
   contact: contactSchema.pick({ questions: true }).optional(),
   app: appSchema.optional(),
   season: seasonWordSetSchema.optional(),
+  season_women: seasonWordSetSchema.optional(),
   women: womenWordsSchema.optional(),
   footer: z.object({ note: z.string() }),
   seo: z.object({ title: z.string(), title_template: z.string(), description: z.string() }),

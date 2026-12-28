@@ -33,6 +33,13 @@ const (
 // 2560 is for the store's loupe, so a large product photo keeps its detail close up.
 var Widths = []int{320, 640, 960, 1280, 1920, 2560}
 
+// keepsOwnWidth reports whether a source cw wide is far enough past its last step (a tenth) to keep a copy at its own
+// width too: 1672 gives 1280 and 1672. Without it a phone stretched the 1280 file to fill a tall frame (28 Dec 2026).
+// ListOldMedia (db/queries/media.sql) asks the same question of the files a photo already has: change both.
+func keepsOwnWidth(cw, last int) bool {
+	return cw < Widths[len(Widths)-1] && cw*10 >= last*11
+}
+
 // Ratio is one picture shape. Orig has no fixed shape.
 type Ratio struct {
 	Name string
@@ -162,7 +169,7 @@ func clampInt(v, lo, hi int) int {
 }
 
 // widthsFor lists the widths to make for a cropped source cw pixels wide:
-// none larger than the source, and at least one.
+// none larger than the source, the source's own width when the steps stop well short of it, and at least one.
 func widthsFor(cw int) []int {
 	var out []int
 	for _, w := range Widths {
@@ -170,8 +177,8 @@ func widthsFor(cw int) []int {
 			out = append(out, w)
 		}
 	}
-	if len(out) == 0 {
-		out = []int{cw}
+	if len(out) == 0 || keepsOwnWidth(cw, out[len(out)-1]) {
+		out = append(out, cw)
 	}
 	return out
 }

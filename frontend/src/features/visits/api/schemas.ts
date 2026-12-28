@@ -97,7 +97,7 @@ export type SeasonDays = z.infer<typeof seasonDaysSchema>;
 
 /** What each festive look did (W6): its latest days beside the days before the season (null when nobody had come yet), and midnight. */
 export const seasonResultSchema = z.object({
-  looks: z.array(seasonDaysSchema.extend({ look: z.enum(["christmas", "new_year"]), running: z.boolean(), lights_off: count, before: seasonDaysSchema.nullable() })),
+  looks: z.array(seasonDaysSchema.extend({ look: z.enum(["christmas", "new_year"]), running: z.boolean(), before: seasonDaysSchema.nullable() })),
   midnight: z.object({ from: z.string(), to: z.string(), seen: count, skipped: count }).nullable(),
   days: z.array(z.object({ day: z.string(), look: z.enum(["", "christmas", "new_year"]), visits: count })),
 });
