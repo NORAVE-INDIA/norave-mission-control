@@ -137,7 +137,7 @@ func TestSeasonPiece(t *testing.T) {
 
 	want("no such piece", false, false, false)
 	do(`INSERT INTO catalog.products (slug, name, status, sell_state) VALUES ($1::text, $1::text, 'active', 'ready')`, slug)
-	do(`INSERT INTO catalog.variants (product_id, sku, size) VALUES (`+piece+`, upper($1::text), 'M')`, slug)
+	do(`INSERT INTO catalog.variants (product_id, sku, size, price_paise) VALUES (`+piece+`, upper($1::text), 'M', 100000)`, slug)
 	want("sold out", true, false, false)
 	do(`UPDATE catalog.variants SET stock_on_hand = 1 WHERE product_id = `+piece, slug)
 	want("in stock", true, true, false)
