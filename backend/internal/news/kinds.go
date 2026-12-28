@@ -391,6 +391,15 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// H2: the women's side opened, closed or put on for the team in a published site. Every role, on its part of the site.
+	{name: "womens_side", perm: auth.PermContentView, tab: "/site", part: "women", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsWomensSide(ctx, dbq.NewsWomensSideParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: "women", Line: womensSideLine(r.State, r.FullName), At: r.At})
+		}
+		return out, err
+	}},
 	// W6: a look put on by hand is still on past its time. Owners and admins, who take it down; loud, as every shopper
 	// sees Christmas in January until someone does. Worked out on read; by its dates a look leaves by itself.
 	{name: "season_stays", perm: auth.PermStoreDesign, tab: "/site", part: "season", loud: true, read: seasonStays},
@@ -417,6 +426,18 @@ func storeDesignLine(design, who string) string {
 	what := map[string]string{"team": "Team devices now see the new store", "everyone": "Everyone now sees the new store"}[design]
 	if what == "" {
 		what = "Everyone sees today's store again"
+	}
+	if who == "" {
+		return what
+	}
+	return what + ", published by " + who
+}
+
+// womensSideLine says who now sees the women's side and who published it.
+func womensSideLine(state, who string) string {
+	what := map[string]string{"team": "Team devices now see the women's side", "everyone": "The women's side is open to everyone"}[state]
+	if what == "" {
+		what = "The women's side is closed"
 	}
 	if who == "" {
 		return what

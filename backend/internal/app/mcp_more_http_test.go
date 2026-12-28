@@ -174,7 +174,7 @@ func TestMCPEveryCatalogToolHTTP(t *testing.T) {
 	}
 
 	// The clothing rail, the same way, with a picture and what it shows.
-	front := e.addImage(c.editor.b, "mcp-front-"+e.run+".png", "image/png", cutoutPNG(t, 81, c.runWidth()+300, 1300), "A felt hat cut out from the front").str("id")
+	front := e.addImage(c.editor.b, "mcp-front-"+e.run+".png", "image/png", cutoutPNG(t, 81, c.runWidth()+700, 1300), "A felt hat cut out from the front").str("id")
 	yes("update_clothing_rail", map[string]any{"action": "add", "product_ids": []any{p}}, "clothing rail")
 	yes("update_clothing_rail", map[string]any{"action": "pictures", "product_id": p, "hang": "hanger", "front": front}, "pictures")
 	if e.queryStr(`SELECT front_asset_id::text FROM catalog.clothing_rail WHERE product_id = $1`, p) != front {
@@ -196,6 +196,18 @@ func TestMCPEveryCatalogToolHTTP(t *testing.T) {
 	if e.queryInt(`SELECT count(*) FROM catalog.looks WHERE id = $1 AND deleted_at IS NOT NULL`, look) != 1 {
 		t.Fatal("the look is deleted")
 	}
+
+	// A whole scene for the women's side, its line and one closer photo, then deleted.
+	wide := func(seed int, name string) string {
+		return e.addImage(c.editor.b, name+"-"+e.run+".png", "image/png", pngBytes(t, seed, 1000+c.runWidth(), 1300), "A walk at dusk").str("id")
+	}
+	scene, _ := field(yes("save_look", map[string]any{"asset_id": wide(84, "mcp-scene"), "kind": "scene", "side": "women", "title": e.prefix + "MCP scene"}, "Add a look"), "id").(string)
+	yes("save_look", map[string]any{"id": scene, "line": "Ten minutes of light.", "focus_x": 60}, "Ten minutes of light")
+	yes("set_look_photos", map[string]any{"id": scene, "photos": []any{map[string]any{"asset_id": wide(85, "mcp-shot"), "focus_y": 30}}}, "one closer photo")
+	if shots, _ := field(call("get_looks", map[string]any{"id": scene}), "shots").([]any); len(shots) != 1 {
+		t.Fatalf("closer photos on the scene: %d", len(shots))
+	}
+	yes("delete", map[string]any{"kind": "look", "id": scene}, "leaves the lookbook")
 
 	// A collection published twice, an old version brought back and thrown away, store order kept, then to the bin
 	// and back.

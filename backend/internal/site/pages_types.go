@@ -39,7 +39,7 @@ const (
 // reservedSlugs are store addresses a page may not take. shipping-policy is allowed.
 var reservedSlugs = map[string]bool{
 	"contact": true, "products": true, "collections": true, "track": true, "cart": true, "checkout": true,
-	"account": true, "search": true, "api": true, "media": true, "preview": true, "admin": true, "home": true, "pages": true, "journal": true,
+	"account": true, "search": true, "api": true, "media": true, "preview": true, "admin": true, "home": true, "pages": true, "journal": true, "women": true, "men": true, "shop": true,
 }
 
 // Section types. A type that is not here is refused.
@@ -58,11 +58,18 @@ const (
 	typeTiles = "tiles"
 	// typeSignup is the Notify me form for every new batch, not tied to one product or collection.
 	typeSignup = "signup"
+	// typeDoor is the way from the front page to the women's side. The store leaves it out until her side is open.
+	typeDoor = "door"
+	// typeJournal shows the newest stories on the women's front page.
+	typeJournal = "journal"
 )
 
-// hasPhoto says whether a section carries a photograph from the library: a photo section, and a person's portrait.
+// hasPhoto says whether a section carries a photograph from the library: a photo section, a person's portrait and the
+// door to the women's side.
 // Saving, publishing, the library's in use warning and a restore all go through it.
-func hasPhoto(s Section) bool { return s.Type == typePhoto || s.Type == typePerson }
+func hasPhoto(s Section) bool {
+	return s.Type == typePhoto || s.Type == typePerson || s.Type == typeDoor
+}
 
 // Section is one block of a page. Which fields it uses depends on its type, and the checker of the type drops the
 // rest. Image is the public address of the photograph: Mission Control fills it in when it saves and publishes, so
@@ -90,7 +97,7 @@ type Section struct {
 	Count int `json:"count,omitempty"`
 	// ViewAll is the words of the link to the shop page under a products section; empty leaves it to the store.
 	ViewAll string `json:"view_all,omitempty"`
-	// ButtonLabel is the words of the button of a featured or signup section; empty leaves it to the store.
+	// ButtonLabel is the words of the button of a featured, signup or door section; empty leaves it to the store.
 	ButtonLabel string `json:"button_label,omitempty"`
 	// Offers asks for offers too on a signup section: the store shows a box the shopper ticks (step 15g). OffersLabel
 	// is the box's words; empty leaves the store's.
@@ -127,10 +134,12 @@ type HomePage struct {
 // the site.
 type PagesDoc struct {
 	Home HomePage `json:"home"`
-	List []Page   `json:"list"`
+	// Women is the front page of the women's side (/women).
+	Women HomePage `json:"women"`
+	List  []Page   `json:"list"`
 }
 
 // emptyPages is a document with nothing in it (lists are never null).
 func emptyPages() PagesDoc {
-	return PagesDoc{Home: HomePage{Sections: []Section{}}, List: []Page{}}
+	return PagesDoc{Home: HomePage{Sections: []Section{}}, Women: HomePage{Sections: []Section{}}, List: []Page{}}
 }

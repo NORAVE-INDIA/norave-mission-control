@@ -132,6 +132,12 @@ export const seasonSchema = z.object({
 });
 export type Season = z.infer<typeof seasonSchema>;
 
+/** The women's side of the store (WOMENS-STORE-PLAN.md H2), as the server keeps it (backend internal/site/women.go): who
+ * sees it, whether its colours move, its own menu and its words in search results. */
+const womenWordsSchema = z.object({ nav: navSchema, title: z.string().default(""), description: z.string().default("") });
+export const womenSchema = womenWordsSchema.extend({ state: z.enum(["off", "team", "everyone"]).catch("off"), wall: z.enum(["moving", "still"]).catch("moving") });
+export type Women = z.infer<typeof womenSchema>;
+
 /** The words of every customer email (S6f), as a customer would get them, and the list of emails with their details. */
 export const emailTemplateSchema = z.object({ subject: z.string(), body: z.string() });
 export const emailKindSchema = z.object({
@@ -200,14 +206,17 @@ export const pageSchema = z.object({
   hidden: z.boolean().default(false),
   seo: z.object({ title: z.string().default(""), description: z.string().default("") }).default({ title: "", description: "" }),
   sections: z.array(sectionSchema).default([]),
-  /** The Journal part (R5): only a page that is or was a story has it. */
-  story: z.object({ on: z.boolean().default(false), date: z.string().default(""), excerpt: z.string().default(""), cover: sectionSchema }).optional(),
+  /** The Journal part (R5): only a page that is or was a story has it. An empty side is both Journals. */
+  story: z.object({ on: z.boolean().default(false), date: z.string().default(""), excerpt: z.string().default(""), cover: sectionSchema, side: z.enum(["", "men", "women"]).catch("").default("") }).optional(),
 });
 export type PageDoc = z.infer<typeof pageSchema>;
 
-/** The home page sections and the content pages. No home sections means the store shows the older home text. */
+/** The front pages' sections and the content pages. No home sections means the store shows the older home text, and no
+ * women's ones its usual women's front page. */
+const frontSchema = z.object({ sections: z.array(sectionSchema).default([]) }).default({ sections: [] });
 export const pagesSchema = z.object({
-  home: z.object({ sections: z.array(sectionSchema).default([]) }).default({ sections: [] }),
+  home: frontSchema,
+  women: frontSchema,
   list: z.array(pageSchema).default([]),
 });
 export type PagesDoc = z.infer<typeof pagesSchema>;
@@ -230,6 +239,7 @@ export const siteDefaultsSchema = z.object({
   contact: contactSchema.pick({ questions: true }).optional(),
   app: appSchema.optional(),
   season: seasonWordSetSchema.optional(),
+  women: womenWordsSchema.optional(),
   footer: z.object({ note: z.string() }),
   seo: z.object({ title: z.string(), title_template: z.string(), description: z.string() }),
 });
@@ -253,9 +263,12 @@ export const siteSchema = z.object({
   frame: frameSchema.default(frameSchema.parse({})),
   app: appSchema.default({ on: false, words: {} }),
   season: seasonSchema.default(seasonSchema.parse({})),
+  women: womenSchema.default(womenSchema.parse({})),
+  /** How many pieces on the store are for women or everyone. */
+  women_pieces: z.number().default(0),
   emails: z.record(z.string(), emailTemplateSchema).default({}),
   email_kinds: z.array(emailKindSchema).default([]),
-  pages: pagesSchema.default({ home: { sections: [] }, list: [] }),
+  pages: pagesSchema.default(pagesSchema.parse({})),
   contact: contactSchema.default({ email: "", phone: "", hours: "", questions: [] }),
   draft_revision: z.number().nullish(),
   published_version: z.number().nullish(),

@@ -29,7 +29,7 @@ func allCards() []Card {
 		getSizeChartsCard, saveSizeChartCard, getSubBrandsCard, saveSubBrandCard,
 		amazonCheckCard, runAmazonCheckCard, setAmazonSKUCard,
 		listCollectionsCard, getCollectionCard, saveCollectionCard, setCollectionProductsCard, productCategoriesCard, setProductCategoryCard,
-		getRailsCard, updateTrendingCard, updateClothingRailCard, getLooksCard, saveLookCard, setLookPinsCard, reorderCard,
+		getRailsCard, updateTrendingCard, updateClothingRailCard, getLooksCard, saveLookCard, setLookPinsCard, setLookPhotosCard, reorderCard,
 		getShareLinksCard, saveShareLinkCard, setShareLinkActiveCard,
 		getMediaCard, uploadPhotoCard, finishUploadCard, updateMediaCard, lookFitCard,
 		findBarcodeCard, getBarcodesCard, assignBarcodeCard, changeBarcodeCard, adjustStockCard, receiveStockCard, countStockCard, getBatchesCard, planBatchCard, updateBatchCard, openBatchCard, closeBatchCard, goAheadCard, batchNewDateCard, batchArrivedCard, dispatchBatchCard, getDeliveryCard, updateDeliveryCard,
@@ -264,7 +264,7 @@ var checkWordsCard = Card{
 }
 
 // siteParts are the parts of the site get_site reads one at a time, so an answer stays small.
-var siteParts = []string{"status", "pages", "page", "home", "footer", "announcement", "notice", "notify", "checkout", "nav", "brand", "contact", "fonts", "theme", "emails", "seo", "mode", "design", "frame", "app", "season", "redirects", "readiness"}
+var siteParts = []string{"status", "pages", "page", "home", "footer", "announcement", "notice", "notify", "checkout", "nav", "brand", "contact", "fonts", "theme", "emails", "seo", "mode", "design", "frame", "app", "season", "women", "redirects", "readiness"}
 
 var siteLinksCard = Card{
 	Name: "site_links", Title: "Store pages a link can lead to", Part: "Store content", Kind: Read, Perm: auth.PermContentView,
@@ -280,13 +280,13 @@ var siteLinksCard = Card{
 
 var getSiteCard = Card{
 	Name: "get_site", Title: "Read the site", Part: "Store content", Kind: Read, Perm: auth.PermContentView,
-	Does:    "Reads one part of the store's site as Mission Control shows it: the draft when there is one, else what is live. Parts: status, pages (the list), page (one, by its address), home, footer, announcement, notice, notify, checkout, nav (the menu), brand, contact, fonts, theme, emails, seo, mode, design (which store people see), frame (the new store's dock and search words, the piece notes and the Delivery and returns lines), app (the card that offers the store as a Home Screen app, on or off, and its words), season (the Christmas and New Year look: off, christmas, new_year or dates, each look's dates, strength full or quiet, where the lights show, ledge the piece in the lit window by its address, which needs a see-through photo, or empty for the house hat, midnight (on, product: the piece the New Year button opens), evening, and words, which stand in for the home page's opening words while a look runs, with closing, the line at the foot of the store, and ribbon, the greetings on the ribbon across the top corner of every page, with / between them; an empty word is the store's own; its words never say the store opens on a date and never promise an offer that does not exist), redirects, readiness.",
+	Does:    "Reads one part of the store's site as Mission Control shows it: the draft when there is one, else what is live. Parts: status, pages (the list), page (one, by its address), home, footer, announcement, notice, notify, checkout, nav (the menu), brand, contact, fonts, theme, emails, seo, mode, design (which store people see), frame (dock and search words, piece notes, Delivery and returns lines), app (the Home Screen app card and its words), season (the Christmas and New Year look: off, christmas, new_year or dates, each look's dates, strength full or quiet, where the lights show, ledge the piece in the lit window by its address (it needs a see-through photo; empty is the house hat), midnight (on, product: the piece the New Year button opens), evening, and words, which stand in for the home page's opening words while a look runs, with closing, the line at the foot of the store, and ribbon, the greetings across the top corner of every page, with / between them; an empty word is the store's own; its words never name an opening date or an offer that does not exist), women (the women's side: state off, team or everyone, wall moving or still, its menu and search words), redirects, readiness.",
 	When:    "Use it before changing any words, and to answer what a page says. Use site_changes to see what differs from the live site.",
 	Returns: "that part as JSON; status tells whether there are unpublished changes, the live version and when it was published.",
 	Screen:  "Site and Pages in the menu.",
 	Input: object([]string{"part"}, map[string]any{
 		"part": map[string]any{"type": "string", "enum": siteParts, "description": "Which part to read."},
-		"slug": text("For part page: the page's address, for example \"about\" or \"shipping\"; \"home\" for the home page.", 120),
+		"slug": text("For part page: the page's address, for example \"about\" or \"shipping\"; \"home\" for the home page, \"women\" for the front page of the women's side.", 120),
 	}),
 	Covers: []string{"GET /site"},
 	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
@@ -312,8 +312,9 @@ func sitePart(view map[string]json.RawMessage, part, slug string) (any, error) {
 		return out, nil
 	case "pages", "page":
 		var pages struct {
-			Home json.RawMessage `json:"home"`
-			List []struct {
+			Home  json.RawMessage `json:"home"`
+			Women json.RawMessage `json:"women"`
+			List  []struct {
 				Slug   string `json:"slug"`
 				Title  string `json:"title"`
 				Hidden bool   `json:"hidden"`
@@ -332,14 +333,17 @@ func sitePart(view map[string]json.RawMessage, part, slug string) (any, error) {
 				Title  string `json:"title"`
 				Hidden bool   `json:"hidden"`
 			}
-			rows := []row{{Slug: "home", Title: "Home"}}
+			rows := []row{{Slug: "home", Title: "Home"}, {Slug: "women", Title: "Women's front page"}}
 			for _, p := range pages.List {
 				rows = append(rows, row{Slug: p.Slug, Title: p.Title, Hidden: p.Hidden})
 			}
 			return map[string]any{"pages": rows}, nil
 		}
-		if slug == "home" {
+		switch slug {
+		case "home":
 			return pages.Home, nil
+		case "women":
+			return pages.Women, nil
 		}
 		for i, p := range pages.List {
 			if p.Slug == slug && i < len(list.List) {

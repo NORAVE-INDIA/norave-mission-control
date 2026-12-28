@@ -620,6 +620,28 @@ WHERE m.before IS NOT NULL AND m.design <> m.before
 ORDER BY m.published_at DESC
 LIMIT 100;
 
+-- name: NewsWomensSide :many
+-- The women's side was opened, closed or put on for the team in a published version (H2): news to every role, but not to
+-- the person who published it. Anything but team or everyone is off, as the store reads it.
+WITH v AS (
+  SELECT version, published_at, published_by,
+         CASE WHEN payload->'women'->>'state' IN ('team', 'everyone') THEN payload->'women'->>'state' ELSE 'off' END AS state
+  FROM content.site_versions
+  WHERE status <> 'draft' AND published_at IS NOT NULL
+), moved AS (
+  SELECT version, published_at, published_by, state, lag(state) OVER (ORDER BY version) AS before FROM v
+)
+SELECT m.version::text AS item_key, m.state::text AS state, coalesce(u.full_name, '')::text AS full_name,
+       m.published_at::timestamptz AS at
+FROM moved m LEFT JOIN admin.staff_users u ON u.id = m.published_by
+WHERE m.before IS NOT NULL AND m.state <> m.before
+  AND m.published_at >= sqlc.arg(since)::timestamptz
+  AND m.published_by IS DISTINCT FROM sqlc.arg(staff_id)::uuid
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'womens_side' AND s.item_key = m.version::text)
+ORDER BY m.published_at DESC
+LIMIT 100;
+
 -- name: NewsSeasonLook :many
 -- The season's look turned on or off, or its dates moved while it runs by dates, in a published version (W2): news to
 -- every role, as the store looks different or soon will. Not for the person who published it. The first version ever

@@ -121,6 +121,7 @@ export const CATALOG_ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "look.updated", label: "Look changed" },
   { value: "look.reordered", label: "Looks reordered" },
   { value: "look.pins_updated", label: "Look pins changed" },
+  { value: "look.shots_updated", label: "Look closer photos changed" },
   { value: "look.deleted", label: "Look deleted" },
   { value: "trending.starred", label: "Starred for trending" },
   { value: "trending.unstarred", label: "Unstarred from trending" },
@@ -198,6 +199,9 @@ function skus(item: AuditItem): string {
 }
 
 const product = (i: AuditItem) => pick(i, ["name", "product", "product_name"], "a product");
+const SIDE_OF = { men: "the men's", women: "the women's", both: "both sides'" } as const;
+/** Entries from before the women's side carry no side, and were always the men's rail. */
+const railOf = (i: AuditItem) => (pick(i, ["side"], "") === "women" ? "the women's rail" : "the trending rail");
 /** "the look Summer ride", or just "a look" when it has no title. */
 const lookName = (i: AuditItem) => {
   const title = pick(i, ["title"], "");
@@ -481,9 +485,13 @@ export function describeCatalogAudit(item: AuditItem): string | null {
     case "look.created":
       return `Added ${lookName(item)}`;
     case "look.updated": {
-      const b = item.before as { visible?: boolean } | null;
-      const a = item.after as { visible?: boolean } | null;
+      type Was = { visible?: boolean; side?: keyof typeof SIDE_OF; line?: string; focus_x?: number; focus_y?: number };
+      const b = item.before as Was | null;
+      const a = item.after as Was | null;
       if (a?.visible !== undefined && a.visible !== b?.visible) return `${a.visible ? "Showed" : "Hid"} ${lookName(item)} on the store`;
+      if (a?.side && a.side !== b?.side) return `Put ${lookName(item)} in ${SIDE_OF[a.side]} Lookbook`;
+      if (a?.line !== b?.line) return `Changed the line under ${lookName(item)}`;
+      if (a?.focus_x !== b?.focus_x || a?.focus_y !== b?.focus_y) return `Changed the part of ${lookName(item)} a phone shows`;
       return `Changed the title of ${lookName(item)}`;
     }
     case "look.reordered":
@@ -492,18 +500,23 @@ export function describeCatalogAudit(item: AuditItem): string | null {
       const n = num(item, "products");
       return `Changed the products tagged in ${lookName(item)}${n === null ? "" : `, now ${n}`}`;
     }
+    case "look.shots_updated": {
+      const n = num(item, "photos");
+      return `Changed the closer photos of ${lookName(item)}${n === null ? "" : `, now ${n}`}`;
+    }
     case "look.deleted":
       return `Deleted ${lookName(item)}`;
     case "trending.starred":
-      return `Starred ${product(item)} for the trending rail`;
+      return `Starred ${product(item)} for ${railOf(item)}`;
     case "trending.unstarred":
-      return `Took ${product(item)} off the trending rail`;
+      return `Took ${product(item)} off ${railOf(item)}`;
     case "trending.reordered":
-      return "Changed the order of the trending rail";
+      return `Changed the order of ${railOf(item)}`;
     case "trending.rail_saved": {
       const a = item.after as { enabled?: boolean; style?: string } | null;
       const style = a?.style === "clothing" ? " as the clothing rail" : a?.style === "hanging" ? " as the hanging rail" : "";
-      return a?.enabled ? `Saved the trending rail, showing on the home page${style}` : "Saved the trending rail, hidden from the home page";
+      const page = railOf(item) === "the women's rail" ? "the women's front page" : "the home page";
+      return a?.enabled ? `Saved ${railOf(item)}, showing on ${page}${style}` : `Saved ${railOf(item)}, hidden from ${page}`;
     }
     case "clothing_rail.added":
       return `Hung ${pick(item, ["name"], "a product")} on the clothing rail`;

@@ -59,6 +59,7 @@ import { SeoFields } from "./seo-fields";
 import { SiteBar } from "./site-bar";
 import { PartTrail, ReadinessList, SiteHub } from "./site-hub";
 import { TopPreview } from "./top-preview";
+import { WomenMenuCard, WomenSearchCard, WomensSideCard } from "./women-cards";
 
 /** Where each readiness code is fixed. */
 const CODE_FIELD: Record<string, string> = { NO_HEADLINE: "headline", NO_BODY: "body", NO_HERO: "hero", NO_EYEBROW: "eyebrow", FOOTER_LINK_MISSING: "footer", ANNOUNCEMENT_LINK_MISSING: "announcementHref", NAV_LINK_MISSING: "menu", NO_CARE_EMAIL: "contactEmail", STORE_NOT_OPEN: "modeState", REDIRECT_LINK_MISSING: "redirects", REDIRECT_HIDES_PAGE: "redirects", SEASON_LEDGE_GONE: "season.ledge", SEASON_LEDGE_PHOTO: "season.ledge", SEASON_MIDNIGHT_GONE: "season.midnight.product", SEASON_MIDNIGHT_SOLD: "season.midnight.product" };
@@ -66,7 +67,7 @@ const CODE_FIELD: Record<string, string> = { NO_HEADLINE: "headline", NO_BODY: "
 /** Scrolls to and focuses the field a readiness item is fixed in, when its part is on screen; says whether it was. */
 function jumpTo(item: ReadinessItem): boolean {
   // A link in a text that leads nowhere is fixed in that text: the home body ("text") or the footer note.
-  const name = CODE_FIELD[item.code] ?? (item.section === "text" ? "body" : item.section);
+  const name = item.section === "women" ? (item.code === "NAV_LINK_MISSING" ? "women.nav" : "women") : CODE_FIELD[item.code] ?? (item.section === "text" ? "body" : item.section);
   const el = name === "hero" ? document.getElementById("site-hero") : document.querySelector<HTMLElement>(`[data-site-field="${name}"]`);
   el?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
   el?.focus({ preventScroll: true });
@@ -77,7 +78,7 @@ function jumpTo(item: ReadinessItem): boolean {
 const EARLY: (keyof Errors)[] = ["eyebrow", "headline", "body", "hero"];
 
 /** Brand messages that wait for the first Save: the person is still filling these in. */
-const LATER = ["Write the question", "Write the answer", "Write the headline shoppers see", "Set the "];
+const LATER = ["Write the question", "Write the answer", "Write the headline shoppers see", "Set the ", "Give the link its text", "Use a page on this store"];
 
 /** The server's refusals for the footer, the announcement bar, the menu and the brand and contact details, kept by their full field names. */
 function splitFieldErrors(e: unknown): { footer: FooterErrors; announcement: AnnouncementErrors; notice: NoticeErrors; menu: MenuErrors; brand: BrandErrors; redirects: RedirectErrors; emails: Record<string, string> } {
@@ -96,7 +97,7 @@ function splitFieldErrors(e: unknown): { footer: FooterErrors; announcement: Ann
     else if (k === "nav" || k.startsWith("nav.")) menu[k] = String(v);
     else if (k.startsWith("redirects")) redirects[k] = String(v);
     else if (k.startsWith("emails")) emails[k] = String(v);
-    else if (k.startsWith("brand") || k.startsWith("contact") || k.startsWith("fonts") || k.startsWith("theme") || k.startsWith("seo") || k.startsWith("mode") || k.startsWith("design") || k.startsWith("frame") || k.startsWith("app") || k.startsWith("season")) brand[k] = String(v);
+    else if (k.startsWith("brand") || k.startsWith("contact") || k.startsWith("fonts") || k.startsWith("theme") || k.startsWith("seo") || k.startsWith("mode") || k.startsWith("design") || k.startsWith("frame") || k.startsWith("app") || k.startsWith("season") || k.startsWith("women")) brand[k] = String(v);
   }
   return { footer, announcement, notice, menu, brand, redirects, emails };
 }
@@ -315,7 +316,7 @@ export function SiteEditor({ site }: { site: Site }) {
       return;
     }
     save.mutate(
-      { ...toDraftBody(values, base.revision), footer: toFooterBody(footer), announcement: toAnnouncementBody(ann), notice: toNoticeBody(visitNote), notify: toNotifyBody(notifyWords), checkout: toCheckoutBody(checkoutWords), nav: toMenuBody(menu), redirects: toRedirectBody(redirects), ...toBrandBody(brand, base.brand.design, base.brand.season), ...emails.body() },
+      { ...toDraftBody(values, base.revision), footer: toFooterBody(footer), announcement: toAnnouncementBody(ann), notice: toNoticeBody(visitNote), notify: toNotifyBody(notifyWords), checkout: toCheckoutBody(checkoutWords), nav: toMenuBody(menu), redirects: toRedirectBody(redirects), ...toBrandBody(brand, base.brand), ...emails.body() },
       {
         onSuccess: (s) => {
           reset(s);
@@ -381,6 +382,7 @@ export function SiteEditor({ site }: { site: Site }) {
 
   const preview = { canEdit, dirty, hasDraft, disabled: save.isPending, ensureSaved: () => new Promise<boolean>((done) => doSave(done)), onProblem: setProblem };
   const season = { values: brand.season, errors: shownBrand, disabled: !canEdit || save.isPending, canEdit, onChange: (next: BrandValues["season"]) => changeBrand({ ...brand, season: next }) };
+  const women = { values: brand.women, errors: shownBrand, disabled: !canEdit || save.isPending, canEdit, defaults: site.defaults?.women, onChange: (next: BrandValues["women"]) => changeBrand({ ...brand, women: next }) };
 
   return (
     <>
@@ -561,6 +563,9 @@ export function SiteEditor({ site }: { site: Site }) {
                       </div>
                     </section>
                   ) : null}
+                  {show("women") ? <WomensSideCard {...women} pieces={site.women_pieces} preview={preview} /> : null}
+                  {show("women-menu") ? <WomenMenuCard {...women} /> : null}
+                  {show("women-search") ? <WomenSearchCard {...women} pattern={brand.seo.template} /> : null}
                   {show("season") ? <SeasonLookCard {...season} preview={preview} /> : null}
                   {show("season-result") ? <SeasonResultCard /> : null}
                   {show("season-words") ? <SeasonWordsCard {...season} defaults={site.defaults?.season} /> : null}

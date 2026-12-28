@@ -226,7 +226,9 @@ type pages struct {
 	q       *dbq.Queries
 	contact bool            // the contact page has something to show
 	slugs   map[string]bool // content pages (/pages/<slug>) that are on the store: present and not hidden
-	journal bool            // at least one story is on the store, so /journal is there
+	journal bool            // /journal has a story to show
+	// women says whether the women's side is there for whoever follows the link, and womenJournal whether it has a story.
+	women, womenJournal bool
 	// product says whether a product is on the store. Left nil, the database answers.
 	product func(ctx context.Context, slug string) (bool, error)
 	// collection says whether a category is on the store, and anyCollection whether there is any. Left nil, the
@@ -269,6 +271,10 @@ func (p pages) live(ctx context.Context, href string) (bool, error) {
 		return p.contact, nil
 	case path == "/journal":
 		return p.journal, nil
+	case path == "/women", path == "/women/shop", path == "/women/lookbook":
+		return p.women, nil
+	case path == "/women/journal":
+		return p.women && p.womenJournal, nil
 	case isPage && !strings.Contains(pageSlug, "/"):
 		return p.slugs[pageSlug], nil
 	case isProduct && slug != "" && !strings.Contains(slug, "/"):

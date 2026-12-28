@@ -125,6 +125,7 @@ func Routes(r chi.Router, s *Service) {
 	view.Get("/looks/{id}", h.getLook)
 	content.Patch("/looks/{id}", h.patchLook)
 	content.Put("/looks/{id}/pins", h.putLookPins)
+	content.Put("/looks/{id}/shots", h.putLookShots)
 	content.Delete("/looks/{id}", h.deleteLook)
 	view.Get("/products/{id}/looks", h.productLooks)
 
@@ -289,6 +290,13 @@ func parseProductList(r *http.Request) (ProductListQuery, *httpapi.Problem) {
 		q.Stock = s
 	default:
 		bad["stock"] = "Choose all, ok, low or none."
+	}
+	switch s := v.Get("for"); s {
+	case "", "all":
+	case MadeForMen, MadeForWomen, MadeForEveryone:
+		q.For = s
+	default:
+		bad["for"] = "Choose men, women, everyone or all."
 	}
 	for name, dst := range map[string]*string{"sub_brand": &q.SubBrand, "collection": &q.Collection} {
 		if s := v.Get(name); name == "collection" && s == "none" {

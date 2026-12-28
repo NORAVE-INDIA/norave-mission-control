@@ -20,7 +20,7 @@ type Props = { values: Seo; errors: BrandErrors; disabled: boolean; onChange: (n
 const INPUT = "h-11 text-base sm:h-9 sm:text-sm";
 
 /** One result as a search engine lists it: the page title, then the description. */
-function Result({ title, description }: { title: string; description: string }) {
+export function Result({ title, description }: { title: string; description: string }) {
   return (
     <div className="grid gap-0.5">
       <p className="truncate text-base leading-snug text-foreground">{title}</p>

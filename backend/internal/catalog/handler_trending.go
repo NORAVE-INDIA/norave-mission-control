@@ -11,9 +11,13 @@ import (
 // Trending rail routes (S6b), registered in Routes.
 
 func (h *handler) getTrending(w http.ResponseWriter, r *http.Request) {
+	side, ok := sideParam(w, r)
+	if !ok {
+		return
+	}
 	ctx, cancel := deadline(r)
 	defer cancel()
-	t, err := h.s.Trending(ctx)
+	t, err := h.s.Trending(ctx, side)
 	if err != nil {
 		httpapi.Fail(w, r, err)
 		return
@@ -22,13 +26,17 @@ func (h *handler) getTrending(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) starProduct(w http.ResponseWriter, r *http.Request) {
+	side, ok := sideParam(w, r)
+	if !ok {
+		return
+	}
 	id, ok := pathID(w, r, "product")
 	if !ok {
 		return
 	}
 	ctx, cancel := deadline(r)
 	defer cancel()
-	if err := h.s.Star(ctx, actorOf(r), id); err != nil {
+	if err := h.s.Star(ctx, actorOf(r), side, id); err != nil {
 		httpapi.Fail(w, r, err)
 		return
 	}
@@ -36,13 +44,17 @@ func (h *handler) starProduct(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) unstarProduct(w http.ResponseWriter, r *http.Request) {
+	side, ok := sideParam(w, r)
+	if !ok {
+		return
+	}
 	id, ok := pathID(w, r, "product")
 	if !ok {
 		return
 	}
 	ctx, cancel := deadline(r)
 	defer cancel()
-	if err := h.s.Unstar(ctx, actorOf(r), id); err != nil {
+	if err := h.s.Unstar(ctx, actorOf(r), side, id); err != nil {
 		httpapi.Fail(w, r, err)
 		return
 	}
@@ -50,13 +62,17 @@ func (h *handler) unstarProduct(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) reorderTrending(w http.ResponseWriter, r *http.Request) {
+	side, ok := sideParam(w, r)
+	if !ok {
+		return
+	}
 	var req orderBody
 	if !decodeBody(w, r, &req) {
 		return
 	}
 	ctx, cancel := deadline(r)
 	defer cancel()
-	if err := h.s.ReorderTrending(ctx, actorOf(r), *req.IDs); err != nil {
+	if err := h.s.ReorderTrending(ctx, actorOf(r), side, *req.IDs); err != nil {
 		httpapi.Fail(w, r, err)
 		return
 	}
@@ -64,13 +80,17 @@ func (h *handler) reorderTrending(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) saveTrendingRail(w http.ResponseWriter, r *http.Request) {
+	side, ok := sideParam(w, r)
+	if !ok {
+		return
+	}
 	var req RailInput
 	if !decodeBody(w, r, &req) {
 		return
 	}
 	ctx, cancel := deadline(r)
 	defer cancel()
-	rail, err := h.s.SaveRail(ctx, actorOf(r), req)
+	rail, err := h.s.SaveRail(ctx, actorOf(r), side, req)
 	if err != nil {
 		httpapi.Fail(w, r, err)
 		return
@@ -194,13 +214,17 @@ func (h *handler) setRailStyle(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) starProducts(w http.ResponseWriter, r *http.Request) {
+	side, ok := sideParam(w, r)
+	if !ok {
+		return
+	}
 	var req orderBody
 	if !decodeBody(w, r, &req) {
 		return
 	}
 	ctx, cancel := deadline(r)
 	defer cancel()
-	if err := h.s.StarMany(ctx, actorOf(r), *req.IDs); err != nil {
+	if err := h.s.StarMany(ctx, actorOf(r), side, *req.IDs); err != nil {
 		httpapi.Fail(w, r, err)
 		return
 	}

@@ -3,6 +3,7 @@ package site
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -13,6 +14,9 @@ func checkPages(in PagesDoc) (map[string]any, map[string]string) {
 	bad := map[string]string{}
 	doc := emptyPages()
 	doc.Home.Sections = checkSections(in.Home.Sections, "pages.home.sections", bad)
+	refuseTypes(in.Home.Sections, "pages.home.sections", "This section is only for the women's front page.", bad, typeJournal)
+	doc.Women.Sections = checkSections(in.Women.Sections, "pages.women.sections", bad)
+	refuseTypes(in.Women.Sections, "pages.women.sections", "This section is only for the men's front page.", bad, typeDoor, typeFeatured)
 	if len(in.List) > maxPages {
 		bad["pages.list"] = fmt.Sprintf("Keep to %d pages.", maxPages)
 	}
@@ -20,6 +24,7 @@ func checkPages(in PagesDoc) (map[string]any, map[string]string) {
 	for i, p := range in.List {
 		path := fmt.Sprintf("pages.list.%d", i)
 		page := Page{Hidden: p.Hidden, Sections: checkSections(p.Sections, path+".sections", bad)}
+		refuseTypes(p.Sections, path+".sections", "This section is only for a front page.", bad, typeDoor, typeJournal)
 		page.ID = strings.TrimSpace(p.ID)
 		if !idPattern.MatchString(page.ID) {
 			bad[path+".id"] = "This page has no valid id. Reload and try again."
@@ -46,6 +51,15 @@ func checkPages(in PagesDoc) (map[string]any, map[string]string) {
 	return pagesMap(doc), bad
 }
 
+// refuseTypes refuses the section types a page may not carry.
+func refuseTypes(ss []Section, path, message string, bad map[string]string, types ...string) {
+	for i, s := range ss {
+		if slices.Contains(types, s.Type) {
+			bad[fmt.Sprintf("%s.%d.type", path, i)] = message
+		}
+	}
+}
+
 // pagesMap is a document as the generic map the payload holds.
 func pagesMap(doc PagesDoc) map[string]any {
 	out := map[string]any{}
@@ -65,6 +79,9 @@ func pagesOf(payload map[string]any) PagesDoc {
 	}
 	if doc.Home.Sections == nil {
 		doc.Home.Sections = []Section{}
+	}
+	if doc.Women.Sections == nil {
+		doc.Women.Sections = []Section{}
 	}
 	if doc.List == nil {
 		doc.List = []Page{}

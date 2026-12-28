@@ -4,7 +4,7 @@
 -- One row per product with its variant totals. Filters are optional (NULL means all). total_rows is the
 -- number of products that match, before paging. Sorting is one CASE per sort, each of a single type.
 SELECT p.id, p.name, p.slug, p.status, COALESCE(sb.name, '')::text AS sub_brand_name,
-       p.updated_at, p.created_at, p.deleted_at, p.sell_state,
+       p.updated_at, p.created_at, p.deleted_at, p.sell_state, p.made_for,
        COALESCE(img.variants, '[]'::jsonb) AS image_variants,
        s.variant_count, s.price_min, s.price_max, s.on_sale, s.available_total, s.stock_state,
        COALESCE(cats.names, '{}')::text[] AS category_names,
@@ -60,6 +60,8 @@ WHERE ((sqlc.arg(trashed)::boolean AND p.deleted_at IS NOT NULL) OR (NOT sqlc.ar
   AND (sqlc.narg(collection)::uuid IS NULL OR sqlc.narg(collection)::uuid = ANY(cats.ids))
   AND (NOT sqlc.arg(no_category)::boolean OR cats.names IS NULL)
   AND (sqlc.narg(stock)::text IS NULL OR s.stock_state = sqlc.narg(stock)::text)
+  -- One side of the store shows its own pieces and everyone's; everyone alone lists the ones on both.
+  AND (sqlc.narg(made_for)::text IS NULL OR p.made_for IN (sqlc.narg(made_for)::text, 'everyone'))
 ORDER BY
   (CASE WHEN sqlc.arg(sort)::text = 'updated' THEN p.updated_at END) DESC,
   (CASE WHEN sqlc.arg(sort)::text = 'created' THEN p.created_at END) DESC,

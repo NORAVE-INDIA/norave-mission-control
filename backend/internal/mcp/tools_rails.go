@@ -29,9 +29,20 @@ func productNames(ctx context.Context, s *Server, ids []string) (string, error) 
 	return andList(names), nil
 }
 
+// sideInput is the side of the store a rail belongs to; left out, the men's, as before there were two.
+var sideInput = map[string]any{"type": "string", "enum": []string{"men", "women"}, "description": "Whose rail: men (the usual one) or women (the women's side of the store)."}
+
+// sideArg is the side as a query for the route, and as words for a preview.
+func sideArg(args map[string]any) (url.Values, string) {
+	if argString(args, "side") == "women" {
+		return url.Values{"side": {"women"}}, "women's trending rail"
+	}
+	return nil, "trending rail"
+}
+
 // orderNames reads the names behind each id of a list that reorder puts in order.
-func orderNames(ctx context.Context, s *Server, kind string) (map[string]string, error) {
-	path, q := "/trending", url.Values(nil)
+func orderNames(ctx context.Context, s *Server, kind string, side url.Values) (map[string]string, error) {
+	path, q := "/trending", side
 	switch kind {
 	case "collections":
 		path, q = "/collections", url.Values{"size": {"100"}} // shortcut: the preview refuses past 100 collections; page through when the house has more
@@ -66,25 +77,28 @@ func orderNames(ctx context.Context, s *Server, kind string) (map[string]string,
 
 var getRailsCard = Card{
 	Name: "get_rails", Title: "Read the home page rails", Part: "Catalog", Kind: Read, Perm: auth.PermCatalogView,
-	Does:    "Reads the home page's trending rail (its products in order, heading, on or off, hanging or clothing style) and the clothing rail's pieces with their pictures.",
+	Does:    "Reads one side's trending rail, men or women (its products in order, heading, on or off, hanging or clothing style) and the clothing rail's pieces with their pictures.",
 	When:    "Read it before update_trending, update_clothing_rail or reorder.",
 	Returns: "the rail's settings, its products and the clothing pieces; on_store says whether shoppers see each one.",
-	Screen:  "Trending.",
+	Screen:  "Trending, the Men and Women tabs.",
+	Input:   object(nil, map[string]any{"side": sideInput}),
 	Covers:  []string{"GET /trending"},
-	Run: func(ctx context.Context, s *Server, _ map[string]any) (any, error) {
-		return s.get(ctx, "/trending", nil)
+	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
+		q, _ := sideArg(args)
+		return s.get(ctx, "/trending", q)
 	},
 }
 
 var updateTrendingCard = Card{
 	Name: "update_trending", Title: "Change the trending rail", Part: "Catalog", Kind: Confirm, Perm: auth.PermCatalogManage,
-	Does:    "Changes the home page's trending rail: add products, take one off, switch it on or off with its eyebrow and heading, or switch between the hanging and clothing style.",
-	When:    "Read get_rails first. action add takes product_ids, remove product_id, rail any of enabled, eyebrow and heading (the rest stay), style style. reorder puts it in order.",
+	Does:    "Changes the trending rail of the men's or the women's side: add products, take one off, switch it on or off with its eyebrow and heading, or switch the men's between the hanging and clothing style.",
+	When:    "Read get_rails first, with the same side. A piece for women cannot hang on the men's rail, nor the other way; one for everyone may hang on both. action add takes product_ids, remove product_id, rail any of enabled, eyebrow and heading (the rest stay), style style. reorder puts it in order.",
 	Returns: "that it is done, or the rail as it now stands.",
 	Rules:   "Run check_words on the eyebrow and heading first.",
 	Screen:  "Trending.",
 	Input: object([]string{"action"}, map[string]any{
 		"action":      map[string]any{"type": "string", "enum": []string{"add", "remove", "rail", "style"}, "description": "What to change."},
+		"side":        sideInput,
 		"product_ids": map[string]any{"type": "array", "maxItems": 50, "items": map[string]any{"type": "string"}, "description": "add: the products to put on the rail."},
 		"product_id":  text("remove: the product to take off.", 36),
 		"enabled":     map[string]any{"type": "boolean", "description": "rail: true shows the rail on the home page."},
@@ -103,6 +117,7 @@ var updateTrendingCard = Card{
 
 // trendingStep words a trending change for the preview, or makes it.
 func trendingStep(ctx context.Context, s *Server, args map[string]any, do bool) (any, error) {
+	side, rail := sideArg(args)
 	switch argString(args, "action") {
 	case "add":
 		ids := stringList(args["product_ids"])
@@ -111,9 +126,9 @@ func trendingStep(ctx context.Context, s *Server, args map[string]any, do bool) 
 			return "", orPlain(err, "Send product_ids, the products to add.")
 		}
 		if do {
-			return done(s.call(ctx, http.MethodPut, "/trending/products", nil, map[string]any{"ids": ids}))
+			return done(s.call(ctx, http.MethodPut, "/trending/products", side, map[string]any{"ids": ids}))
 		}
-		return "Add " + names + " to the trending rail on the home page. Shoppers see it at once.", nil
+		return "Add " + names + " to the " + rail + ". Shoppers see it at once.", nil
 	case "remove":
 		id, err := idArg(args, "product_id", "product")
 		if err != nil {
@@ -124,11 +139,11 @@ func trendingStep(ctx context.Context, s *Server, args map[string]any, do bool) 
 			return "", err
 		}
 		if do {
-			return done(s.call(ctx, http.MethodDelete, "/trending/products/"+id, nil, nil))
+			return done(s.call(ctx, http.MethodDelete, "/trending/products/"+id, side, nil))
 		}
-		return "Take " + names + " off the trending rail. Shoppers see it at once.", nil
+		return "Take " + names + " off the " + rail + ". Shoppers see it at once.", nil
 	case "rail":
-		raw, err := s.get(ctx, "/trending", nil)
+		raw, err := s.get(ctx, "/trending", side)
 		if err != nil {
 			return "", err
 		}
@@ -145,14 +160,17 @@ func trendingStep(ctx context.Context, s *Server, args map[string]any, do bool) 
 			}
 		}
 		if do {
-			return done(s.call(ctx, http.MethodPut, "/trending/rail", nil, body))
+			return done(s.call(ctx, http.MethodPut, "/trending/rail", side, body))
 		}
-		shown := "hidden from the home page"
+		shown := "hidden from the front page"
 		if body["enabled"] == true {
-			shown = "shown on the home page"
+			shown = "shown on the front page"
 		}
-		return fmt.Sprintf("Set the trending rail: eyebrow %s, heading %s, %s. Shoppers see it at once.", orNone(body["eyebrow"]), orNone(body["heading"]), shown), nil
+		return fmt.Sprintf("Set the %s: eyebrow %s, heading %s, %s. Shoppers see it at once.", rail, orNone(body["eyebrow"]), orNone(body["heading"]), shown), nil
 	case "style":
+		if side != nil {
+			return "", plainError("Only the men's rail has two styles. The women's rail is always the hanging one.")
+		}
 		style := map[string]string{"hanging": "the hanging rail", "clothing": "the clothing rail"}[argString(args, "style")]
 		if style == "" {
 			return "", plainError("style must be hanging or clothing.")
@@ -304,7 +322,7 @@ func railPictures(ctx context.Context, s *Server, id string, args map[string]any
 
 var getLooksCard = Card{
 	Name: "get_looks", Title: "Read the lookbook", Part: "Catalog", Kind: Read, Perm: auth.PermCatalogView,
-	Does:    "Reads the lookbook's looks in order: each photo, title, whether it shows, how many products are tagged and why the store may hide it. With an id, one look with its tagged products and where each pin sits.",
+	Does:    "Reads the lookbook's looks in order: each photo, title, line and whose Lookbook it is in (men, women or both). It also gives its kind (a cut_out for the runway, or a whole scene, which can carry closer photos), whether it shows, how many products are tagged and why the store may hide it. With an id, one look with its tagged products and where each pin sits.",
 	When:    "Read it before save_look, set_look_pins or reorder.",
 	Returns: "the looks, or one look with its pins (x and y from 0 to 1 across and down the photo).",
 	Screen:  "Lookbook.",
@@ -324,13 +342,18 @@ var getLooksCard = Card{
 
 var saveLookCard = Card{
 	Name: "save_look", Title: "Add or change a look", Part: "Catalog", Kind: Confirm, Perm: auth.PermContentEdit,
-	Does:    "Adds a look to the lookbook from a photo in the media library, or changes a look's title or whether shoppers see it.",
-	When:    "New: send asset_id (and a title): the photo must be the model cut out on a see-through background (PNG), a tall portrait two wide by three tall. A change: send id with title, visible or both. A look shows only once a product is tagged on it with set_look_pins.",
+	Does:    "Adds a look to the lookbook from a photo in the media library, or changes a look's title, line, side, the point of its photo that stays in view, or whether shoppers see it.",
+	When:    "New: send asset_id (and a title). kind cut_out (the usual one) must be the model cut out on a see-through background (PNG), a tall portrait two wide by three tall; kind scene is a whole photograph, as the women's side uses. A change: send id with any of title, line, side, focus_x, focus_y and visible. A look shows only once a product is tagged on it with set_look_pins; a scene takes closer photos with set_look_photos.",
 	Returns: "the look as it now stands, with why the store may hide it.",
-	Rules:   "Run check_words on the title first.",
+	Rules:   "Run check_words on the title and the line first. A look for women takes only pieces for women or everyone.",
 	Screen:  "Lookbook, Add a look, or open the look.",
 	Input: object(nil, map[string]any{
 		"asset_id": text("New look: the photo's id from the media library.", 36),
+		"kind":     map[string]any{"type": "string", "enum": []string{"cut_out", "scene"}, "description": "New look: a cut-out for the runway or a whole scene."},
+		"side":     map[string]any{"type": "string", "enum": []string{"men", "women", "both"}, "description": "Whose Lookbook it is in; a new look without it is men's."},
+		"line":     text("A change: one short line under the title.", 200),
+		"focus_x":  map[string]any{"type": "integer", "minimum": 0, "maximum": 100, "description": "A change: the point of the photo that stays in view, in percent across."},
+		"focus_y":  map[string]any{"type": "integer", "minimum": 0, "maximum": 100, "description": "A change: the same point, in percent down."},
 		"id":       text("A change: the look's id from get_looks.", 36),
 		"title":    text("The look's title.", 200),
 		"visible":  map[string]any{"type": "boolean", "description": "A change: true shows it to shoppers, false hides it."},
@@ -351,14 +374,22 @@ var saveLookCard = Card{
 		if err != nil {
 			return "", err
 		}
-		_, hasTitle := args["title"]
-		_, hasVisible := args["visible"].(bool)
-		if !hasTitle && !hasVisible {
-			return "", plainError("Send title, visible or both to change the look.")
+		if len(lookChange(args)) == 0 {
+			return "", plainError("Send what to change on the look: title, line, side, focus_x, focus_y or visible.")
 		}
 		out := "Change the look " + name + ":"
-		if _, ok := args["title"]; ok {
-			out += " title " + argString(args, "title") + "."
+		for _, k := range []string{"title", "line"} {
+			if _, ok := args[k]; ok {
+				out += " " + k + " " + orNone(argString(args, k)) + "."
+			}
+		}
+		if side := map[string]string{"men": "the men's Lookbook", "women": "the women's Lookbook", "both": "both Lookbooks"}[argString(args, "side")]; side != "" {
+			out += " in " + side + "."
+		}
+		_, across := args["focus_x"]
+		_, down := args["focus_y"]
+		if across || down {
+			out += " a new point of the photo stays in view."
 		}
 		if v, ok := args["visible"].(bool); ok {
 			out += map[bool]string{true: " shown to shoppers at once.", false: " hidden from shoppers at once."}[v]
@@ -367,20 +398,31 @@ var saveLookCard = Card{
 	},
 	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
 		if argString(args, "id") == "" {
-			return s.call(ctx, http.MethodPost, "/looks", nil, map[string]any{"asset_id": argString(args, "asset_id"), "title": argString(args, "title")})
+			body := map[string]any{"asset_id": argString(args, "asset_id"), "title": argString(args, "title")}
+			for _, k := range []string{"side", "kind"} {
+				if v := argString(args, k); v != "" {
+					body[k] = v
+				}
+			}
+			return s.call(ctx, http.MethodPost, "/looks", nil, body)
 		}
 		id, err := idArg(args, "id", "look")
 		if err != nil {
 			return nil, err
 		}
-		body := map[string]any{}
-		for _, k := range []string{"title", "visible"} {
-			if v, ok := args[k]; ok {
-				body[k] = v
-			}
-		}
-		return s.call(ctx, http.MethodPatch, "/looks/"+id, nil, body)
+		return s.call(ctx, http.MethodPatch, "/looks/"+id, nil, lookChange(args))
 	},
+}
+
+// lookChange is what a save_look call changes on an existing look.
+func lookChange(args map[string]any) map[string]any {
+	body := map[string]any{}
+	for _, k := range []string{"title", "line", "side", "focus_x", "focus_y", "visible"} {
+		if v, ok := args[k]; ok {
+			body[k] = v
+		}
+	}
+	return body
 }
 
 func titleWords(args map[string]any) string {
@@ -449,7 +491,8 @@ var reorderCard = Card{
 	Returns: "that it is done. If the list changed meanwhile, it says so; read it again.",
 	Screen:  "Collections, Lookbook or Trending, drag into order.",
 	Input: object([]string{"kind", "ids"}, map[string]any{
-		"kind": map[string]any{"type": "string", "enum": []string{"collections", "looks", "trending", "clothing_rail"}, "description": "Which list."},
+		"kind": map[string]any{"type": "string", "enum": []string{"collections", "looks", "trending", "clothing_rail"}, "description": "Which list. looks is every look of both sides together."},
+		"side": sideInput,
 		"ids":  map[string]any{"type": "array", "maxItems": 500, "items": map[string]any{"type": "string"}, "description": "Every id in the list, in the new order: collection or look ids, or product ids for the rails."},
 	}),
 	Covers: []string{"GET /collections", "PUT /collections/order", "GET /looks", "PUT /looks/order", "GET /trending", "PUT /trending/order", "PUT /clothing-rail/order"},
@@ -458,7 +501,8 @@ var reorderCard = Card{
 		if err != nil {
 			return "", err
 		}
-		names, err := orderNames(ctx, s, kind)
+		side, rail := sideArg(args)
+		names, err := orderNames(ctx, s, kind, side)
 		if err != nil {
 			return "", err
 		}
@@ -470,7 +514,7 @@ var reorderCard = Card{
 			}
 			list = append(list, n)
 		}
-		what := map[string]string{"collections": "the collections", "looks": "the looks", "trending": "the trending rail", "clothing_rail": "the clothing rail"}[kind]
+		what := map[string]string{"collections": "the collections", "looks": "the looks", "trending": "the " + rail, "clothing_rail": "the clothing rail"}[kind]
 		return "Put " + what + " in this order: " + andList(list) + ". Shoppers see it at once.", nil
 	},
 	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
@@ -479,7 +523,11 @@ var reorderCard = Card{
 			return nil, err
 		}
 		path := map[string]string{"collections": "/collections/order", "looks": "/looks/order", "trending": "/trending/order", "clothing_rail": "/clothing-rail/order"}[kind]
-		return done(s.call(ctx, http.MethodPut, path, nil, map[string]any{"ids": ids}))
+		var side url.Values
+		if kind == "trending" {
+			side, _ = sideArg(args)
+		}
+		return done(s.call(ctx, http.MethodPut, path, side, map[string]any{"ids": ids}))
 	},
 }
 

@@ -516,6 +516,11 @@ type CatalogLook struct {
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
 	DeletedAt *time.Time `json:"deleted_at"`
+	Side      string     `json:"side"`
+	Kind      string     `json:"kind"`
+	Line      string     `json:"line"`
+	FocusX    int32      `json:"focus_x"`
+	FocusY    int32      `json:"focus_y"`
 }
 
 type CatalogLookPiece struct {
@@ -524,6 +529,15 @@ type CatalogLookPiece struct {
 	X         pgtype.Numeric `json:"x"`
 	Y         pgtype.Numeric `json:"y"`
 	Position  int32          `json:"position"`
+}
+
+type CatalogLookShot struct {
+	LookID    string  `json:"look_id"`
+	Position  int32   `json:"position"`
+	AssetID   string  `json:"asset_id"`
+	ProductID *string `json:"product_id"`
+	FocusX    int32   `json:"focus_x"`
+	FocusY    int32   `json:"focus_y"`
 }
 
 type CatalogMediaAsset struct {
@@ -720,6 +734,24 @@ type CatalogPublicLooksV1 struct {
 	Pieces   []byte `json:"pieces"`
 }
 
+type CatalogPublicLooksV2 struct {
+	ID       string      `json:"id"`
+	Position int32       `json:"position"`
+	Side     string      `json:"side"`
+	Kind     string      `json:"kind"`
+	Title    string      `json:"title"`
+	Line     string      `json:"line"`
+	FocusX   int32       `json:"focus_x"`
+	FocusY   int32       `json:"focus_y"`
+	AssetID  string      `json:"asset_id"`
+	AltText  string      `json:"alt_text"`
+	Width    *int32      `json:"width"`
+	Height   *int32      `json:"height"`
+	Variants []byte      `json:"variants"`
+	Pieces   []byte      `json:"pieces"`
+	Shots    interface{} `json:"shots"`
+}
+
 type CatalogPublicProductAudienceV1 struct {
 	ID      string `json:"id"`
 	MadeFor string `json:"made_for"`
@@ -817,6 +849,13 @@ type CatalogPublicShareLinksV1 struct {
 type CatalogPublicTrendingV1 struct {
 	ProductID string `json:"product_id"`
 	Position  int32  `json:"position"`
+}
+
+type CatalogPublicTrendingV2 struct {
+	Side      string `json:"side"`
+	ProductID string `json:"product_id"`
+	Position  int32  `json:"position"`
+	MadeFor   string `json:"made_for"`
 }
 
 type CatalogPublicVariantsV1 struct {
@@ -947,6 +986,7 @@ type CatalogTrending struct {
 	StarredBy     *string   `json:"starred_by"`
 	StarredByName string    `json:"starred_by_name"`
 	StarredAt     time.Time `json:"starred_at"`
+	Side          string    `json:"side"`
 }
 
 type CatalogTrendingRail struct {
@@ -957,6 +997,7 @@ type CatalogTrendingRail struct {
 	UpdatedByName *string   `json:"updated_by_name"`
 	UpdatedAt     time.Time `json:"updated_at"`
 	Style         string    `json:"style"`
+	Side          string    `json:"side"`
 }
 
 type CatalogVariant struct {
@@ -1570,6 +1611,14 @@ type ContentPublicTrendingRailV1 struct {
 }
 
 type ContentPublicTrendingRailV2 struct {
+	Enabled bool   `json:"enabled"`
+	Eyebrow string `json:"eyebrow"`
+	Heading string `json:"heading"`
+	Style   string `json:"style"`
+}
+
+type ContentPublicTrendingRailV3 struct {
+	Side    string `json:"side"`
 	Enabled bool   `json:"enabled"`
 	Eyebrow string `json:"eyebrow"`
 	Heading string `json:"heading"`

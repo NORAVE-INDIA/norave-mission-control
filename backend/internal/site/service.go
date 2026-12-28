@@ -246,6 +246,11 @@ func (s *Service) Get(ctx context.Context) (*View, error) {
 		return nil, err
 	}
 	v.fill(shown.payload)
+	pieces, err := s.q.CountWomensPieces(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v.WomenPieces = int(pieces)
 	if hasDraft {
 		v.HasUnpublished = true
 		if hasPub {
@@ -298,6 +303,17 @@ func (s *Service) readinessOf(ctx context.Context, d document, flat map[string]a
 		func() ([]Item, error) { return pagesReadiness(ctx, p, doc, pubDoc) },
 		func() ([]Item, error) {
 			return seasonReadiness(seasonOf(d.payload), s.now(), func(slug string) (dbq.SeasonPieceRow, error) { return s.q.SeasonPiece(ctx, slug) })
+		},
+		func() ([]Item, error) {
+			w := womenOf(d.payload)
+			if w.State == womenOff {
+				return nil, nil
+			}
+			n, err := s.q.CountWomensPieces(ctx)
+			if err != nil {
+				return nil, err
+			}
+			return womenReadiness(ctx, p, w, doc, int(n))
 		},
 	} {
 		more, err := part()
@@ -530,7 +546,14 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, in DraftInput) (*V
 		if err := seasonAllowed(actor, base, parts); err != nil {
 			return err
 		}
+		if err := womenAllowed(actor, base, parts); err != nil {
+			return err
+		}
 		keepAccent(base, parts)
+		if in.Pages != nil && in.Pages.Women.Sections == nil {
+			// Left out by a page opened before her side existed: her front page stays as it is.
+			parts["pages"].(map[string]any)["women"] = pagesMap(pagesOf(base))["women"]
+		}
 		payload := withHome(base, home)
 		for k, v := range parts {
 			if patch, ok := v.(map[string]any); ok && k == "emails" {
@@ -616,23 +639,6 @@ func withHome(base map[string]any, home map[string]any) map[string]any {
 		out[k] = v
 	}
 	out["home"] = home
-	return out
-}
-
-func changedFields(a, b map[string]any) []string {
-	keys := []string{"eyebrow", "headline", "body", "cta_label", "cta_href", "hero_asset_id", "hero_focus", "footer_note", "footer_social", "footer_columns", "announcement_text", "announcement_href", "announcement_shown", "notice_text", "notice_allow", "notice_day", "notify_button", "notify_line", "notify_done", "notify_size_button", "notify_size_line", "notify_size_done", "nav", "brand_name", "brand_tagline", "contact_email", "contact_phone", "contact_hours", "contact_questions", "font_heading", "font_body", "theme_greys", "theme_accent", "seo_title", "seo_template", "seo_description", "mode_state", "mode_title", "mode_body", "design", "redirects", "pages_home", "pages_media", "pages_list"}
-	keys = append(keys, checkoutKeys...)
-	keys = append(keys, frameKeys...)
-	keys = append(keys, appKeys()...)
-	keys = append(keys, seasonKeys...)
-	keys = append(keys, emailKeys()...)
-	keys = append(keys, pageKeys(a, b)...)
-	out := []string{}
-	for _, k := range keys {
-		if fmt.Sprint(a[k]) != fmt.Sprint(b[k]) {
-			out = append(out, k)
-		}
-	}
 	return out
 }
 

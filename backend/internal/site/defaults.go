@@ -52,6 +52,7 @@ type Defaults struct {
 	Contact      ContactWords         `json:"contact"`
 	App          App                  `json:"app"`
 	Season       SeasonWordSet        `json:"season"` // the words of the Christmas and New Year looks
+	Women        WomenWords           `json:"women"`  // her menu and her words in search results
 	Home         HomeWords            `json:"home"`
 	Footer       FooterWords          `json:"footer"`
 	SEO          SEOWords             `json:"seo"`
@@ -115,6 +116,7 @@ var SiteDefaults = Defaults{
 	}},
 	App:    defaultApp(),
 	Season: seasonWords,
+	Women:  womenWords,
 	Home: HomeWords{
 		Eyebrow:  "ESTD 2026",
 		Headline: "Western wear, quietly made.",

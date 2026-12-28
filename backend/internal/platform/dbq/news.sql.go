@@ -2365,6 +2365,66 @@ func (q *Queries) NewsTicketsOpened(ctx context.Context, arg NewsTicketsOpenedPa
 	return items, nil
 }
 
+const newsWomensSide = `-- name: NewsWomensSide :many
+WITH v AS (
+  SELECT version, published_at, published_by,
+         CASE WHEN payload->'women'->>'state' IN ('team', 'everyone') THEN payload->'women'->>'state' ELSE 'off' END AS state
+  FROM content.site_versions
+  WHERE status <> 'draft' AND published_at IS NOT NULL
+), moved AS (
+  SELECT version, published_at, published_by, state, lag(state) OVER (ORDER BY version) AS before FROM v
+)
+SELECT m.version::text AS item_key, m.state::text AS state, coalesce(u.full_name, '')::text AS full_name,
+       m.published_at::timestamptz AS at
+FROM moved m LEFT JOIN admin.staff_users u ON u.id = m.published_by
+WHERE m.before IS NOT NULL AND m.state <> m.before
+  AND m.published_at >= $1::timestamptz
+  AND m.published_by IS DISTINCT FROM $2::uuid
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = $2::uuid AND s.kind = 'womens_side' AND s.item_key = m.version::text)
+ORDER BY m.published_at DESC
+LIMIT 100
+`
+
+type NewsWomensSideParams struct {
+	Since   time.Time `json:"since"`
+	StaffID string    `json:"staff_id"`
+}
+
+type NewsWomensSideRow struct {
+	ItemKey  string    `json:"item_key"`
+	State    string    `json:"state"`
+	FullName string    `json:"full_name"`
+	At       time.Time `json:"at"`
+}
+
+// The women's side was opened, closed or put on for the team in a published version (H2): news to every role, but not to
+// the person who published it. Anything but team or everyone is off, as the store reads it.
+func (q *Queries) NewsWomensSide(ctx context.Context, arg NewsWomensSideParams) ([]NewsWomensSideRow, error) {
+	rows, err := q.db.Query(ctx, newsWomensSide, arg.Since, arg.StaffID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []NewsWomensSideRow{}
+	for rows.Next() {
+		var i NewsWomensSideRow
+		if err := rows.Scan(
+			&i.ItemKey,
+			&i.State,
+			&i.FullName,
+			&i.At,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const purgeNewsSeen = `-- name: PurgeNewsSeen :execrows
 DELETE FROM admin.news_seen WHERE seen_at < now() - interval '60 days'
 `

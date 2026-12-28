@@ -2,16 +2,15 @@
 
 import { ImagePlus, X } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { MediaPicker } from "@/components/shared/media-picker";
 import { Button } from "@/components/ui/button";
 import { useMediaAsset } from "@/features/media/api/hooks";
 import { previewUrl } from "@/features/media/lib/variants";
 
-import { pointInBox } from "../lib/focus";
 import type { HeroValue } from "../lib/home-form";
-import { FocusStepper } from "./focus-stepper";
+import { FocusPad } from "./focus-pad";
 
 /** The picture and words of a hero. Uses what the server sent, and looks the asset up for one just picked. */
 export function useHeroImage(hero: HeroValue | null): { url: string | null; alt: string } {
@@ -30,13 +29,7 @@ type Props = { hero: HeroValue | null; disabled: boolean; error?: string; onChan
 /** Choose a photograph from the library, then place the focus point by clicking it or with the steppers. */
 export function HeroField({ hero, disabled, error, onChange, copy = HERO_COPY, showAlt = true }: Props) {
   const [picking, setPicking] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
   const image = useHeroImage(hero);
-
-  const place = (clientX: number, clientY: number) => {
-    if (!hero || !box.current) return;
-    onChange({ ...hero, ...pointInBox(clientX, clientY, box.current.getBoundingClientRect()) });
-  };
 
   return (
     <div id={copy.domId} tabIndex={-1} className="grid gap-3 outline-none">
@@ -45,28 +38,7 @@ export function HeroField({ hero, disabled, error, onChange, copy = HERO_COPY, s
       </div>
       {hero ? (
         <>
-          <div ref={box} className="relative w-full max-w-md overflow-hidden bg-surface-strong ring-1 ring-border">
-            {image.url ? (
-              // Served from the media bucket, already resized.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={image.url} alt="" width={960} height={600} decoding="async" className="block h-auto w-full" />
-            ) : (
-              <div className="aspect-video w-full animate-pulse bg-surface-strong motion-reduce:animate-none" />
-            )}
-            <button
-              type="button"
-              aria-label="Place the focus point. Click or tap the photograph where the most important part is."
-              disabled={disabled}
-              onClick={(e) => place(e.clientX, e.clientY)}
-              className="absolute inset-0 cursor-crosshair outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-default"
-            />
-            <span aria-hidden className="pointer-events-none absolute size-5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background bg-foreground/60 ring-1 ring-foreground" style={{ left: `${hero.x}%`, top: `${hero.y}%` }} />
-          </div>
-          <p className="text-xs text-muted-foreground">{copy.hint}</p>
-          <div className="flex flex-wrap gap-4">
-            <FocusStepper label="Focus X" value={hero.x} disabled={disabled} onChange={(x) => onChange({ ...hero, x })} />
-            <FocusStepper label="Focus Y" value={hero.y} disabled={disabled} onChange={(y) => onChange({ ...hero, y })} />
-          </div>
+          <FocusPad url={image.url} x={hero.x} y={hero.y} disabled={disabled} hint={copy.hint} onChange={(at) => onChange({ ...hero, ...at })} />
           <div className="grid gap-1">
             {showAlt ? <p className="text-sm text-muted-foreground">{image.alt ? `Alt text: ${image.alt}` : "Alt text comes from the library."}</p> : null}
             <Link href={`/media?asset=${hero.assetId}`} className="inline-flex min-h-8 items-center text-xs text-foreground underline underline-offset-4">

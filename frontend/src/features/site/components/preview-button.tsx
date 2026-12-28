@@ -23,6 +23,8 @@ type Props = {
   disabled?: boolean;
   /** Shows the draft, or the published site when none waits, with this season look, whatever its dates say. "midnight" opens at Christmas and turns to the New Year a few seconds later. */
   look?: "christmas" | "new_year" | "midnight";
+  /** Shows the women's side, or the published one when no draft waits, even while it is switched off. */
+  women?: boolean;
   /** Opens in a window the size of a phone. */
   phone?: boolean;
   label?: string;
@@ -38,13 +40,13 @@ const BLOCKED = "Your browser blocked the new tab. Allow pop-ups for this site, 
  * tab. The tab is opened on the click itself, before the waiting, because browsers only allow a pop-up straight
  * from a click. It is sent to the link when that is ready and closed when anything goes wrong.
  */
-export function PreviewButton({ canEdit, dirty, hasDraft = true, ensureSaved, onProblem, disabled = false, look, phone = false, label = "Preview on the store", icon: Icon = Eye }: Props) {
-  const link = usePreviewLink(Boolean(look));
+export function PreviewButton({ canEdit, dirty, hasDraft = true, ensureSaved, onProblem, disabled = false, look, women = false, phone = false, label = "Preview on the store", icon: Icon = Eye }: Props) {
+  const link = usePreviewLink(Boolean(look) || women);
   const [busy, setBusy] = useState(false);
 
   const run = async () => {
     if (busy) return;
-    if (!look && !dirty && !hasDraft) {
+    if (!look && !women && !dirty && !hasDraft) {
       onProblem(previewMessage(new ApiError(409, "NOTHING_TO_PREVIEW", "")));
       return;
     }
@@ -66,6 +68,7 @@ export function PreviewButton({ canEdit, dirty, hasDraft = true, ensureSaved, on
       }
       const to = new URL((await link.mutateAsync()).url);
       if (look) to.searchParams.set("look", look);
+      if (women) to.searchParams.set("for", "women");
       const url = to.href;
       if (tab && !tab.closed) {
         tab.opener = null;

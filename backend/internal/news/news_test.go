@@ -98,12 +98,12 @@ func status(err error) int {
 // Each role gets the BD-3 kinds of the screens it may open, and nothing it cannot act on or see.
 func TestEveryRoleGetsItsKinds(t *testing.T) {
 	want := map[string][]string{
-		auth.RoleOperations: {"return_asked", "ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "address_check", "pickup_failed", "return_arrived", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "list_joins", "po_late", "task_assigned", "campaign_live", "campaign_email_sent", "campaigns_held", "store_design", "season_look"},
-		auth.RoleFinance:    {"ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "refund_made", "refund_failed", "amazon_difference", "gst_due", "settlement_mismatch", "po_late", "bis_expiry", "task_assigned", "store_design", "season_look"},
-		auth.RoleEditor:     {"parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "task_assigned", "share_opened", "campaign_live", "campaign_email_sent", "campaigns_held", "store_design", "season_look", "review_new", "live_no_category"},
-		auth.RoleViewer:     {"parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "task_assigned", "campaign_live", "campaign_email_sent", "campaigns_held", "store_design", "season_look"},
+		auth.RoleOperations: {"return_asked", "ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "address_check", "pickup_failed", "return_arrived", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "list_joins", "po_late", "task_assigned", "campaign_live", "campaign_email_sent", "campaigns_held", "store_design", "season_look", "womens_side"},
+		auth.RoleFinance:    {"ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "refund_made", "refund_failed", "amazon_difference", "gst_due", "settlement_mismatch", "po_late", "bis_expiry", "task_assigned", "store_design", "season_look", "womens_side"},
+		auth.RoleEditor:     {"parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "task_assigned", "share_opened", "campaign_live", "campaign_email_sent", "campaigns_held", "store_design", "season_look", "womens_side", "review_new", "live_no_category"},
+		auth.RoleViewer:     {"parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "task_assigned", "campaign_live", "campaign_email_sent", "campaigns_held", "store_design", "season_look", "womens_side"},
 	}
-	bd3 := []string{"season_stays", "return_asked", "ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "refund_made", "refund_failed", "store_call_failed", "amazon_difference", "list_joins", "gst_due", "sign_in_locked", "people_forgotten", "code_nearly_used", "creator_code_used", "settlement_mismatch", "po_late", "bis_expiry", "task_assigned", "job_failed", "job_failed_quiet", "scheduler_stopped", "share_opened", "app_connected", "app_blocked", "campaign_live", "campaign_email_sent", "campaigns_held", "campaigns_stopped", "store_design", "season_look", "address_check", "pickup_failed", "return_arrived", "review_new", "live_no_category", "waiting_by_phone"}
+	bd3 := []string{"season_stays", "return_asked", "ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "refund_made", "refund_failed", "store_call_failed", "amazon_difference", "list_joins", "gst_due", "sign_in_locked", "people_forgotten", "code_nearly_used", "creator_code_used", "settlement_mismatch", "po_late", "bis_expiry", "task_assigned", "job_failed", "job_failed_quiet", "scheduler_stopped", "share_opened", "app_connected", "app_blocked", "campaign_live", "campaign_email_sent", "campaigns_held", "campaigns_stopped", "store_design", "season_look", "womens_side", "address_check", "pickup_failed", "return_arrived", "review_new", "live_no_category", "waiting_by_phone"}
 	for role, kindsWanted := range want {
 		for _, name := range bd3 {
 			_, err := kindFor(name, role, false)
@@ -231,6 +231,19 @@ func TestStoreDesignLine(t *testing.T) {
 	}
 	if _, err := kindFor("store_design", auth.RoleAdmin, false); err != nil {
 		t.Errorf("admin cannot get store_design: %v", err)
+	}
+}
+
+// H2: the line names who sees the women's side and who published it.
+func TestWomensSideLine(t *testing.T) {
+	for _, c := range []struct{ state, who, want string }{
+		{"team", "Simran", "Team devices now see the women's side, published by Simran"},
+		{"everyone", "", "The women's side is open to everyone"},
+		{"off", "Harman", "The women's side is closed, published by Harman"},
+	} {
+		if got := womensSideLine(c.state, c.who); got != c.want {
+			t.Errorf("womensSideLine(%q, %q) = %q", c.state, c.who, got)
+		}
 	}
 }
 

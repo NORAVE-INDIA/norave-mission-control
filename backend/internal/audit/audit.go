@@ -155,6 +155,7 @@ const (
 	ActionLookUpdated   = "look.updated"
 	ActionLookReordered = "look.reordered"
 	ActionLookPins      = "look.pins_updated"
+	ActionLookShots     = "look.shots_updated"
 	ActionLookDeleted   = "look.deleted"
 	// Size charts (Phase 4): live when saved, shared by many products.
 	ActionSizeChartCreated = "size_chart.created"

@@ -30,8 +30,17 @@ func (q *Queries) DeleteLookPieces(ctx context.Context, lookID string) error {
 	return err
 }
 
+const deleteLookShots = `-- name: DeleteLookShots :exec
+DELETE FROM catalog.look_shots WHERE look_id = $1
+`
+
+func (q *Queries) DeleteLookShots(ctx context.Context, lookID string) error {
+	_, err := q.db.Exec(ctx, deleteLookShots, lookID)
+	return err
+}
+
 const getLook = `-- name: GetLook :one
-SELECT l.id, l.title, l.position, l.visible, l.created_at, l.updated_at, l.asset_id,
+SELECT l.id, l.title, l.line, l.side, l.kind, l.focus_x, l.focus_y, l.position, l.visible, l.created_at, l.updated_at, l.asset_id,
        a.alt_text, a.variants, a.status AS asset_status, a.deleted_at AS asset_deleted_at,
        (SELECT count(*) FROM catalog.look_pieces lp WHERE lp.look_id = l.id)::integer AS piece_count,
        (SELECT count(*) FROM catalog.look_pieces lp JOIN catalog.products p ON p.id = lp.product_id
@@ -44,6 +53,11 @@ SELECT l.id, l.title, l.position, l.visible, l.created_at, l.updated_at, l.asset
 type GetLookRow struct {
 	ID             string     `json:"id"`
 	Title          string     `json:"title"`
+	Line           string     `json:"line"`
+	Side           string     `json:"side"`
+	Kind           string     `json:"kind"`
+	FocusX         int32      `json:"focus_x"`
+	FocusY         int32      `json:"focus_y"`
 	Position       int32      `json:"position"`
 	Visible        bool       `json:"visible"`
 	CreatedAt      time.Time  `json:"created_at"`
@@ -63,6 +77,11 @@ func (q *Queries) GetLook(ctx context.Context, id string) (GetLookRow, error) {
 	err := row.Scan(
 		&i.ID,
 		&i.Title,
+		&i.Line,
+		&i.Side,
+		&i.Kind,
+		&i.FocusX,
+		&i.FocusY,
 		&i.Position,
 		&i.Visible,
 		&i.CreatedAt,
@@ -79,19 +98,27 @@ func (q *Queries) GetLook(ctx context.Context, id string) (GetLookRow, error) {
 }
 
 const insertLook = `-- name: InsertLook :one
-INSERT INTO catalog.looks (asset_id, title, position)
-VALUES ($1, $2, $3)
+INSERT INTO catalog.looks (asset_id, title, side, kind, position)
+VALUES ($1, $2, $3, $4, $5)
 RETURNING id
 `
 
 type InsertLookParams struct {
 	AssetID  string `json:"asset_id"`
 	Title    string `json:"title"`
+	Side     string `json:"side"`
+	Kind     string `json:"kind"`
 	Position int32  `json:"position"`
 }
 
 func (q *Queries) InsertLook(ctx context.Context, arg InsertLookParams) (string, error) {
-	row := q.db.QueryRow(ctx, insertLook, arg.AssetID, arg.Title, arg.Position)
+	row := q.db.QueryRow(ctx, insertLook,
+		arg.AssetID,
+		arg.Title,
+		arg.Side,
+		arg.Kind,
+		arg.Position,
+	)
 	var id string
 	err := row.Scan(&id)
 	return id, err
@@ -117,6 +144,32 @@ func (q *Queries) InsertLookPiece(ctx context.Context, arg InsertLookPieceParams
 		arg.X,
 		arg.Y,
 		arg.Position,
+	)
+	return err
+}
+
+const insertLookShot = `-- name: InsertLookShot :exec
+INSERT INTO catalog.look_shots (look_id, position, asset_id, product_id, focus_x, focus_y)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertLookShotParams struct {
+	LookID    string  `json:"look_id"`
+	Position  int32   `json:"position"`
+	AssetID   string  `json:"asset_id"`
+	ProductID *string `json:"product_id"`
+	FocusX    int32   `json:"focus_x"`
+	FocusY    int32   `json:"focus_y"`
+}
+
+func (q *Queries) InsertLookShot(ctx context.Context, arg InsertLookShotParams) error {
+	_, err := q.db.Exec(ctx, insertLookShot,
+		arg.LookID,
+		arg.Position,
+		arg.AssetID,
+		arg.ProductID,
+		arg.FocusX,
+		arg.FocusY,
 	)
 	return err
 }
@@ -186,8 +239,56 @@ func (q *Queries) ListLookPieces(ctx context.Context, lookIds []string) ([]ListL
 	return items, nil
 }
 
+const listLookShots = `-- name: ListLookShots :many
+SELECT s.asset_id, p.id AS product_id, s.focus_x, s.focus_y, a.alt_text, a.variants, COALESCE(p.name, '')::text AS product_name
+  FROM catalog.look_shots s
+  JOIN catalog.media_assets a ON a.id = s.asset_id
+  LEFT JOIN catalog.products p ON p.id = s.product_id AND p.deleted_at IS NULL
+ WHERE s.look_id = $1
+ ORDER BY s.position
+`
+
+type ListLookShotsRow struct {
+	AssetID     string  `json:"asset_id"`
+	ProductID   *string `json:"product_id"`
+	FocusX      int32   `json:"focus_x"`
+	FocusY      int32   `json:"focus_y"`
+	AltText     string  `json:"alt_text"`
+	Variants    []byte  `json:"variants"`
+	ProductName string  `json:"product_name"`
+}
+
+// The closer photos of a scene, in order, each with the piece it shows (none when the piece is gone).
+func (q *Queries) ListLookShots(ctx context.Context, lookID string) ([]ListLookShotsRow, error) {
+	rows, err := q.db.Query(ctx, listLookShots, lookID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLookShotsRow{}
+	for rows.Next() {
+		var i ListLookShotsRow
+		if err := rows.Scan(
+			&i.AssetID,
+			&i.ProductID,
+			&i.FocusX,
+			&i.FocusY,
+			&i.AltText,
+			&i.Variants,
+			&i.ProductName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLooks = `-- name: ListLooks :many
-SELECT l.id, l.title, l.position, l.visible, l.created_at, l.updated_at, l.asset_id,
+SELECT l.id, l.title, l.line, l.side, l.kind, l.focus_x, l.focus_y, l.position, l.visible, l.created_at, l.updated_at, l.asset_id,
        a.alt_text, a.variants, a.status AS asset_status, a.deleted_at AS asset_deleted_at,
        (SELECT count(*) FROM catalog.look_pieces lp WHERE lp.look_id = l.id)::integer AS piece_count,
        (SELECT count(*) FROM catalog.look_pieces lp JOIN catalog.products p ON p.id = lp.product_id
@@ -201,6 +302,11 @@ SELECT l.id, l.title, l.position, l.visible, l.created_at, l.updated_at, l.asset
 type ListLooksRow struct {
 	ID             string     `json:"id"`
 	Title          string     `json:"title"`
+	Line           string     `json:"line"`
+	Side           string     `json:"side"`
+	Kind           string     `json:"kind"`
+	FocusX         int32      `json:"focus_x"`
+	FocusY         int32      `json:"focus_y"`
 	Position       int32      `json:"position"`
 	Visible        bool       `json:"visible"`
 	CreatedAt      time.Time  `json:"created_at"`
@@ -228,6 +334,11 @@ func (q *Queries) ListLooks(ctx context.Context) ([]ListLooksRow, error) {
 		if err := rows.Scan(
 			&i.ID,
 			&i.Title,
+			&i.Line,
+			&i.Side,
+			&i.Kind,
+			&i.FocusX,
+			&i.FocusY,
 			&i.Position,
 			&i.Visible,
 			&i.CreatedAt,
@@ -302,12 +413,17 @@ SELECT p.id, p.name, p.description,
           WHERE cp.product_id = p.id AND c.deleted_at IS NULL ORDER BY cp.position LIMIT 1), '')::text AS category
   FROM catalog.products p
  WHERE p.status = 'active' AND p.deleted_at IS NULL AND p.id <> $1::uuid
+   AND NOT EXISTS (SELECT 1 FROM catalog.products me WHERE me.id = $1::uuid
+                      AND me.made_for <> 'everyone' AND p.made_for NOT IN (me.made_for, 'everyone'))
+   AND NOT EXISTS (SELECT 1 FROM catalog.looks l WHERE l.id = $2::uuid
+                      AND l.side <> 'both' AND p.made_for NOT IN (l.side, 'everyone'))
  ORDER BY p.created_at DESC
- LIMIT $2
+ LIMIT $3
 `
 
 type ListPairCandidatesParams struct {
 	Skip    string `json:"skip"`
+	Look    string `json:"look"`
 	MaxRows int32  `json:"max_rows"`
 }
 
@@ -319,9 +435,10 @@ type ListPairCandidatesRow struct {
 }
 
 // Live products other than this one, for the AI to choose Wear it with picks and look pieces from: name, what kind of
-// piece it is (its first collection) and its description. Newest first, at most the limit.
+// piece it is (its first collection) and its description. Only pieces for the same side of the store as the product
+// worn with, or as the look they go on. Newest first, at most the limit.
 func (q *Queries) ListPairCandidates(ctx context.Context, arg ListPairCandidatesParams) ([]ListPairCandidatesRow, error) {
-	rows, err := q.db.Query(ctx, listPairCandidates, arg.Skip, arg.MaxRows)
+	rows, err := q.db.Query(ctx, listPairCandidates, arg.Skip, arg.Look, arg.MaxRows)
 	if err != nil {
 		return nil, err
 	}
@@ -390,13 +507,14 @@ func (q *Queries) ListPairPicks(ctx context.Context, ids []string) ([]ListPairPi
 }
 
 const listProductsForLooks = `-- name: ListProductsForLooks :many
-SELECT id, name, slug FROM catalog.products WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
+SELECT id, name, slug, made_for FROM catalog.products WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
 `
 
 type ListProductsForLooksRow struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Slug string `json:"slug"`
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Slug    string `json:"slug"`
+	MadeFor string `json:"made_for"`
 }
 
 // Existing, not deleted products by id.
@@ -409,7 +527,12 @@ func (q *Queries) ListProductsForLooks(ctx context.Context, ids []string) ([]Lis
 	items := []ListProductsForLooksRow{}
 	for rows.Next() {
 		var i ListProductsForLooksRow
-		if err := rows.Scan(&i.ID, &i.Name, &i.Slug); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Slug,
+			&i.MadeFor,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -421,13 +544,18 @@ func (q *Queries) ListProductsForLooks(ctx context.Context, ids []string) ([]Lis
 }
 
 const lockLook = `-- name: LockLook :one
-SELECT id, asset_id, title, position, visible, deleted_at FROM catalog.looks WHERE id = $1 FOR UPDATE
+SELECT id, asset_id, title, line, side, kind, focus_x, focus_y, position, visible, deleted_at FROM catalog.looks WHERE id = $1 FOR UPDATE
 `
 
 type LockLookRow struct {
 	ID        string     `json:"id"`
 	AssetID   string     `json:"asset_id"`
 	Title     string     `json:"title"`
+	Line      string     `json:"line"`
+	Side      string     `json:"side"`
+	Kind      string     `json:"kind"`
+	FocusX    int32      `json:"focus_x"`
+	FocusY    int32      `json:"focus_y"`
 	Position  int32      `json:"position"`
 	Visible   bool       `json:"visible"`
 	DeletedAt *time.Time `json:"deleted_at"`
@@ -440,6 +568,11 @@ func (q *Queries) LockLook(ctx context.Context, id string) (LockLookRow, error) 
 		&i.ID,
 		&i.AssetID,
 		&i.Title,
+		&i.Line,
+		&i.Side,
+		&i.Kind,
+		&i.FocusX,
+		&i.FocusY,
 		&i.Position,
 		&i.Visible,
 		&i.DeletedAt,
@@ -477,6 +610,40 @@ func (q *Queries) LookIDs(ctx context.Context) ([]string, error) {
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lookMisfits = `-- name: LookMisfits :many
+SELECT p.name FROM catalog.products p
+ WHERE (p.id IN (SELECT lp.product_id FROM catalog.look_pieces lp WHERE lp.look_id = $1)
+        OR p.id IN (SELECT s.product_id FROM catalog.look_shots s WHERE s.look_id = $1))
+   AND p.deleted_at IS NULL AND p.made_for NOT IN ($2::text, 'everyone')
+ ORDER BY p.name
+`
+
+type LookMisfitsParams struct {
+	LookID string `json:"look_id"`
+	Side   string `json:"side"`
+}
+
+// The products of a look, tagged or shown in a closer photo, that are not made for a side, by name.
+func (q *Queries) LookMisfits(ctx context.Context, arg LookMisfitsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, lookMisfits, arg.LookID, arg.Side)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		items = append(items, name)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -538,16 +705,29 @@ func (q *Queries) SoftDeleteLook(ctx context.Context, id string) error {
 }
 
 const updateLook = `-- name: UpdateLook :exec
-UPDATE catalog.looks SET title = $1, visible = $2 WHERE id = $3
+UPDATE catalog.looks SET title = $1, line = $2, side = $3,
+       focus_x = $4, focus_y = $5, visible = $6 WHERE id = $7
 `
 
 type UpdateLookParams struct {
 	Title   string `json:"title"`
+	Line    string `json:"line"`
+	Side    string `json:"side"`
+	FocusX  int32  `json:"focus_x"`
+	FocusY  int32  `json:"focus_y"`
 	Visible bool   `json:"visible"`
 	ID      string `json:"id"`
 }
 
 func (q *Queries) UpdateLook(ctx context.Context, arg UpdateLookParams) error {
-	_, err := q.db.Exec(ctx, updateLook, arg.Title, arg.Visible, arg.ID)
+	_, err := q.db.Exec(ctx, updateLook,
+		arg.Title,
+		arg.Line,
+		arg.Side,
+		arg.FocusX,
+		arg.FocusY,
+		arg.Visible,
+		arg.ID,
+	)
 	return err
 }

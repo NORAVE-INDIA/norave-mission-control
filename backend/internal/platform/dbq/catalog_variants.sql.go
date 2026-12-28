@@ -391,7 +391,7 @@ func (q *Queries) ListProductVariants(ctx context.Context, productID string) ([]
 const listProducts = `-- name: ListProducts :many
 
 SELECT p.id, p.name, p.slug, p.status, COALESCE(sb.name, '')::text AS sub_brand_name,
-       p.updated_at, p.created_at, p.deleted_at, p.sell_state,
+       p.updated_at, p.created_at, p.deleted_at, p.sell_state, p.made_for,
        COALESCE(img.variants, '[]'::jsonb) AS image_variants,
        s.variant_count, s.price_min, s.price_max, s.on_sale, s.available_total, s.stock_state,
        COALESCE(cats.names, '{}')::text[] AS category_names,
@@ -445,14 +445,16 @@ WHERE (($2::boolean AND p.deleted_at IS NOT NULL) OR (NOT $2::boolean AND p.dele
   AND ($6::uuid IS NULL OR $6::uuid = ANY(cats.ids))
   AND (NOT $7::boolean OR cats.names IS NULL)
   AND ($8::text IS NULL OR s.stock_state = $8::text)
+  -- One side of the store shows its own pieces and everyone's; everyone alone lists the ones on both.
+  AND ($9::text IS NULL OR p.made_for IN ($9::text, 'everyone'))
 ORDER BY
-  (CASE WHEN $9::text = 'updated' THEN p.updated_at END) DESC,
-  (CASE WHEN $9::text = 'created' THEN p.created_at END) DESC,
-  (CASE WHEN $9::text = 'name' THEN lower(p.name) END) ASC,
-  (CASE WHEN $9::text = 'name_desc' THEN lower(p.name) END) DESC,
-  (CASE WHEN $9::text = 'stock' THEN s.available_total END) ASC,
+  (CASE WHEN $10::text = 'updated' THEN p.updated_at END) DESC,
+  (CASE WHEN $10::text = 'created' THEN p.created_at END) DESC,
+  (CASE WHEN $10::text = 'name' THEN lower(p.name) END) ASC,
+  (CASE WHEN $10::text = 'name_desc' THEN lower(p.name) END) DESC,
+  (CASE WHEN $10::text = 'stock' THEN s.available_total END) ASC,
   lower(p.name), p.id
-LIMIT $11::int OFFSET $10::int
+LIMIT $12::int OFFSET $11::int
 `
 
 type ListProductsParams struct {
@@ -464,6 +466,7 @@ type ListProductsParams struct {
 	Collection *string   `json:"collection"`
 	NoCategory bool      `json:"no_category"`
 	Stock      *string   `json:"stock"`
+	MadeFor    *string   `json:"made_for"`
 	Sort       string    `json:"sort"`
 	PageOffset int32     `json:"page_offset"`
 	PageSize   int32     `json:"page_size"`
@@ -479,6 +482,7 @@ type ListProductsRow struct {
 	CreatedAt      time.Time  `json:"created_at"`
 	DeletedAt      *time.Time `json:"deleted_at"`
 	SellState      string     `json:"sell_state"`
+	MadeFor        string     `json:"made_for"`
 	ImageVariants  []byte     `json:"image_variants"`
 	VariantCount   int32      `json:"variant_count"`
 	PriceMin       int64      `json:"price_min"`
@@ -505,6 +509,7 @@ func (q *Queries) ListProducts(ctx context.Context, arg ListProductsParams) ([]L
 		arg.Collection,
 		arg.NoCategory,
 		arg.Stock,
+		arg.MadeFor,
 		arg.Sort,
 		arg.PageOffset,
 		arg.PageSize,
@@ -526,6 +531,7 @@ func (q *Queries) ListProducts(ctx context.Context, arg ListProductsParams) ([]L
 			&i.CreatedAt,
 			&i.DeletedAt,
 			&i.SellState,
+			&i.MadeFor,
 			&i.ImageVariants,
 			&i.VariantCount,
 			&i.PriceMin,
