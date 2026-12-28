@@ -229,3 +229,22 @@ func seasonStays(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 	key := strings.ToLower(strings.ReplaceAll(look, " ", "-")) + since.Format("-2006")
 	return unseen(ctx, q, a, "season_stays", []Item{{Key: key, Row: "season", Line: "The " + look + " look is still on the store. Switch it off when you are ready", At: since}})
 }
+
+// waitingByPhone is a list whose piece can be bought while people who left only a number wait on it (G5); it goes once
+// the list is marked told. More of them, or the piece coming in again on another day, is news again.
+func waitingByPhone(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+	rows, err := q.ListsByPhone(ctx)
+	if err != nil || len(rows) == 0 {
+		return []Item{}, err
+	}
+	items := make([]Item, 0, len(rows))
+	for _, r := range rows {
+		who := "1 person waits"
+		if r.People > 1 {
+			who = fmt.Sprintf("%d people wait", r.People)
+		}
+		items = append(items, Item{Key: fmt.Sprintf("%s-%s-%d", r.ID, r.Since.In(ist).Format("20060102"), r.People), Row: r.Kind + ":" + r.ID,
+			Line: r.Name + " can be bought, and " + who + " for a call or message", At: r.Since})
+	}
+	return unseen(ctx, q, a, "waiting_by_phone", items)
+}

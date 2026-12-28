@@ -216,4 +216,24 @@ describe("People sentences", () => {
     expect(describeAudit(entry("review.replied", piece, { ...piece, reply: "" }))).toBe("Removed the reply to the review of The Ranger, NRV-1983");
     expect(ACTION_OPTIONS.some((o) => o.value === "review.hidden")).toBe(true);
   });
+
+  it("says which side's rail changed, and older entries stay the trending rail", () => {
+    expect(describeAudit(entry("trending.starred", null, { name: "Ranch Hat", side: "women", position: 1 }))).toBe("Starred Ranch Hat for the women's rail");
+    expect(describeAudit(entry("trending.unstarred", { name: "Ranch Hat", side: "women" }, null))).toBe("Took Ranch Hat off the women's rail");
+    expect(describeAudit(entry("trending.starred", null, { name: "Ranch Hat", position: 1 }))).toBe("Starred Ranch Hat for the trending rail");
+    expect(describeAudit(entry("trending.reordered", { side: "women", order: ["a", "b"] }, { side: "women", order: ["b", "a"] }))).toBe("Changed the order of the women's rail");
+    expect(describeAudit(entry("trending.rail_saved", { side: "women", enabled: false }, { side: "women", enabled: true, style: "standard" }))).toBe("Saved the women's rail, showing on the women's front page");
+  });
+
+  it("says what changed on a look, not only its title", () => {
+    const look = { title: "First Light", line: "", side: "both", focus_x: 50, focus_y: 50, visible: true };
+    const changed = (o: Record<string, unknown>) => describeAudit(entry("look.updated", look, { ...look, ...o }));
+    expect(changed({ side: "women" })).toMatch(/^Put .*First Light.* in the women's Lookbook$/);
+    expect(changed({ line: "Before anyone is up." })).toMatch(/^Changed the line under .*First Light/);
+    expect(changed({ focus_y: 20 })).toMatch(/^Changed the part of .*First Light.* a phone shows$/);
+    expect(changed({ visible: false })).toMatch(/^Hid .*First Light.* on the store$/);
+    expect(changed({ title: "Dawn" })).toMatch(/^Changed the title of .*Dawn/);
+    expect(describeAudit(entry("look.shots_updated", { title: "First Light", photos: 1 }, { title: "First Light", photos: 3 }))).toMatch(/^Changed the closer photos of .*First Light.*, now 3$/);
+    expect(ACTION_OPTIONS).toContainEqual({ value: "look.shots_updated", label: "Look closer photos changed" });
+  });
 });

@@ -10,11 +10,11 @@ describe("product list address", () => {
     expect(parse("")).toEqual(DEFAULT_FILTERS);
   });
   it("reads every filter", () => {
-    const f = parse(`page=3&size=50&q=%20hat%20&stock=low&sub_brand=${ID}&collection=${ID}&sort=stock&view=trash`);
-    expect(f).toEqual({ page: 3, size: 50, q: "hat", stock: "low", sub_brand: ID, collection: ID, sort: "stock", view: "trash", status: "all" });
+    const f = parse(`page=3&size=50&q=%20hat%20&stock=low&for=women&sub_brand=${ID}&collection=${ID}&sort=stock&view=trash`);
+    expect(f).toEqual({ page: 3, size: 50, q: "hat", stock: "low", sub_brand: ID, for: "women", collection: ID, sort: "stock", view: "trash", status: "all" });
   });
   it("ignores odd values", () => {
-    expect(parse("page=-2&size=7&stock=lots&sort=sideways&sub_brand=x&view=gone&collection=nothing")).toEqual(DEFAULT_FILTERS);
+    expect(parse("page=-2&size=7&stock=lots&sort=sideways&sub_brand=x&for=girls&view=gone&collection=nothing")).toEqual(DEFAULT_FILTERS);
   });
   it("keeps In no category, for the category filter only", () => {
     expect(parse("collection=none").collection).toBe("none");
@@ -26,6 +26,11 @@ describe("product list address", () => {
     const f = parse(`page=2&q=belt&stock=none&sort=name`);
     expect(parse(toSearch(f))).toEqual(f);
     expect(toSearch(f)).toBe("page=2&q=belt&stock=none&sort=name");
+  });
+  it("keeps the side of the store in the address and sends it", () => {
+    expect(toSearch(parse("for=women&status=active"))).toBe("for=women&status=active");
+    expect(toApiQuery(parse("for=everyone"))).toContain("for=everyone");
+    expect(hasFilters(parse("for=men"))).toBe(true);
   });
   it("sends everything to the server", () => {
     expect(toApiQuery(parse("q=hat"))).toBe("page=1&size=20&stock=all&sort=updated&view=live&status=all&q=hat");

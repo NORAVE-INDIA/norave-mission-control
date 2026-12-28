@@ -22,10 +22,10 @@ SELECT (EXISTS (SELECT 1 FROM catalog.discount_codes WHERE code = sqlc.arg(code)
 
 -- name: InsertDiscountCode :one
 INSERT INTO catalog.discount_codes (code, kind, value, applies_to, min_order_paise, max_uses, max_per_person, starts_at, ends_at,
-  first_order_only, creator, note, batch_size, for_customer_id, created_by_name, updated_by_name)
+  first_order_only, creator, note, batch_size, for_customer_id, offered, created_by_name, updated_by_name)
 VALUES (sqlc.arg(code), sqlc.arg(kind), sqlc.arg(value), sqlc.arg(applies_to), sqlc.arg(min_order_paise), sqlc.narg(max_uses),
   sqlc.arg(max_per_person), sqlc.narg(starts_at), sqlc.narg(ends_at), sqlc.arg(first_order_only), sqlc.narg(creator), sqlc.arg(note),
-  sqlc.narg(batch_size), sqlc.narg(for_customer_id)::uuid, sqlc.arg(by_name), sqlc.arg(by_name))
+  sqlc.narg(batch_size), sqlc.narg(for_customer_id)::uuid, sqlc.arg(offered), sqlc.arg(by_name), sqlc.arg(by_name))
 RETURNING *;
 
 -- name: UpdateDiscountCode :one
@@ -34,7 +34,7 @@ UPDATE catalog.discount_codes
 SET code = sqlc.arg(code), kind = sqlc.arg(kind), value = sqlc.arg(value), applies_to = sqlc.arg(applies_to),
     min_order_paise = sqlc.arg(min_order_paise), max_uses = sqlc.narg(max_uses), max_per_person = sqlc.arg(max_per_person),
     starts_at = sqlc.narg(starts_at), ends_at = sqlc.narg(ends_at), first_order_only = sqlc.arg(first_order_only),
-    creator = sqlc.narg(creator), note = sqlc.arg(note), for_customer_id = sqlc.narg(for_customer_id)::uuid, updated_by_name = sqlc.arg(by_name), version = version + 1
+    creator = sqlc.narg(creator), note = sqlc.arg(note), for_customer_id = sqlc.narg(for_customer_id)::uuid, offered = sqlc.arg(offered), updated_by_name = sqlc.arg(by_name), version = version + 1
 WHERE id = sqlc.arg(id)::uuid AND version = sqlc.arg(version)
 RETURNING *;
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, CloudUpload, FileText, Home, PenLine, Plus } from "lucide-react";
+import { BookOpen, CloudUpload, EyeOff, FileText, Home, Mars, PenLine, Plus, Users, Venus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -19,7 +19,7 @@ import { formatDay } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import { usePagesSave } from "../api/hooks";
-import { blankPage, HOME_ID, mapPagesError, toPagesForm } from "../lib/pages-form";
+import { blankPage, HOME_ID, WOMEN_ID, mapPagesError, toPagesForm } from "../lib/pages-form";
 import { LIMITS } from "../lib/sections";
 import { NewPageDialog } from "./new-page-dialog";
 import { PagesListSkeleton } from "./pages-skeleton";
@@ -51,7 +51,18 @@ function PageRow({ page }: { page: PageDoc }) {
   const { story } = page;
   // A story says its day, as the Journal does; any other page its address.
   const where = story?.on ? (story.date ? formatDay(story.date) : "Dated the day you publish") : `/pages/${page.slug}`;
-  return <Row href={`/pages/${page.id}`} icon={story?.on ? BookOpen : FileText} title={page.title.trim() || "Untitled page"} line={`${where} · ${count(page.sections.length)}`} badges={page.hidden ? <Badge variant="outline">Hidden</Badge> : null} />;
+  return <Row href={`/pages/${page.id}`} icon={story?.on ? BookOpen : FileText} title={page.title.trim() || "Untitled page"} line={`${where} · ${count(page.sections.length)}`} badges={<PageMarks page={page} />} />;
+}
+
+/** The marks beside a page: whose Journal a story is in, and whether the page is hidden. Both Journals need no mark. */
+function PageMarks({ page }: { page: PageDoc }) {
+  const side = page.story?.on ? page.story.side : "";
+  return (
+    <>
+      {side === "women" ? <Badge variant="outline"><Venus aria-hidden />Women</Badge> : side === "men" ? <Badge variant="outline"><Mars aria-hidden />Men</Badge> : null}
+      {page.hidden ? <Badge variant="outline">Hidden</Badge> : null}
+    </>
+  );
 }
 
 /** Newest first, as the Journal shows them; a story still without a day will be the newest. */
@@ -66,6 +77,8 @@ export function PagesView() {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pages = site.data?.pages;
+  const womens = pages?.women.sections ?? [];
+  const state = site.data?.women.state;
   const stories = pages?.list.filter((p) => p.story?.on).sort(byDay) ?? [];
   const others = pages?.list.filter((p) => !p.story?.on) ?? [];
   const full = (pages?.list.length ?? 0) >= LIMITS.pages;
@@ -89,7 +102,7 @@ export function PagesView() {
     <>
       <PageHeader
         title="Pages"
-        description="The home page and the other pages of the store, each built from sections."
+        description="The front pages and the other pages of the store, each built from sections."
         action={
           site.data && can("content.edit") ? (
             <Button type="button" className="h-11 px-4 sm:h-9" disabled={full} title={full ? `The store can have up to ${LIMITS.pages} pages.` : undefined} onClick={() => setCreating(true)}>
@@ -126,6 +139,13 @@ export function PagesView() {
         <div className="grid gap-8">
           <ul aria-label="Pages" className="divide-y divide-border border border-border">
             <Row href={`/pages/${HOME_ID}`} icon={Home} title="Home page" line={pages && pages.home.sections.length > 0 ? `The front of the store · ${count(pages.home.sections.length)}` : "The front of the store · Uses the home text set in Site"} />
+            <Row
+              href={`/pages/${WOMEN_ID}`}
+              icon={Venus}
+              title="Women's front page"
+              line={`The front of the women's side · ${womens.length > 0 ? count(womens.length) : "Its usual sections"}`}
+              badges={state === "everyone" ? null : <Badge variant="outline">{state === "team" ? <Users aria-hidden /> : <EyeOff aria-hidden />}{state === "team" ? "Team only" : "Off"}</Badge>}
+            />
             {others.map((p) => <PageRow key={p.id} page={p} />)}
             {others.length === 0 ? <li className="px-4 py-6 text-sm text-muted-foreground sm:px-5">No other pages yet. Make one for your story, shipping or care advice.</li> : null}
           </ul>

@@ -43,6 +43,18 @@ func (q *Queries) CollectionOnStore(ctx context.Context, slug string) (bool, err
 	return on_store, err
 }
 
+const countWomensPieces = `-- name: CountWomensPieces :one
+SELECT count(*) FROM catalog_public.product_audience_v1 WHERE made_for IN ('women', 'everyone')
+`
+
+// How many pieces on the store are for women or for everyone, so her side is not opened half empty.
+func (q *Queries) CountWomensPieces(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countWomensPieces)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const discardSiteDraft = `-- name: DiscardSiteDraft :one
 SELECT content.discard_site_draft()::int
 `

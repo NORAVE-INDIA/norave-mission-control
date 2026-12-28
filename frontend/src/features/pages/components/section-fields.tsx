@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { createContext, useContext, useId } from "react";
 import { AlignCenter, AlignLeft, ArrowRight, Hash, LayoutGrid, List } from "lucide-react";
 import Link from "next/link";
 
@@ -22,11 +22,16 @@ import { CtaFields } from "./cta-fields";
 import { ProductPicker } from "./product-picker";
 import { SectionImageField } from "./section-image-field";
 
+/** The page being edited is the women's front page, which fills itself from her own rail and Lookbook. */
+export const OnWomensPage = createContext(false);
+
 /** Where a section that fills itself gets its pieces, so the person can change them there. */
-const FILLS_FROM: Record<string, { href: string; label: string } | undefined> = {
-  trending: { href: "/trending", label: "Choose and order its pieces in Trending" },
-  lookbook: { href: "/looks", label: "Set up the looks in Lookbook" },
+const FILLS_FROM: Record<string, { href: string; women?: string; label: string } | undefined> = {
+  trending: { href: "/trending", women: "/trending?side=women", label: "Choose and order its pieces in Trending" },
+  lookbook: { href: "/looks", women: "/looks?side=women", label: "Set up the looks in Lookbook" },
   tiles: { href: "/collections", label: "Set the category covers in Collections" },
+  journal: { href: "/pages", label: "Write the stories in Pages" },
+  door: { href: "/pages/women", label: "Build the page it leads to" },
 };
 
 type MdProps = { label: string; name: string; kind: MarkdownKind; value: string; max: number; error?: string; rows?: number; disabled: boolean; onChange: (next: string) => void };
@@ -105,6 +110,7 @@ export function SectionFields({ section: s, errors: e, disabled, onChange }: Pro
   const kind = kindOf(s.type);
   const hatId = useId();
   const offersId = useId();
+  const women = useContext(OnWomensPage);
   if (!kind) return <p className="text-sm text-muted-foreground">This kind of section is not available here.</p>;
   if (s.type === "person") return <PersonFields section={s} errors={e} disabled={disabled} onChange={onChange} />;
   const has = (f: (typeof kind.fields)[number]) => kind.fields.includes(f);
@@ -113,7 +119,7 @@ export function SectionFields({ section: s, errors: e, disabled, onChange }: Pro
     <div className="grid gap-5">
       {kind.fields.length === 0 ? <p className="text-sm text-muted-foreground">Nothing to write here. It fills itself from the store.</p> : null}
       {fills ? (
-        <Link href={fills.href} className="inline-flex min-h-11 items-center gap-1.5 justify-self-start text-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline sm:min-h-9">
+        <Link href={(women && fills.women) || fills.href} className="inline-flex min-h-11 items-center gap-1.5 justify-self-start text-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline sm:min-h-9">
           {fills.label}
           <ArrowRight aria-hidden strokeWidth={1.5} className="size-3.5" />
         </Link>
@@ -141,7 +147,7 @@ export function SectionFields({ section: s, errors: e, disabled, onChange }: Pro
           {e.align ? <p role="alert" className="text-xs text-danger">{e.align}</p> : null}
         </div>
       ) : null}
-      {has("layout") ? (
+      {has("layout") && !women ? (
         <div className="grid gap-1.5">
           <span className="text-sm font-medium text-foreground">Layout</span>
           <ChoiceToggle label="How the products are shown" value={s.layout} disabled={disabled} options={[{ value: "grid", label: "Grid", icon: LayoutGrid }, { value: "list", label: "List", icon: List }]} onChange={(layout) => onChange({ layout })} />
@@ -156,9 +162,9 @@ export function SectionFields({ section: s, errors: e, disabled, onChange }: Pro
           {e.count ? <p role="alert" className="text-xs text-danger">{e.count}</p> : null}
         </div>
       ) : null}
-      {has("view_all") ? <WordsField label="Link to the shop page" placeholder={s.type === "tiles" ? "Shop all" : "View all"} value={s.viewAll} error={e.view_all} disabled={disabled} onChange={(viewAll) => onChange({ viewAll })} /> : null}
+      {has("view_all") ? <WordsField label={s.type === "journal" ? "Link to the Journal" : "Link to the shop page"} placeholder={s.type === "tiles" ? "Shop all" : s.type === "journal" ? "Read every story" : women ? "Shop every piece" : "View all"} value={s.viewAll} error={e.view_all} disabled={disabled} onChange={(viewAll) => onChange({ viewAll })} /> : null}
       {has("button_label") ? (
-        <WordsField label="Button text" placeholder={s.type === "signup" ? "Notify me" : "View the piece"} value={s.buttonLabel} error={e.button_label} disabled={disabled} onChange={(buttonLabel) => onChange({ buttonLabel })} />
+        <WordsField label="Button text" placeholder={s.type === "signup" ? "Notify me" : s.type === "door" ? "Shop women" : "View the piece"} value={s.buttonLabel} error={e.button_label} disabled={disabled} onChange={(buttonLabel) => onChange({ buttonLabel })} />
       ) : null}
       {s.type === "signup" ? <p className="text-xs text-muted-foreground">Left empty, the store uses its own words about every new batch, so the line on how the details are used is always there.</p> : null}
       {has("offers") ? (

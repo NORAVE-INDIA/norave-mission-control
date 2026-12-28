@@ -29,6 +29,8 @@ var sectionCheckers = map[string]sectionChecker{
 	typePerson:   checkPersonSection,
 	typeTiles:    checkTilesSection,
 	typeSignup:   checkSignupSection,
+	typeDoor:     checkDoorSection,
+	typeJournal:  checkTilesSection, // a heading and the words of the link under it
 }
 
 var (
@@ -211,6 +213,17 @@ func checkPersonSection(in Section, p string, bad map[string]string) Section {
 	return out
 }
 
+// checkDoorSection is the way to the women's side: a small line, a heading, the button's words and a photograph. It
+// always leads to /women, so it has no link of its own.
+func checkDoorSection(in Section, p string, bad map[string]string) Section {
+	in.Caption = ""
+	out := checkPhotoSection(in, p, bad)
+	out.Eyebrow = markdownValue(in.Eyebrow, mdLine, "eyebrow", maxEyebrow, p+".eyebrow", bad)
+	out.Heading = markdownValue(in.Heading, mdLine, "heading", maxSectionHead, p+".heading", bad)
+	out.ButtonLabel = cleanLine(in.ButtonLabel, maxButtonLabel, p+".button_label", "button words", bad)
+	return out
+}
+
 // checkSection validates one section and returns it clean.
 func checkSection(in Section, path string, bad map[string]string) Section {
 	id := strings.TrimSpace(in.ID)
@@ -243,7 +256,7 @@ func checkSections(in []Section, path string, bad map[string]string) []Section {
 			bad[sp+".id"] = "Two sections have the same id. Reload and try again."
 		}
 		ids[clean.ID] = true
-		if clean.Type == typeHero || clean.Type == typeTrending || clean.Type == typeLookbook || clean.Type == typeTiles || clean.Type == typeSignup {
+		if clean.Type == typeHero || clean.Type == typeTrending || clean.Type == typeLookbook || clean.Type == typeTiles || clean.Type == typeSignup || clean.Type == typeDoor || clean.Type == typeJournal {
 			if once[clean.Type] {
 				bad[sp+".type"] = fmt.Sprintf("A page can have only one %s section.", clean.Type)
 			}

@@ -14,6 +14,7 @@ import { formatPaise } from "@/lib/money";
 import type { CodePerson, CodeTarget } from "../api/discounts";
 import { priceWithSaving, savingWords } from "../lib/discount";
 import { type Draft, MAX, type Saving, WHOS, type Who, codeText, shown, whole } from "../lib/discount-draft";
+import { OfferedSwitch } from "./offered-switch";
 import { SavingsList } from "./savings-list";
 import { ShopperChoices } from "./shopper-choices";
 
@@ -70,6 +71,7 @@ export function BoardSummary({ draft, who, made, prices, fields, locked, pending
         ) : (
           <div className="grid gap-2">
             <ChoiceToggle label="Who is it for?" options={made ? WHOS.filter((w) => w.value !== "batch") : WHOS} value={who} disabled={locked} onChange={onWho} className="grid-cols-1" />
+            {who === "new" || who === "anyone" ? <OfferedSwitch on={draft.offered} disabled={locked} onChange={(v) => onSet({ offered: v })} /> : null}
             {who === "one" ? <ShopperChoices first="" chosen={draft.for_person} onPick={onPerson} /> : null}
             {fields.for_customer_id ? <p role="alert" className="text-xs text-danger">{fields.for_customer_id}</p> : null}
             {batch && !made ? (
@@ -132,15 +134,17 @@ export function BoardSummary({ draft, who, made, prices, fields, locked, pending
 
         <div className="grid gap-4">
           <WhenField label="Ends" value={draft.ends_at} onChange={(v) => onSet({ ends_at: v })} error={fields.ends_at} disabled={locked} />
-          {batch ? null : (
+          {batch || who === "new" ? null : (
             <FormField id="board-each" label="Uses for each person" error={fields.max_per_person}>
               <Input {...fieldProps("board-each", fields.max_per_person)} inputMode="numeric" value={shown(draft.max_per_person)} onChange={(e) => onSet({ max_per_person: whole(e.target.value, MAX.each) })} className="h-11 w-24 sm:h-9" />
             </FormField>
           )}
-          <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
-            First order only
-            <Switch checked={draft.first_order_only} disabled={locked} onCheckedChange={(v) => onSet({ first_order_only: v })} />
-          </label>
+          {who === "one" || batch ? (
+            <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
+              First order only
+              <Switch checked={draft.first_order_only} disabled={locked} onCheckedChange={(v) => onSet({ first_order_only: v })} />
+            </label>
+          ) : null}
         </div>
       </fieldset>
       {needPerson && !locked ? <p className="-mt-2 text-xs text-muted-foreground">Choose the shopper first.</p> : null}

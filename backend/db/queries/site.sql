@@ -98,6 +98,10 @@ SELECT EXISTS (SELECT 1 FROM catalog_public.products_v1 WHERE slug = sqlc.arg(sl
        EXISTS (SELECT 1 FROM catalog_public.products_v1 p JOIN catalog_public.product_cutouts_v1 c ON c.product_id = p.id
                 WHERE p.slug = sqlc.arg(slug)::text)::boolean AS see_through;
 
+-- name: CountWomensPieces :one
+-- How many pieces on the store are for women or for everyone, so her side is not opened half empty.
+SELECT count(*) FROM catalog_public.product_audience_v1 WHERE made_for IN ('women', 'everyone');
+
 -- name: SeasonVersions :many
 -- The season of every version published since a moment, and of the one on the store then (W6).
 SELECT published_at::timestamptz AS at, COALESCE(payload->'season', '{}')::jsonb AS season

@@ -3,9 +3,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 
+import type { Side } from "@/components/shared/side-tabs";
 import { apiGet, apiSend, noContent } from "@/lib/api/client";
 
-/** The trending rail (S6b, S6g): starred products hang on a rail on the store's home page. Everything here is live at once. */
+/**
+ * The trending rail (S6b, S6g): starred products hang on a rail on the store's home page. Each side of the store has a
+ * rail with its own products and words; only the men's side also has the clothing rail. Everything here is live at once.
+ */
 
 const railPictureSchema = z.object({ asset_id: z.string(), thumb_url: z.string().nullable() });
 export type RailPicture = z.infer<typeof railPictureSchema>;
@@ -37,6 +41,9 @@ export const trendingItemSchema = z.object({
   status: z.string(),
   image_url: z.string().nullable(),
   on_store: z.boolean(),
+  made_for: z.string().default("men"),
+  /** Made for the other side since it was starred, so the store leaves it off this rail. */
+  wrong_side: z.boolean().default(false),
   starred_by_name: z.string(),
   starred_at: z.string(),
 });
@@ -86,45 +93,48 @@ export type RailPicturesInput = { hang: RailPictures["hang"]; front: string; bac
 
 export const trendingKeys = {
   all: ["catalog", "trending"] as const,
-  detail: () => [...trendingKeys.all, "detail"] as const,
+  detail: (side: Side = "men") => [...trendingKeys.all, "detail", side] as const,
 };
 
-export function useTrending(enabled = true) {
-  return useQuery({ queryKey: trendingKeys.detail(), queryFn: ({ signal }) => apiGet("/v1/trending", trendingSchema, signal), enabled });
+/** Men's is the plain address, so everything made before the women's side keeps working. */
+const at = (path: string, side: Side) => (side === "women" ? `${path}?side=women` : path);
+
+export function useTrending(side: Side, enabled = true) {
+  return useQuery({ queryKey: trendingKeys.detail(side), queryFn: ({ signal }) => apiGet(at("/v1/trending", side), trendingSchema, signal), enabled });
 }
 
 /** Stars or unstars a product, shown at once and put back if the server says no. */
 export function useStar() {
   const qc = useQueryClient();
-  const key = trendingKeys.detail();
   return useMutation({
-    mutationFn: ({ id, star }: { id: string; name: string; star: boolean }) =>
-      apiSend(star ? "PUT" : "DELETE", `/v1/trending/products/${encodeURIComponent(id)}`, undefined, noContent),
-    onMutate: async ({ id, name, star }) => {
+    mutationFn: ({ id, side, star }: { id: string; name: string; madeFor: string; side: Side; star: boolean }) =>
+      apiSend(star ? "PUT" : "DELETE", at(`/v1/trending/products/${encodeURIComponent(id)}`, side), undefined, noContent),
+    onMutate: async ({ id, name, madeFor, side, star }) => {
+      const key = trendingKeys.detail(side);
       await qc.cancelQueries({ queryKey: key });
       const before = qc.getQueryData<Trending>(key);
       if (before) {
         const items = star
           ? before.items.some((i) => i.product_id === id)
             ? before.items
-            : [...before.items, { product_id: id, name, slug: "", status: "", image_url: null, on_store: true, starred_by_name: "", starred_at: new Date().toISOString() }]
+            : [...before.items, { product_id: id, name, slug: "", status: "", image_url: null, on_store: true, made_for: madeFor, wrong_side: false, starred_by_name: "", starred_at: new Date().toISOString() }]
           : before.items.filter((i) => i.product_id !== id);
         qc.setQueryData<Trending>(key, { ...before, items });
       }
       return { before };
     },
-    onError: (_e, _v, ctx) => {
-      if (ctx?.before) qc.setQueryData(key, ctx.before);
+    onError: (_e, { side }, ctx) => {
+      if (ctx?.before) qc.setQueryData(trendingKeys.detail(side), ctx.before);
     },
     onSettled: () => qc.invalidateQueries({ queryKey: trendingKeys.all }),
   });
 }
 
-export function useReorderTrending() {
+export function useReorderTrending(side: Side) {
   const qc = useQueryClient();
-  const key = trendingKeys.detail();
+  const key = trendingKeys.detail(side);
   return useMutation({
-    mutationFn: (ids: string[]) => apiSend("PUT", "/v1/trending/order", { ids }, noContent),
+    mutationFn: (ids: string[]) => apiSend("PUT", at("/v1/trending/order", side), { ids }, noContent),
     onMutate: async (ids) => {
       await qc.cancelQueries({ queryKey: key });
       const before = qc.getQueryData<Trending>(key);
@@ -141,13 +151,14 @@ export function useReorderTrending() {
   });
 }
 
-export function useSaveRail() {
+export function useSaveRail(side: Side) {
   const qc = useQueryClient();
+  const key = trendingKeys.detail(side);
   return useMutation({
-    mutationFn: (body: RailInput) => apiSend("PUT", "/v1/trending/rail", body, trendingRailSchema),
+    mutationFn: (body: RailInput) => apiSend("PUT", at("/v1/trending/rail", side), body, trendingRailSchema),
     onSuccess: (rail) => {
-      const before = qc.getQueryData<Trending>(trendingKeys.detail());
-      if (before) qc.setQueryData<Trending>(trendingKeys.detail(), { ...before, rail });
+      const before = qc.getQueryData<Trending>(key);
+      if (before) qc.setQueryData<Trending>(key, { ...before, rail });
     },
     onSettled: () => qc.invalidateQueries({ queryKey: trendingKeys.all }),
   });
@@ -186,10 +197,10 @@ export function useRailStyle() {
 }
 
 /** Stars several products at once, at the end of the hanging rail in the order picked. All or none, like the clothing rail. */
-export function useStarMany() {
+export function useStarMany(side: Side) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (ids: string[]) => apiSend("PUT", "/v1/trending/products", { ids }, noContent),
+    mutationFn: (ids: string[]) => apiSend("PUT", at("/v1/trending/products", side), { ids }, noContent),
     onSettled: () => qc.invalidateQueries({ queryKey: trendingKeys.all }),
   });
 }

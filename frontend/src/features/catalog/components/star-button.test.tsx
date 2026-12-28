@@ -22,7 +22,7 @@ function show(props: Partial<React.ComponentProps<typeof StarButton>> = {}) {
   const onNotice = vi.fn();
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
-      <StarButton id="p1" name="Ranch Hat" onNotice={onNotice} {...props} />
+      <StarButton id="p1" name="Ranch Hat" madeFor="men" onNotice={onNotice} {...props} />
     </QueryClientProvider>,
   );
   return { onNotice };
@@ -60,7 +60,7 @@ describe("StarButton", () => {
 
   it("takes a starred product off the rail", async () => {
     const user = userEvent.setup();
-    const { calls } = stubApi([(u, init) => (u.includes("/v1/trending/products/p1") && init.method === "DELETE" ? [204, null] : undefined), (u) => (u.includes("/v1/trending") ? rail([item("p1", "Ranch Hat")]) : undefined)]);
+    const { calls } = stubApi([(u, init) => (u.includes("/v1/trending/products/p1") && init.method === "DELETE" ? [204, null] : undefined), (u) => (u.includes("side=women") ? rail([]) : undefined), (u) => (u.includes("/v1/trending") ? rail([item("p1", "Ranch Hat")]) : undefined)]);
     const { onNotice } = show();
     const button = await screen.findByRole("button", { name: "Take Ranch Hat off the trending rail" });
     expect(button).toHaveAttribute("aria-pressed", "true");
@@ -91,6 +91,39 @@ describe("StarButton", () => {
     stubApi([(u) => (u.includes("/v1/trending") ? rail([]) : undefined)]);
     show({ variant: "label" });
     expect(await screen.findByRole("button", { name: /Star Ranch Hat/ })).toHaveTextContent("Star");
+  });
+
+  it("a piece for women goes on her rail, and says so", async () => {
+    const user = userEvent.setup();
+    const { calls } = stubApi([(u, init) => (u.includes("/v1/trending/products/p1") && init.method === "PUT" ? [204, null] : undefined), (u) => (u.includes("/v1/trending") ? rail([]) : undefined)]);
+    const { onNotice } = show({ madeFor: "women" });
+    await user.click(await screen.findByRole("button", { name: "Star Ranch Hat for the women's rail" }));
+    await waitFor(() => expect(onNotice).toHaveBeenCalledWith("Ranch Hat is on the women's rail."));
+    expect(calls.some((c) => c.init.method === "PUT" && c.url.endsWith("/v1/trending/products/p1?side=women"))).toBe(true);
+  });
+
+  it("a piece for everyone asks which rail, shows where it is and greys a full one", async () => {
+    const user = userEvent.setup();
+    const { calls } = stubApi([
+      (u, init) => (u.includes("/v1/trending/products/p1") && init.method === "DELETE" ? [204, null] : undefined),
+      (u) => (u.includes("side=women") ? rail([item("a", "A"), item("b", "B")], 2) : u.includes("/v1/trending") ? rail([item("p1", "Ranch Hat")]) : undefined),
+    ]);
+    const { onNotice } = show({ madeFor: "everyone" });
+    await user.click(await screen.findByRole("button", { name: "Ranch Hat is on the men's rail. Choose its rails" }));
+    const men = await screen.findByRole("menuitemcheckbox", { name: /Men's rail/ });
+    expect(men).toHaveAttribute("aria-checked", "true");
+    const women = screen.getByRole("menuitemcheckbox", { name: /Women's rail/ });
+    expect(women).toHaveAttribute("aria-disabled", "true");
+    expect(women).toHaveTextContent("Full. Unstar one first.");
+    await user.click(men);
+    await waitFor(() => expect(onNotice).toHaveBeenCalledWith("Ranch Hat is off the men's rail."));
+    expect(calls.some((c) => c.init.method === "DELETE" && c.url.endsWith("/v1/trending/products/p1"))).toBe(true);
+  });
+
+  it("still offers the rail it hangs on after it was made for the other side", async () => {
+    stubApi([(u) => (u.includes("side=women") ? rail([item("p1", "Ranch Hat")]) : u.includes("/v1/trending") ? rail([]) : undefined)]);
+    show({ madeFor: "men" });
+    expect(await screen.findByRole("button", { name: "Ranch Hat is on the women's rail. Choose its rails" })).toBeInTheDocument();
   });
 
   // The button has no disabled state while a save runs. The page updates at once (optimistic), so a second

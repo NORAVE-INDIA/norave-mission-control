@@ -16,14 +16,15 @@ import { readBarcode } from "@/lib/barcode";
 import { useCollections } from "../api/collection-hooks";
 import { useSubBrands } from "../api/hooks";
 import { findResult, lookupBarcode } from "../lib/find-barcode";
-import { SORTS, TABS, tabOf, type StatusFilter, SORT_LABEL, STOCKS, STOCK_LABEL, type ProductFilters, type ProductSort, type ProductView, type StockFilter } from "../lib/product-filters";
+import { FORS, FOR_LABEL, type ForFilter, SORTS, TABS, tabOf, type StatusFilter, SORT_LABEL, STOCKS, STOCK_LABEL, type ProductFilters, type ProductSort, type ProductView, type StockFilter } from "../lib/product-filters";
 
 const STOCK_ITEMS = STOCKS.map((s) => ({ value: s, label: STOCK_LABEL[s] }));
+const FOR_ITEMS = FORS.map((s) => ({ value: s, label: FOR_LABEL[s] }));
 const SORT_ITEMS = SORTS.map((s) => ({ value: s, label: SORT_LABEL[s] }));
 
 type Props = { filters: ProductFilters; onChange: (patch: Partial<ProductFilters>) => void };
 
-/** Live or Trash, search (a barcode typed or scanned opens its product), the stock, sub brand and category filters (or In no category), and the sort order. */
+/** Live or Trash, search (a barcode typed or scanned opens its product), the stock, side of the store, sub brand and category filters (or In no category), and the sort order. */
 export function ProductsToolbar({ filters, onChange }: Props) {
   const subBrands = useSubBrands();
   const collections = useCollections("live", "");
@@ -105,11 +106,14 @@ export function ProductsToolbar({ filters, onChange }: Props) {
           {found}
         </p>
       ) : null}
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
         <PxSelect label="Filter by stock" value={filters.stock} items={STOCK_ITEMS} onChange={(v) => onChange({ stock: v as StockFilter })} />
+        <PxSelect label="Filter by side of the store" value={filters.for} items={FOR_ITEMS} onChange={(v) => onChange({ for: v as ForFilter })} />
         <PxSelect label="Filter by sub brand" value={filters.sub_brand} items={subBrandItems} onChange={(v) => onChange({ sub_brand: v })} />
         <PxSelect label="Filter by category" value={filters.collection} items={collectionItems} onChange={(v) => onChange({ collection: v })} />
-        <PxSelect label="Sort products" value={filters.sort} items={SORT_ITEMS} onChange={(v) => onChange({ sort: v as ProductSort })} />
+        <div className="col-span-2 xl:col-span-1">
+          <PxSelect label="Sort products" value={filters.sort} items={SORT_ITEMS} onChange={(v) => onChange({ sort: v as ProductSort })} />
+        </div>
       </div>
       <BarcodeScanner
         open={scanning}

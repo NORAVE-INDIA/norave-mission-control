@@ -14,9 +14,10 @@ import { duration, ease } from "@/lib/motion";
 
 import { type CodePerson, type DiscountCode, useCodeIdeas, useSaveDiscountCode } from "../api/discounts";
 import { codeGives, exampleLine } from "../lib/discount";
-import { BLANK, type Draft, MAX, WHOS, type Who, codeText, draftBody, rupees } from "../lib/discount-draft";
+import { BLANK, type Draft, MAX, WHOS, type Who, codeText, draftBody, rupees, whoPatch } from "../lib/discount-draft";
 import { CodeExtras, type Extra, OFF } from "./code-extras";
 import { CodeIdeaPicks, StoryQuestion } from "./code-ideas";
+import { OfferedSwitch } from "./offered-switch";
 import { PickSizesDialog } from "./pick-sizes-dialog";
 import { ShopperChoices } from "./shopper-choices";
 
@@ -36,6 +37,9 @@ const COVERS: readonly Answer<Draft["applies_to"]>[] = [
   { value: "all", label: "Every product", hint: "Works on anything in the bag.", icon: Boxes },
   { value: "chosen", label: "Chosen products", hint: "Works only on the products or sizes you pick next.", icon: ListChecks },
 ];
+
+/** The extras each answer to "Who is it for?" has already settled. */
+const HIDDEN: Record<Who, readonly Extra[]> = { new: ["person", "first", "each"], anyone: ["person", "first"], one: ["person", "uses"], batch: ["person", "uses"] };
 
 /** The example price for the live line: the first chosen size's price, else a typical piece. */
 const TYPICAL = 249900;
@@ -96,7 +100,7 @@ export function NewCodeQuestions({ open, onOpenChange, onSaved }: Props) {
   };
 
   const answered: Record<Step, boolean> = {
-    who: who === "anyone" || (who === "one" && draft.for_person !== null) || (who === "batch" && (draft.batch_size ?? 0) > 0),
+    who: who === "new" || who === "anyone" || (who === "one" && draft.for_person !== null) || (who === "batch" && (draft.batch_size ?? 0) > 0),
     gives: true,
     amount: draft.value > 0,
     story: story.trim() !== "",
@@ -158,8 +162,9 @@ export function NewCodeQuestions({ open, onOpenChange, onSaved }: Props) {
   const pickWho = (w: Who) => {
     if (w === who) return;
     setWho(w);
-    setExtras((list) => list.filter((x) => x !== "person" && !(w !== "anyone" && x === "uses")));
-    picked("make", w === "batch" ? { batch_size: 50, max_uses: 1, for_person: null } : { batch_size: null, max_uses: null, for_person: null });
+    const gone: readonly Extra[] = HIDDEN[w];
+    setExtras((list) => list.filter((x) => x !== "first" && !gone.includes(x)));
+    picked("make", { ...(w === "one" ? OFF.uses : {}), ...whoPatch(w, who) });
   };
   const pickPerson = (p: CodePerson) => {
     set({ for_person: p });
@@ -175,6 +180,7 @@ export function NewCodeQuestions({ open, onOpenChange, onSaved }: Props) {
         return (
           <div className="grid gap-5">
             <Answers label={q.title} answers={WHOS} picked={[who]} onPick={pickWho} />
+            {who === "new" || who === "anyone" ? <OfferedSwitch on={draft.offered} onChange={(v) => set({ offered: v })} /> : null}
             {who === "one" ? (
               <div className="grid gap-2">
                 <p className="text-sm text-foreground">Which shopper?</p>
@@ -257,7 +263,7 @@ export function NewCodeQuestions({ open, onOpenChange, onSaved }: Props) {
       case "extras":
         return (
           <CodeExtras label={q.title} draft={draft} batch={batch} extras={extras} fields={fields} onSet={setExtra} onRemove={removeExtra} heard={ideas.data?.name ?? ""}
-            hide={who === "one" ? ["person", "uses"] : ["person"]} />
+            hide={HIDDEN[who]} />
         );
       case "check":
         return <Review draft={draft} batch={batch} fields={fields} example={example(draft.value)} onChange={(s) => go(STEPS.indexOf(s))} />;
@@ -357,7 +363,7 @@ function question(step: Step, draft: Draft, who: Who, ideas: boolean): { title: 
     case "who":
       return {
         title: "Who is it for?",
-        help: "Everyone, one shopper, or many people with a code each. The next questions follow from this.",
+        help: "An order takes one code. When several fit a shopper, the bag names the one that saves the most.",
         need: who === "one" ? "Choose the shopper." : "Pick or type how many codes.",
       };
     case "gives":
@@ -393,10 +399,10 @@ type ReviewProps = {
   onChange: (step: Step) => void;
 };
 
-/** Who may use the code, in one line: "Anyone", "First orders only", or "Only Riya Sharma, signed in as riya@…". */
+/** Who may use the code, in one line: "Everyone", "New shoppers, on their first order", or "Only Riya Sharma, signed in as riya@…". */
 function whoWords(draft: Draft): string {
   const p = draft.for_person;
-  const who = p ? `Only ${p.name ? `${p.name}, signed in as ${p.email}` : p.email}` : draft.first_order_only ? "First orders only" : "Anyone";
+  const who = p ? `Only ${p.name ? `${p.name}, signed in as ${p.email}` : p.email}` : draft.first_order_only ? "New shoppers, on their first order" : "Everyone";
   return p && draft.first_order_only ? `${who}, on a first order` : who;
 }
 
@@ -413,6 +419,7 @@ function Review({ draft, batch, fields, example, onChange }: ReviewProps) {
     { label: "Starts", value: draft.starts_at ? formatStamp(draft.starts_at) : "As soon as it is made", step: "extras" },
     { label: "Ends", value: draft.ends_at ? formatStamp(draft.ends_at) : "No end", step: "extras", error: fields.ends_at },
     { label: "Who", value: whoWords(draft), step: "who", error: fields.for_customer_id },
+    ...(batch || draft.for_person ? [] : [{ label: "In the bag", value: draft.offered ? "Shown to shoppers who can use it" : "Not shown", step: "who" as Step }]),
     { label: "Creator", value: draft.creator.trim() || "The house", step: "extras", error: fields.creator },
     ...(draft.note.trim() ? [{ label: "Note", value: draft.note.trim(), step: "extras" as Step, error: fields.note }] : []),
   ];

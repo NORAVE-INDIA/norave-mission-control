@@ -3,7 +3,7 @@
 -- name: Journeys :many
 SELECT kind, is_on, on_since, wait_hours, subject, body, button_label, button_path, updated_by_name, updated_at
 FROM content.journeys
-ORDER BY array_position(ARRAY['batch_opening', 'back_in_size', 'checkout_left', 'win_back', 'review_request'], kind);
+ORDER BY array_position(ARRAY['batch_opening', 'back_in_size', 'back_in_stock', 'saved_less', 'birthday', 'welcome', 'checkout_left', 'win_back', 'review_request'], kind);
 
 -- name: LockJourney :one
 SELECT kind, is_on, on_since, wait_hours, subject, body, button_label, button_path, updated_by_name, updated_at
@@ -123,6 +123,108 @@ WHERE o.status = 'delivered' AND NOT o.is_test
   AND NOT EXISTS (SELECT 1 FROM commerce.return_requests rr WHERE rr.order_id = o.id AND rr.closed_at IS NULL)
   AND NOT EXISTS (SELECT 1 FROM content.journey_emails j WHERE j.kind = 'review_request' AND j.ref_id = o.id)
 ORDER BY o.delivered_at, o.id
+LIMIT 200;
+
+-- name: JourneySizeWaiters :many
+-- G3: who waits for a sold out size of a product by email (agreed as on every list), the earliest first, for Back for
+-- your size.
+SELECT j.id::text AS join_id, j.customer_id::text AS customer_id, j.list_id::text AS variant_id, j.joined_at::timestamptz AS joined_at, j.told_at
+FROM commerce.list_joins j
+JOIN catalog.variants v ON v.id = j.list_id
+JOIN commerce.customers c ON c.id = j.customer_id AND c.anonymised_at IS NULL
+WHERE j.list_kind = 'variant' AND v.product_id = sqlc.arg(product_id)::uuid AND c.email IS NOT NULL AND (c.contact_ok OR j.told_ok)
+ORDER BY j.joined_at, j.id;
+
+-- name: JourneyStockDue :many
+-- G3: people not told yet whose size, or piece (its Notify me list), can be bought from ready stock now, one row a
+-- person, a list's earliest first and sizes before products. Someone who joined before the journey was switched on counts only once stock came in
+-- after it. Someone with only a number is left waiting, for the team to tell.
+SELECT j.id::text AS join_id, j.customer_id::text AS customer_id, j.list_kind::text AS list_kind, j.list_id::text AS list_id,
+       j.joined_at::timestamptz AS joined_at, p.name AS product_name, p.slug AS product_slug,
+       COALESCE(v.size, '')::text AS size, COALESCE(v.colour, '')::text AS colour
+FROM commerce.list_joins j
+JOIN commerce.customers c ON c.id = j.customer_id AND c.anonymised_at IS NULL
+LEFT JOIN catalog.variants v ON j.list_kind = 'variant' AND v.id = j.list_id
+JOIN catalog.products p ON p.id = CASE j.list_kind WHEN 'product' THEN j.list_id WHEN 'variant' THEN v.product_id END
+WHERE j.told_at IS NULL AND c.email IS NOT NULL AND (c.contact_ok OR j.told_ok) AND p.sell_state = 'ready'
+  -- variants_v3 holds only sizes on sale of a live product.
+  AND EXISTS (SELECT 1 FROM catalog_public.variants_v3 a WHERE a.product_id = p.id AND a.available > 0 AND (v.id IS NULL OR a.id = v.id))
+  AND (j.joined_at >= sqlc.arg(on_since)::timestamptz
+       OR EXISTS (SELECT 1 FROM catalog.stock_movements m JOIN catalog.variants mv ON mv.id = m.variant_id
+                  WHERE mv.product_id = p.id AND (v.id IS NULL OR mv.id = v.id) AND m.delta > 0
+                    AND m.created_at >= sqlc.arg(on_since)::timestamptz))
+ORDER BY j.list_kind DESC, j.list_id, j.joined_at, j.id
+LIMIT 2000;
+
+-- name: JourneyMarkTold :exec
+-- The waits an email answered. Only the ones it read, so someone who joined a moment later still waits.
+UPDATE commerce.list_joins SET told_at = sqlc.arg(at)::timestamptz
+WHERE id = ANY(sqlc.arg(join_ids)::uuid[]) AND told_at IS NULL;
+
+-- name: JourneySavedLessDue :many
+-- G3: people who said yes to offers and saved a piece that costs less since a price that started in the last two days
+-- (and since the journey was switched on): the lowest price of the sizes they can buy now, against the same sizes just
+-- before it. Not someone who saved it after the price came down, who bought it, or who got this email this week. One
+-- row a person: the piece they saved last.
+WITH started AS (
+  SELECT v.product_id, min(vp.starts_at)::timestamptz AS at
+  FROM catalog.variant_prices vp
+  JOIN catalog.variants v ON v.id = vp.variant_id
+  WHERE vp.cancelled_at IS NULL AND vp.starts_at <= now() AND vp.starts_at > now() - interval '2 days'
+    AND vp.starts_at >= sqlc.arg(on_since)::timestamptz AND (vp.ends_at IS NULL OR vp.ends_at > now())
+  GROUP BY v.product_id
+), less AS (
+  SELECT s.product_id, s.at, p.name, p.slug
+  FROM started s
+  JOIN catalog.products p ON p.id = s.product_id
+  JOIN LATERAL (
+    SELECT min(a.price_paise) AS now_paise, min(b.price_paise) AS before_paise
+    FROM catalog_public.variants_v3 a
+    LEFT JOIN LATERAL catalog.effective_price(a.id, s.at - interval '1 microsecond') b ON true
+    WHERE a.product_id = p.id
+      AND ((p.sell_state = 'ready' AND a.available > 0)
+           OR (p.sell_state = 'preorder' AND EXISTS (SELECT 1 FROM catalog.batches t WHERE t.product_id = p.id AND t.state = 'open')))
+  ) c ON c.now_paise < c.before_paise
+)
+SELECT DISTINCT ON (c.id) c.id::text AS customer_id, l.product_id::text AS product_id, l.at::timestamptz AS at,
+       l.name AS product_name, l.slug AS product_slug
+FROM less l
+JOIN commerce.saved_pieces sp ON sp.product_id = l.product_id AND sp.saved_at < l.at
+JOIN commerce.customers c ON c.id = sp.customer_id
+WHERE c.anonymised_at IS NULL AND c.email IS NOT NULL AND c.offers_ok
+  AND NOT EXISTS (SELECT 1 FROM commerce.orders o JOIN commerce.order_lines ol ON ol.order_id = o.id JOIN catalog.variants bv ON bv.id = ol.variant_id
+                  WHERE o.customer_id = c.id AND o.paid_at IS NOT NULL AND o.status NOT IN ('cancelled', 'refunded') AND bv.product_id = l.product_id)
+  AND NOT EXISTS (SELECT 1 FROM content.journey_emails j
+                  WHERE j.customer_id = c.id AND j.kind = 'saved_less' AND j.handed_at > now() - interval '7 days')
+ORDER BY c.id, sp.saved_at DESC, l.product_id
+LIMIT 200;
+
+-- name: JourneyBirthdaysDue :many
+-- G3: people whose birthday is today in IST (29 February is kept on the 28th in a year without one, as the store checks
+-- when it sends) and who have not had this year's note.
+WITH d AS (SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date AS today)
+SELECT c.id::text AS customer_id, extract(year FROM d.today)::int AS year
+FROM d
+JOIN commerce.customer_profiles b ON b.birth_month = extract(month FROM d.today)::int
+  AND least(b.birth_day::int, extract(day FROM date_trunc('month', d.today) + interval '1 month - 1 day')::int) = extract(day FROM d.today)::int
+JOIN commerce.customers c ON c.id = b.customer_id
+WHERE c.anonymised_at IS NULL AND c.email IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM content.journey_emails j
+                  WHERE j.customer_id = c.id AND j.kind = 'birthday' AND j.handed_at > now() - interval '300 days')
+ORDER BY c.id
+LIMIT 200;
+
+-- name: JourneyWelcomesDue :many
+-- G5: people who made an account at least the wait ago (and not more than two days past it), since the journey was
+-- switched on, who said yes to offers. Once a person, ever.
+SELECT c.id::text AS customer_id
+FROM commerce.customers c
+WHERE c.signed_up_at >= sqlc.arg(on_since)::timestamptz
+  AND c.signed_up_at <= now() - make_interval(hours => sqlc.arg(wait_hours)::int)
+  AND c.signed_up_at > now() - make_interval(hours => sqlc.arg(wait_hours)::int) - interval '2 days'
+  AND c.anonymised_at IS NULL AND c.sign_in_blocked_at IS NULL AND c.email IS NOT NULL AND c.offers_ok
+  AND NOT EXISTS (SELECT 1 FROM content.journey_emails j WHERE j.customer_id = c.id AND j.kind = 'welcome')
+ORDER BY c.signed_up_at, c.id
 LIMIT 200;
 
 -- name: InsertJourneyEmail :execrows

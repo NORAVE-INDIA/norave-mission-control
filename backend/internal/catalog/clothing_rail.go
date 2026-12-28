@@ -97,7 +97,7 @@ func (s *Service) SetRailStyle(ctx context.Context, actor Actor, style string) (
 	}
 	var oid string
 	err := s.inTx(ctx, func(q *dbq.Queries) error {
-		before, err := q.GetTrendingRail(ctx)
+		before, err := q.GetTrendingRail(ctx, SideMen)
 		if err != nil || before.Style == style {
 			return err
 		}
@@ -118,7 +118,7 @@ func (s *Service) SetRailStyle(ctx context.Context, actor Actor, style string) (
 		slog.InfoContext(ctx, fmt.Sprintf("Home page switched to the %s rail by %s", style, actor.Name))
 		s.dispatch(ctx, []string{oid})
 	}
-	t, err := s.Trending(ctx)
+	t, err := s.Trending(ctx, SideMen)
 	return t.Rail, err
 }
 
@@ -149,6 +149,9 @@ func (s *Service) AddToClothingRail(ctx context.Context, actor Actor, productIDs
 			}
 			p, err := lockProduct(ctx, q, id)
 			if err != nil {
+				return err
+			}
+			if err := starSide(SideMen, p); err != nil {
 				return err
 			}
 			if len(ids) >= MaxTrending {

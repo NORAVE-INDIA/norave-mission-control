@@ -24,24 +24,28 @@ import (
 // store sends every email. The E-Commerce Rules give a month to settle a complaint: the clock turns amber at three
 // weeks and red at four, counted in IST calendar days. Who may: support.view reads, support.reply acts.
 
+// TopicQuestion is a question asked from the store's contact page (G4): a ticket with no order, answered by email only.
+const TopicQuestion = "question"
+
 // TicketTopics are what the shopper said happened, in words.
 var TicketTopics = map[string]string{
 	"not_arrived": "Not arrived", "damaged": "Damaged or wrong piece", "size": "Size exchange",
-	"cancel_change": "Cancel or change", "other": "Something else",
+	"cancel_change": "Cancel or change", "other": "Something else", TopicQuestion: "A question",
 }
 
 // TicketRow is one ticket in the Complaints list.
 type TicketRow struct {
-	ID          string     `json:"id"`
-	Number      string     `json:"number"`
-	Topic       string     `json:"topic"`
-	State       string     `json:"state"`
-	OpenedAt    time.Time  `json:"opened_at"`
-	ClosedAt    *time.Time `json:"closed_at"`
-	OrderID     string     `json:"order_id"`
-	OrderNumber string     `json:"order_number"`
-	Shopper     string     `json:"shopper"`
-	IsTest      bool       `json:"is_test"`
+	ID       string     `json:"id"`
+	Number   string     `json:"number"`
+	Topic    string     `json:"topic"`
+	State    string     `json:"state"`
+	OpenedAt time.Time  `json:"opened_at"`
+	ClosedAt *time.Time `json:"closed_at"`
+	// OrderID and OrderNumber are "" for a question, which has no order.
+	OrderID     string `json:"order_id"`
+	OrderNumber string `json:"order_number"`
+	Shopper     string `json:"shopper"`
+	IsTest      bool   `json:"is_test"`
 	// Waiting says the shopper wrote last, so the team owes an answer.
 	Waiting bool `json:"waiting"`
 	// Days is how many IST calendar days it has been open (to closing, once closed); Clock is green, amber or red.
@@ -130,7 +134,7 @@ func (s *Service) Tickets(ctx context.Context, state string, page, size int, con
 	for _, r := range rows {
 		out.Total = r.TotalRows
 		row := TicketRow{ID: r.ID, Number: v(r.Number), Topic: v(r.Topic), State: v(r.State), OpenedAt: at(r.OpenedAt), ClosedAt: atOrNil(r.ClosedAt),
-			OrderID: r.OrderID, OrderNumber: v(r.OrderNumber), Shopper: hide(r.ShipName, contact), IsTest: v(r.IsTest),
+			OrderID: r.OrderID, OrderNumber: r.OrderNumber, Shopper: hide(r.ShipName, contact), IsTest: r.IsTest,
 			Waiting: v(r.State) != "closed" && r.LastAuthor == "shopper"}
 		row.Days, row.Clock = ticketClock(row.OpenedAt, row.ClosedAt, now)
 		out.Items = append(out.Items, row)
@@ -165,7 +169,7 @@ func (s *Service) Ticket(ctx context.Context, id string, contact bool) (TicketDe
 	}
 	d := TicketDetail{
 		TicketRow: TicketRow{ID: r.ID, Number: v(r.Number), Topic: v(r.Topic), State: v(r.State), OpenedAt: at(r.OpenedAt), ClosedAt: atOrNil(r.ClosedAt),
-			OrderID: r.OrderID, OrderNumber: v(r.OrderNumber), Shopper: hide(r.ShipName, contact), IsTest: v(r.IsTest)},
+			OrderID: r.OrderID, OrderNumber: r.OrderNumber, Shopper: hide(r.ShipName, contact), IsTest: r.IsTest},
 		Outcome: v(r.Outcome), Email: hide(r.Email, contact), DueBy: at(r.OpenedAt).AddDate(0, 1, 0), Messages: make([]TicketMessage, 0, len(msgs)),
 	}
 	for _, m := range msgs {
@@ -179,6 +183,22 @@ func (s *Service) Ticket(ctx context.Context, id string, contact bool) (TicketDe
 	}
 	d.Days, d.Clock = ticketClock(d.OpenedAt, d.ClosedAt, time.Now())
 	return d, nil
+}
+
+// AskAgain is how a shopper with a closed ticket reaches us again.
+func AskAgain(topic string) string {
+	if topic == TopicQuestion {
+		return "They can ask again from the contact page."
+	}
+	return "The shopper can open a new one from their order."
+}
+
+// ticketAbout names a ticket with its order, when it has one.
+func ticketAbout(number, order string) string {
+	if order == "" {
+		return number
+	}
+	return number + " on " + order
 }
 
 func ticketNotFound() error {
@@ -235,7 +255,7 @@ func (s *Service) TicketAct(ctx context.Context, a Actor, role, id, action, text
 		slog.WarnContext(ctx, "The store did not answer a ticket step", "ticket", v(t.Number), "error", err)
 		return problem(http.StatusServiceUnavailable, "STORE_UNREACHABLE", "The store did not answer. Try again.")
 	case code == http.StatusConflict:
-		return problem(http.StatusConflict, "TICKET_CLOSED", "This ticket is closed. The shopper can open a new one from their order.")
+		return problem(http.StatusConflict, "TICKET_CLOSED", "This ticket is closed. "+AskAgain(v(t.Topic)))
 	case code == http.StatusUnauthorized || code == http.StatusBadRequest:
 		slog.ErrorContext(ctx, "The store refused a ticket step", "ticket", v(t.Number), "status", code)
 		return problem(http.StatusBadGateway, "STORE_REFUSED", "The store refused this. Check the store connection in Integrations, then try again.")
@@ -248,7 +268,7 @@ func (s *Service) TicketAct(ctx context.Context, a Actor, role, id, action, text
 	if err := audit.Record(ctx, s.q, entry); err != nil {
 		slog.ErrorContext(ctx, "Ticket step saved but its audit row was not written", "ticket", v(t.Number), "error", err)
 	}
-	slog.InfoContext(ctx, fmt.Sprintf("Ticket %s on %s: %s by %s", v(t.Number), v(t.OrderNumber), action, a.Name))
+	slog.InfoContext(ctx, fmt.Sprintf("Ticket %s: %s by %s", ticketAbout(v(t.Number), t.OrderNumber), action, a.Name))
 	return nil
 }
 
@@ -338,6 +358,11 @@ func TicketAlertMessage(r dbq.TicketAlertsDueRow, name, base string) mail.Messag
 	wrote := r.LastAt.Time.In(alertZone)
 	again := r.AlertedAt != nil
 	title, kind := "A shopper asked for help", "Help asked"
+	about := fmt.Sprintf("Ticket %s on order %s", v(r.Number), r.OrderNumber)
+	if v(r.Topic) == TopicQuestion {
+		title, kind = "A visitor asked a question", "Question asked"
+		about = fmt.Sprintf("Ticket %s from the contact page", v(r.Number))
+	}
 	if again {
 		title, kind = "A shopper wrote again", "Shopper wrote again"
 	}
@@ -349,14 +374,17 @@ func TicketAlertMessage(r dbq.TicketAlertsDueRow, name, base string) mail.Messag
 		words = string([]rune(words)[:300]) + "…"
 	}
 	lines := []string{
-		fmt.Sprintf("Ticket %s on order %s, at %s IST on %s: %s.", v(r.Number), v(r.OrderNumber), wrote.Format("3:04 PM"), wrote.Format("2 Jan 2006"), TicketTopics[v(r.Topic)]),
+		fmt.Sprintf("%s, at %s IST on %s: %s.", about, wrote.Format("3:04 PM"), wrote.Format("2 Jan 2006"), TicketTopics[v(r.Topic)]),
 		"They wrote: " + words,
 		"The law gives a month from the first message to settle it, to " + opened.AddDate(0, 1, 0).Format("2 Jan 2006") + ".",
+	}
+	if v(r.Topic) == TopicQuestion {
+		lines[2] = "Your reply in Mission Control goes to them by email."
 	}
 	if !again {
 		lines[2] = "They were told we reply within 48 hours. " + lines[2]
 	}
-	if v(r.IsTest) {
+	if r.IsTest {
 		lines = append(lines, "This is on a test order.")
 	}
 	b := mail.Branded{
@@ -371,5 +399,5 @@ func TicketAlertMessage(r dbq.TicketAlertsDueRow, name, base string) mail.Messag
 	if err != nil {
 		html = ""
 	}
-	return mail.Message{Subject: kind + ": " + v(r.Number) + " on " + v(r.OrderNumber), Text: b.Text(), HTML: html}
+	return mail.Message{Subject: kind + ": " + ticketAbout(v(r.Number), r.OrderNumber), Text: b.Text(), HTML: html}
 }

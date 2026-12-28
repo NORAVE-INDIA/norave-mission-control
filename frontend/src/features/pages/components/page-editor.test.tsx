@@ -106,6 +106,15 @@ describe("the Journal story", () => {
     await screen.findByText("Draft saved");
     expect(sent(calls).story).toMatchObject({ on: false, date: "2026-12-01", excerpt: "How to measure.", cover: { asset_id: cover.asset_id, alt: "A felt hat" } });
   });
+  it("puts a story in the women's Journal", async () => {
+    const { calls } = stubApi([products, savePut([200, withStory({ on: true, cover, side: "women" })])]);
+    show(withStory({ on: true, date: "2026-12-01", excerpt: "", cover }));
+    expect(screen.getByRole("radio", { name: "Both" })).toBeChecked();
+    await userEvent.click(screen.getByRole("radio", { name: "Women" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Draft saved");
+    expect(sent(calls).story.side).toBe("women");
+  });
   it("puts a server refusal beside the date", async () => {
     stubApi([products, savePut(error(400, "VALIDATION", "Please check the highlighted fields.", { "pages.list.0.story.date": "Choose today or an earlier day." }))]);
     show(withStory({ on: true, date: "2026-12-01", excerpt: "", cover }));
@@ -119,6 +128,28 @@ describe("the Journal story", () => {
     show(withStory({ on: true, date: "2026-12-01", excerpt: "How to measure.", cover }));
     expect(screen.getByRole("switch", { name: /Journal story/ })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByLabelText("Excerpt")).toBeDisabled();
+  });
+});
+
+describe("the women's front page", () => {
+  it("starts from what the store shows, and is saved beside the home page", async () => {
+    const { calls } = stubApi([products, savePut([200, site()])]);
+    show(site({ women: { state: "team", title: "For women", nav: [], description: "" } }), "women");
+    expect(screen.queryByRole("heading", { name: "Page details" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Who sees the women's side/ })).toHaveAttribute("href", "/site?part=women");
+    await userEvent.click(screen.getByRole("button", { name: "Use those as sections" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit trending section 2" }));
+    expect(screen.getByRole("link", { name: /in Trending/ })).toHaveAttribute("href", "/trending?side=women");
+    await userEvent.click(screen.getByRole("button", { name: "Add section" }));
+    const sheet = await screen.findByRole("dialog");
+    expect(within(sheet).getByRole("button", { name: /^Journal/ })).toBeInTheDocument();
+    expect(within(sheet).queryByRole("button", { name: /^Door to Women/ })).not.toBeInTheDocument();
+    await userEvent.click(within(sheet).getByRole("button", { name: /^Journal/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Draft saved");
+    const { pages } = JSON.parse(String(calls.find((c) => c.init.method === "PUT")!.init.body));
+    expect(pages.women.sections.map((s: { type: string }) => s.type)).toEqual(["hero", "trending", "lookbook", "products", "journal"]);
+    expect(pages.home.sections).toEqual([]);
   });
 });
 

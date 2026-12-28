@@ -88,7 +88,7 @@ func TestPairIdeasRoute(t *testing.T) {
 	var skipped string
 	r := pieceRouter(PieceIdeas{
 		Words: Writer{Key: func(context.Context) (string, error) { return "k", nil }, Groq: Groq{URL: srv.URL}},
-		Candidates: func(_ context.Context, skip string) ([]Candidate, error) {
+		Candidates: func(_ context.Context, skip, _ string) ([]Candidate, error) {
 			skipped = skip
 			return pieces, nil
 		},
@@ -141,9 +141,10 @@ func TestPairIdeasRoute(t *testing.T) {
 func TestPinIdeasRoute(t *testing.T) {
 	eyes := &fakeVision{answer: `Here: {"picks": [{"number": 1, "x": 0.5, "y": 0.62, "why": "The belt at the waist."}, {"number": 2, "why": "No place."}]}`}
 	pics := &fakePictures{}
+	var asked string
 	r := pieceRouter(PieceIdeas{
 		Eyes: eyes, Pictures: pics,
-		Candidates: func(_ context.Context, skip string) ([]Candidate, error) { return pieces, nil },
+		Candidates: func(_ context.Context, _, look string) ([]Candidate, error) { asked = look; return pieces, nil },
 		LookPhoto: func(_ context.Context, id string) (string, error) {
 			if id != "look-1" {
 				return "", &httpapi.Problem{Status: http.StatusNotFound, Code: "NOT_FOUND", Message: "This look does not exist."}
@@ -159,6 +160,9 @@ func TestPinIdeasRoute(t *testing.T) {
 	ideas := ideasOf(t, postAs(r, "/looks/look-1/pin-ideas", "pin-editor", "editor", `{"have":[]}`))
 	if len(ideas) != 1 || ideas[0].ProductID != beltID || *ideas[0].X != 0.5 || *ideas[0].Y != 0.62 {
 		t.Fatalf("the belt with its place, the hat without one left out: %+v", ideas)
+	}
+	if asked != "look-1" {
+		t.Errorf("the pieces are the ones for the look's side: asked for look %q", asked)
 	}
 	if pics.asked != "pin-editor/m1" || eyes.side != lookSide {
 		t.Errorf("the look's photo is read as the person, at %d: %q %d", lookSide, pics.asked, eyes.side)

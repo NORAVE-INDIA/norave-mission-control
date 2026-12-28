@@ -14,7 +14,7 @@ afterEach(() => vi.unstubAllGlobals());
 const words = { subject: "Your cart is still here", body: "{first_name}, it waits.", button_label: "Finish your order", button_path: "/cart" };
 const checkout: Journey = {
   kind: "checkout_left", title: "Checkout left behind", when: "An order is left unpaid", who: "That person, if they said yes to offers", on: false, on_since: null,
-  wait_hours: 3, min_wait: 1, max_wait: 72, wait_days: false, batch: false, review: false, words, defaults: words, sent: 4, waiting: 1, unsubscribed: 0, updated_by: "", updated_at: "2026-12-09T09:00:00Z",
+  wait_hours: 3, min_wait: 1, max_wait: 72, wait_days: false, batch: false, review: false, piece: false, words, defaults: words, sent: 4, waiting: 1, unsubscribed: 0, updated_by: "", updated_at: "2026-12-09T09:00:00Z",
 };
 const batch: Journey = {
   ...checkout, kind: "batch_opening", title: "Batch opening", when: "A product's batch opens", who: "The Every new batch list", on: true, on_since: "2026-12-09T09:00:00Z",
@@ -25,6 +25,10 @@ const review: Journey = {
   ...checkout, kind: "review_request", title: "Asks for a review", when: "An order was delivered", who: "That buyer, unless they said no to review requests",
   on: true, on_since: "2026-12-10T09:00:00Z", wait_hours: 240, min_wait: 72, max_wait: 720, wait_days: true, review: true, sent: 0, waiting: 0,
   words: { subject: "How is your {product}?", body: "{first_name}, tell us how it fits.", button_label: "Write a review", button_path: "" },
+};
+const stock: Journey = {
+  ...batch, kind: "back_in_stock", title: "Back in stock", when: "A sold out size or piece can be bought again", who: "People who asked to be told about it", batch: false, piece: true,
+  words: { subject: "{product} is here", body: "{first_name}, {product} is here.", button_label: "See the piece", button_path: "" },
 };
 const data: Journeys = { items: [batch, checkout, review], daily_share: 60, team_only: true, can_edit: true, can_switch: true };
 
@@ -74,6 +78,15 @@ describe("journeys", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Turn on" })).not.toBeInTheDocument());
     const sent = calls.find((c) => c.url.endsWith("/checkout_left/switch"));
     expect(JSON.parse(String(sent?.init.body))).toEqual({ on: true });
+  });
+
+  it("offers the product, but no batch, in a piece's email", async () => {
+    const user = userEvent.setup();
+    show([list({ ...data, items: [stock] }), news, (url) => (url.endsWith("/preview") ? [200, { subject: "x", html: "<p>x</p>", text: "x" }] : undefined)]);
+    await user.click(await screen.findByRole("button", { name: "Change the email" }));
+    expect(screen.getByRole("button", { name: "Product" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Batch" })).not.toBeInTheDocument();
+    expect(screen.getByText(/with its size where they asked for one/)).toBeInTheDocument();
   });
 
   it("saves a batch email with its wait and offers the product and batch", async () => {

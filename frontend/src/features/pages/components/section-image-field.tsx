@@ -17,10 +17,11 @@ import type { SectionValue } from "../lib/pages-form";
 export const InStory = createContext(false);
 
 type Crop = { label: string; box: string };
-/** About the shapes the store cuts a photograph to (store: v2/sections/photo-section.tsx, team-showcase.tsx, journal-look.ts). */
-const CROPS: Record<"photo" | "person" | "cover", Crop[]> = {
+/** About the shapes the store cuts a photograph to (store: v2/sections/photo-section.tsx, team-showcase.tsx, women/door.tsx, journal-look.ts). */
+const CROPS: Record<"photo" | "person" | "door" | "cover", Crop[]> = {
   photo: [{ label: "On a phone", box: "aspect-[3/5] w-20" }, { label: "On a computer", box: "aspect-[11/5] w-48" }],
   person: [{ label: "On the store", box: "aspect-[15/16] w-28" }],
+  door: [{ label: "On a phone", box: "aspect-[4/5] w-24" }, { label: "On a computer", box: "aspect-[5/6] w-32" }],
   cover: [{ label: "On the Journal", box: "aspect-[4/5] w-28" }],
 };
 
@@ -68,7 +69,7 @@ export function SectionImageField({ section, errors, disabled, onChange, cover =
         }}
       />
       <Reveal show={url !== null && !whole} className="-mx-1 px-1 py-1">
-        {url ? <CropPreviews url={url} x={section.x} y={section.y} crops={CROPS[cover ? "cover" : section.type === "person" ? "person" : "photo"]} /> : null}
+        {url ? <CropPreviews url={url} x={section.x} y={section.y} crops={CROPS[cover ? "cover" : section.type === "person" || section.type === "door" ? section.type : "photo"]} /> : null}
       </Reveal>
       <FormField id={altId} label="Description of the photograph" error={errors.alt} hint={<>Read out to people who cannot see it, and shown if it does not load. <LetterCount n={[...section.alt.trim()].length} max={LIMITS.alt} /></>}>
         <Input {...fieldProps(altId, errors.alt, true)} value={section.alt} disabled={disabled} onChange={(e) => onChange({ alt: e.target.value })} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />

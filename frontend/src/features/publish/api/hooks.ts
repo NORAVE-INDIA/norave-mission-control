@@ -44,7 +44,7 @@ async function keep(qc: QueryClient, t: Target, data: unknown) {
  * Publishing saves the version, tells the store and (in production) pings search engines in one request, which can
  * pass the usual 10 seconds on a slow link; waiting less showed "could not be reached" for a publish that worked.
  */
-const PUBLISH_TIMEOUT_MS = 30_000;
+export const PUBLISH_TIMEOUT_MS = 30_000;
 
 /** Publish, Unpublish, Archive, Unarchive or Discard changes. Every call carries an Idempotency-Key. Only Publish uses it (a repeat returns the first result); the other moves are refused with a plain message when repeated. */
 
@@ -53,7 +53,7 @@ export function usePublishAction(t: Target, action: PublishAction) {
   return useMutation({
     mutationFn: ({ key, body }: { key: string; body: ActionBody }): Promise<unknown> =>
       action === "discard-changes" && t.kind === "site"
-        ? apiSend("DELETE", "/v1/site/draft", undefined, noContent)
+        ? apiSend("DELETE", "/v1/site/draft", undefined, noContent, { timeoutMs: PUBLISH_TIMEOUT_MS })
         : apiSend("POST", `${basePath(t)}/${action}`, body, RESPONSE[t.kind], { headers: { "Idempotency-Key": key }, timeoutMs: PUBLISH_TIMEOUT_MS }),
     onSuccess: (data) => keep(qc, t, data),
   });

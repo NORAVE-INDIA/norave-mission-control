@@ -20,6 +20,7 @@ const PLACE: Record<Entry["place"], string> = {
   notify: "with Notify me",
   signup: "on a signup form",
   email: "by the link in an email",
+  order: "after placing an order",
 };
 
 /** "Yes, since 4 Dec 2026" or "No". */
@@ -28,11 +29,11 @@ function stateText(on: boolean, at: string | null): string {
   return at ? `Yes, since ${formatDateIst(new Date(at))}` : "Yes";
 }
 
+const WHAT: Partial<Record<Entry["channel"], string>> = { new_batches: "new batches", offers: "offers", reviews: "review requests", birthday: "the birthday note" };
+
 /** "Yes to new batches", "No to offers", "No to review requests", "Yes to Ranch Hat" (a Notify me yes for that piece only). */
 export function choiceTitle(e: Entry): string {
-  const what =
-    e.channel === "new_batches" ? "new batches" : e.channel === "offers" ? "offers" : e.channel === "reviews" ? "review requests" : e.list_name || "a list that is gone";
-  return `${e.yes ? "Yes" : "No"} to ${what}`;
+  return `${e.yes ? "Yes" : "No"} to ${WHAT[e.channel] ?? (e.list_name || "a list that is gone")}`;
 }
 
 function ChoiceLine({ entry }: { entry: Entry }) {

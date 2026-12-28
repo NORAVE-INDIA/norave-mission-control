@@ -43,6 +43,8 @@ export const discountCodeSchema = z.object({
   starts_at: z.string().nullable(),
   ends_at: z.string().nullable(),
   first_order_only: z.boolean(),
+  // The store's bag shows the code by itself to shoppers who can use it (owner, 27 Dec 2026).
+  offered: z.boolean().default(false),
   active: z.boolean(),
   creator: z.string(),
   note: z.string(),
@@ -66,7 +68,7 @@ export type DiscountCode = z.infer<typeof discountCodeSchema>;
 
 export type DiscountInput = Pick<
   DiscountCode,
-  "code" | "kind" | "value" | "applies_to" | "min_order_rupees" | "max_uses" | "max_per_person" | "starts_at" | "ends_at" | "first_order_only" | "creator" | "note"
+  "code" | "kind" | "value" | "applies_to" | "min_order_rupees" | "max_uses" | "max_per_person" | "starts_at" | "ends_at" | "first_order_only" | "offered" | "creator" | "note"
 > & { targets: (Pick<CodeTarget, "product_id" | "variant_id"> & Partial<Pick<CodeTarget, "kind" | "value">>)[]; version: number; batch_size?: number | null; for_customer_id: string };
 
 export const pickSizeSchema = z.object({

@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { type CodePerson, type DiscountCode, type PickSize, discountKeys, useDiscountCode, useDiscountPickable, useSaveDiscountCode } from "../api/discounts";
 import { mailWords } from "../lib/discount";
 import { useUnsavedGuard } from "../lib/unsaved-guard";
-import { BLANK, type Draft, FIRST_SAVING, type Saving, type Who, draftBody, draftOf, sameForAll, setEach, toggleEach } from "../lib/discount-draft";
+import { BLANK, type Draft, FIRST_SAVING, type Saving, type Who, draftBody, draftOf, sameForAll, setEach, toggleEach, whoOf, whoPatch } from "../lib/discount-draft";
 import { BoardSummary } from "./board-summary";
 import { type Group, groupOf } from "./pick-sizes-dialog";
 import { ProductSavingCard, fromPrice } from "./product-saving-card";
@@ -84,8 +84,6 @@ function firstOf(code: DiscountCode | null): Saving {
   return t?.kind ? { kind: t.kind, value: t.value ?? 0 } : FIRST_SAVING;
 }
 
-const whoOf = (c: DiscountCode | null): Who => (c?.batch_size ? "batch" : c?.for_person ? "one" : "anyone");
-
 function Board({ code }: { code: DiscountCode | null }) {
   const { can } = useSession();
   const editable = can("price.change");
@@ -138,8 +136,7 @@ function Board({ code }: { code: DiscountCode | null }) {
   };
   const pickWho = (w: Who) => {
     setWho(w);
-    // Only a batch sets uses in all (once each); leaving one clears it, and a made code keeps its own limit otherwise.
-    set(w === "batch" ? { batch_size: 50, max_uses: 1, for_person: null } : { batch_size: null, for_person: null, ...(who === "batch" ? { max_uses: null } : {}) });
+    set(whoPatch(w, who));
   };
 
   const submit = () => {

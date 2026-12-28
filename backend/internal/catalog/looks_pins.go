@@ -57,14 +57,8 @@ func (s *Service) SetLookPins(ctx context.Context, actor Actor, id string, in []
 		for _, p := range pins {
 			want = append(want, p.ProductID)
 		}
-		if len(want) > 0 {
-			found, err := q.ListProductsForLooks(ctx, want)
-			if err != nil {
-				return err
-			}
-			if len(found) != len(want) {
-				return unprocessable("PIECE_NOT_FOUND", "pins", "A tagged product is not in the catalog any more.")
-			}
+		if err := lookPieces(ctx, q, "pins", cur.Side, want); err != nil {
+			return err
 		}
 		before, err := lookProducts(ctx, q, id)
 		if err != nil {

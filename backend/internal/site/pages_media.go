@@ -18,7 +18,7 @@ import (
 // leaves out the ones that are gone.
 
 // photo is one photo section with the place it sits in: path is its field path (pages.list.1.sections.0), scope
-// is "home" or the page id, and title is the place in plain words.
+// is "home", "women" or the page id, and title is the place in plain words.
 type photo struct {
 	path, scope, title string
 	s                  *Section
@@ -30,6 +30,11 @@ func photos(doc *PagesDoc) []photo {
 	for i := range doc.Home.Sections {
 		if s := &doc.Home.Sections[i]; hasPhoto(*s) {
 			out = append(out, photo{fmt.Sprintf("pages.home.sections.%d", i), "home", "home page", s})
+		}
+	}
+	for i := range doc.Women.Sections {
+		if s := &doc.Women.Sections[i]; hasPhoto(*s) {
+			out = append(out, photo{fmt.Sprintf("pages.women.sections.%d", i), "women", "women's front page", s})
 		}
 	}
 	for j := range doc.List {

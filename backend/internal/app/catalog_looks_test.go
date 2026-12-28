@@ -22,6 +22,7 @@ func (c *catEnv) testLooks(t *testing.T) {
 	// Looks are shared rows: take away only the ones this run made, before the photos and products go.
 	mine := `SELECT id FROM catalog.media_assets WHERE original_filename LIKE '%' || $1::text || '%'`
 	c.e.t.Cleanup(func() {
+		c.e.exec(`DELETE FROM catalog.look_shots WHERE look_id IN (SELECT id FROM catalog.looks WHERE asset_id IN (`+mine+`))`, c.e.run)
 		c.e.exec(`DELETE FROM catalog.look_pieces WHERE look_id IN (SELECT id FROM catalog.looks WHERE asset_id IN (`+mine+`))`, c.e.run)
 		c.e.exec(`DELETE FROM catalog.looks WHERE asset_id IN (`+mine+`)`, c.e.run)
 		c.e.exec(`DELETE FROM catalog.media_usages WHERE entity = 'look' AND asset_id IN (`+mine+`)`, c.e.run)
@@ -138,5 +139,106 @@ func (c *catEnv) testLooks(t *testing.T) {
 	mustCode(t, "gone", c.viewer.b.get("/v1/looks/"+id), 404, "")
 	if got := c.usages(photo); len(got) != 0 {
 		t.Errorf("a deleted look keeps no photo usage: %v", got)
+	}
+}
+
+// A scene on her side: a whole photo, its own words, closer photos, and only pieces made for her.
+func (c *catEnv) testSceneLooks(t *testing.T) {
+	mine := `SELECT id FROM catalog.media_assets WHERE original_filename LIKE '%' || $1::text || '%'`
+	c.e.t.Cleanup(func() {
+		c.e.exec(`DELETE FROM catalog.look_shots WHERE look_id IN (SELECT id FROM catalog.looks WHERE asset_id IN (`+mine+`))`, c.e.run)
+		c.e.exec(`DELETE FROM catalog.look_pieces WHERE look_id IN (SELECT id FROM catalog.looks WHERE asset_id IN (`+mine+`))`, c.e.run)
+		c.e.exec(`DELETE FROM catalog.looks WHERE asset_id IN (`+mine+`)`, c.e.run)
+		c.e.exec(`DELETE FROM catalog.media_usages WHERE entity = 'look' AND asset_id IN (`+mine+`)`, c.e.run)
+	})
+	hers, _ := c.readyProduct("lks")
+	mustCode(t, "publish", c.publishAs(c.owner.b, hers, ""), 200, "")
+	c.e.exec(`UPDATE catalog.products SET made_for = 'women' WHERE id = $1::uuid`, hers)
+	his := c.newProduct("scene mens hat", c.skuPrefix("LKM"))
+	png := func(seed, w, h int, name string) string {
+		return c.e.addImage(c.editor.b, name+"-"+c.e.run+".png", "image/png", pngBytes(t, seed, w+c.runWidth(), h), "A scene").str("id")
+	}
+	photo, shot, small := png(71, 1000, 1300, "scene"), png(72, 700, 900, "sceneshot"), png(73, 600, 700, "scenesmall")
+
+	add := func(body map[string]any) *resp { return c.editor.b.post("/v1/looks", body) }
+	mustCode(t, "unknown side", add(map[string]any{"asset_id": photo, "side": "kids"}), 400, "")
+	mustCode(t, "unknown kind", add(map[string]any{"asset_id": photo, "kind": "film"}), 400, "")
+	mustCode(t, "small photo", add(map[string]any{"asset_id": small, "side": "women", "kind": "scene"}), 422, "LOOK_PHOTO_SMALL")
+	mustCode(t, "a scene on the men's runway", add(map[string]any{"asset_id": photo, "side": "both", "kind": "scene"}), 400, "")
+	mustCode(t, "a scene is not a cut-out", add(map[string]any{"asset_id": photo, "side": "women"}), 422, "")
+	r := add(map[string]any{"asset_id": photo, "side": "women", "kind": "scene", "title": "The Long Lunch"})
+	mustCode(t, "add a scene", c.wrote("add scene", "look.created", r), 201, "")
+	id := r.str("id")
+	if r.str("side") != "women" || r.str("kind") != "scene" || r.num("focus_x") != 50 {
+		t.Fatalf("new scene: %s", r.body)
+	}
+
+	patch := func(body map[string]any) *resp { return c.editor.b.call("PATCH", "/v1/looks/"+id, body) }
+	mustCode(t, "focus off the photo", patch(map[string]any{"focus_x": 101}), 400, "")
+	mustCode(t, "long line", patch(map[string]any{"line": strings.Repeat("a", 161)}), 400, "")
+	r = patch(map[string]any{"line": "Nobody left early.", "focus_x": 62, "focus_y": 30})
+	mustCode(t, "words and focus", c.wrote("words", "look.updated", r), 200, "")
+	if r.str("line") != "Nobody left early." || r.num("focus_x") != 62 || r.str("title") != "The Long Lunch" {
+		t.Errorf("after the change: %s", r.body)
+	}
+
+	pins := func(p string) *resp {
+		return c.editor.b.put("/v1/looks/"+id+"/pins", map[string]any{"pins": []map[string]any{{"product_id": p, "x": 0.4, "y": 0.4}}})
+	}
+	mustCode(t, "his piece on her look", pins(his), 422, "WRONG_SIDE")
+	mustCode(t, "her piece", pins(hers), 200, "")
+	mustCode(t, "her look cannot move to his side", patch(map[string]any{"side": "men"}), 400, "")
+
+	shots := func(list ...map[string]any) *resp {
+		if list == nil {
+			list = []map[string]any{}
+		}
+		return c.editor.b.put("/v1/looks/"+id+"/shots", map[string]any{"shots": list})
+	}
+	one := func(asset string, product any) map[string]any {
+		return map[string]any{"asset_id": asset, "product_id": product, "focus_x": 50, "focus_y": 40}
+	}
+	mustCode(t, "the same closer photo twice", shots(one(shot, nil), one(shot, nil)), 400, "")
+	mustCode(t, "closer photo of his piece", shots(one(shot, his)), 422, "WRONG_SIDE")
+	mustCode(t, "viewer cannot", c.viewer.b.put("/v1/looks/"+id+"/shots", map[string]any{"shots": []any{}}), 403, "")
+	r = shots(one(shot, hers))
+	mustCode(t, "closer photo", c.wrote("shots", "look.shots_updated", r), 200, "")
+	if got := r.arr("shots"); len(got) != 1 || got[0].(map[string]any)["product_id"] != hers || got[0].(map[string]any)["focus_y"] != float64(40) {
+		t.Errorf("closer photos: %s", r.body)
+	}
+	used := func(asset string) int {
+		return c.e.queryInt(`SELECT count(*) FROM catalog.media_usages WHERE entity = 'look' AND asset_id = $1::uuid`, asset)
+	}
+	if used(shot) != 1 {
+		t.Errorf("the closer photo is not marked as used")
+	}
+	// A new name follows every photo of the look into the media library.
+	mustCode(t, "rename", patch(map[string]any{"title": "The Longer Lunch"}), 200, "")
+	if n := c.e.queryInt(`SELECT count(*) FROM catalog.media_usages WHERE entity = 'look' AND entity_id = $1 AND label NOT LIKE '%The Longer Lunch%'`, id); n != 0 {
+		t.Errorf("%d photos of a renamed look still say its old name", n)
+	}
+	// A closer photo whose piece is deleted stays, without the piece, and can be saved again as it reads.
+	spare := c.newProduct("scene spare", c.skuPrefix("LKS"))
+	c.e.exec(`UPDATE catalog.products SET made_for = 'women' WHERE id = $1::uuid`, spare)
+	mustCode(t, "closer photo of a spare piece", shots(one(shot, spare)), 200, "")
+	c.e.exec(`UPDATE catalog.products SET deleted_at = now() WHERE id = $1::uuid`, spare)
+	left := c.editor.b.get("/v1/looks/" + id).arr("shots")
+	if len(left) != 1 || left[0].(map[string]any)["product_id"] != nil {
+		t.Fatalf("after its piece is deleted: %v", left)
+	}
+	mustCode(t, "save it as it reads", shots(one(shot, left[0].(map[string]any)["product_id"])), 200, "")
+
+	// Shown: the new view has it, the view the live store reads today never does.
+	mustCode(t, "show", patch(map[string]any{"visible": true}), 200, "")
+	if c.inView("looks_v2", "id", id) != 1 || c.inView("looks_v1", "id", id) != 0 {
+		t.Errorf("looks_v2 %d, looks_v1 %d, want 1 and 0", c.inView("looks_v2", "id", id), c.inView("looks_v1", "id", id))
+	}
+	if n := c.e.queryInt(`SELECT jsonb_array_length(shots) FROM catalog_public.looks_v2 WHERE id = $1::uuid`, id); n != 1 {
+		t.Errorf("closer photos in the store view: %d, want 1", n)
+	}
+
+	mustCode(t, "delete", c.editor.b.del("/v1/looks/"+id), 204, "")
+	if used(photo) != 0 || used(shot) != 0 {
+		t.Errorf("a deleted scene keeps its photos marked as used")
 	}
 }

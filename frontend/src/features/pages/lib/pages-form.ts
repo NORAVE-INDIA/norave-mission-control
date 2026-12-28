@@ -2,13 +2,18 @@ import { ApiError, errorMessage } from "@/lib/api/client";
 import { lineWords, markdownError, plainLine } from "@/lib/markdown";
 
 import type { PagesBody, SectionBody } from "@/features/site/api/hooks";
-import type { PagesDoc, Site } from "@/features/site/api/schemas";
+import type { PageDoc, PagesDoc, Site } from "@/features/site/api/schemas";
 import { CONTROL, goodLink } from "@/features/site/lib/home-form";
 
-import { kindOf, LIMITS, RESERVED_SLUGS, sectionLabel, type SectionField, type SectionType } from "./sections";
+import { kindOf, LIMITS, RESERVED_SLUGS, sectionLabel, type PageKind, type SectionField, type SectionKind, type SectionType } from "./sections";
 
 /** The id of the home page in the address bar: /pages/home. */
 export const HOME_ID = "home";
+/** The id of the women's front page: /pages/women. */
+export const WOMEN_ID = "women";
+
+/** Which kind of page an id is. The two front pages have no name, address or Journal part. */
+export const pageKind = (id: string): PageKind => (id === HOME_ID || id === WOMEN_ID ? id : "page");
 
 export type SectionValue = {
   id: string;
@@ -45,14 +50,17 @@ export type SectionValue = {
   updated: string;
 };
 
+/** Whose Journal a story is in: men, women, or empty for both. */
+export type StorySide = NonNullable<PageDoc["story"]>["side"];
+
 /** The Journal part of a page (R5). It keeps its words while switched off. The cover is a photo section. */
-export type StoryValue = { on: boolean; date: string; excerpt: string; cover: SectionValue };
+export type StoryValue = { on: boolean; date: string; excerpt: string; cover: SectionValue; side: StorySide };
 export type PageValue = { id: string; slug: string; title: string; hidden: boolean; seoTitle: string; seoDescription: string; sections: SectionValue[]; story: StoryValue };
-export type PagesValues = { home: SectionValue[]; list: PageValue[] };
+export type PagesValues = { home: SectionValue[]; women: SectionValue[]; list: PageValue[] };
 /** Refusals by field path inside one page: "title", "slug", "seo.title", "sections", "sections.2.headline", "sections.2.cta.href", "story.cover.alt". */
 export type PageErrors = Record<string, string>;
 
-export const EMPTY_PAGES: PagesValues = { home: [], list: [] };
+export const EMPTY_PAGES: PagesValues = { home: [], women: [], list: [] };
 
 const BASE32 = "abcdefghijklmnopqrstuvwxyz234567";
 
@@ -68,7 +76,7 @@ export function blankSection(type: string): SectionValue {
   return { id: newId("s"), type, hidden: false, eyebrow: "", headline: "", heading: "", body: "", ctaLabel: "", ctaHref: "", hat: type === "hero", productSlug: "", assetId: "", image: "", alt: "", x: 50, y: 50, caption: "", align: "left", layout: "grid", count: 0, viewAll: "", buttonLabel: "", offers: false, offersLabel: "", updated: "" };
 }
 
-const blankStory = (): StoryValue => ({ on: false, date: "", excerpt: "", cover: { ...blankSection("photo"), id: "cover" } });
+const blankStory = (): StoryValue => ({ on: false, date: "", excerpt: "", cover: { ...blankSection("photo"), id: "cover" }, side: "" });
 
 export function blankPage(title: string, slug: string): PageValue {
   return { id: newId("p"), slug, title, hidden: false, seoTitle: "", seoDescription: "", sections: [], story: blankStory() };
@@ -109,7 +117,8 @@ export function toPagesForm(site: Pick<Site, "pages">): PagesValues {
   const p = site.pages;
   return {
     home: p.home.sections.map(sectionFrom),
-    list: p.list.map((pg) => ({ id: pg.id, slug: pg.slug, title: pg.title, hidden: pg.hidden, seoTitle: pg.seo.title, seoDescription: pg.seo.description, sections: pg.sections.map(sectionFrom), story: pg.story ? { on: pg.story.on, date: pg.story.date, excerpt: pg.story.excerpt, cover: sectionFrom(pg.story.cover) } : blankStory() })),
+    women: p.women.sections.map(sectionFrom),
+    list: p.list.map((pg) => ({ id: pg.id, slug: pg.slug, title: pg.title, hidden: pg.hidden, seoTitle: pg.seo.title, seoDescription: pg.seo.description, sections: pg.sections.map(sectionFrom), story: pg.story ? { on: pg.story.on, date: pg.story.date, excerpt: pg.story.excerpt, cover: sectionFrom(pg.story.cover), side: pg.story.side } : blankStory() })),
   };
 }
 
@@ -148,15 +157,16 @@ function sectionBody(s: SectionValue): SectionBody {
 }
 
 /** A page's Journal part, or nothing for a page that never was a story (the server leaves it out the same way). */
-function storyBody({ on, date, excerpt, cover }: StoryValue): Pick<PagesBody["list"][number], "story"> {
+function storyBody({ on, date, excerpt, cover, side }: StoryValue): Pick<PagesBody["list"][number], "story"> {
   const words = excerpt.trim();
-  return on || date || words || cover.assetId || cover.alt.trim() ? { story: { on, date, excerpt: words, cover: sectionBody(cover) } } : {};
+  return on || date || words || cover.assetId || cover.alt.trim() ? { story: { on, date, excerpt: words, cover: sectionBody(cover), ...(side ? { side } : {}) } } : {};
 }
 
 /** The pages part of the draft save: the whole document, as the server keeps it under one revision. */
 export function toPagesBody(v: PagesValues): PagesBody {
   return {
     home: { sections: v.home.map(sectionBody) },
+    women: { sections: v.women.map(sectionBody) },
     list: v.list.map((p) => ({ id: p.id, slug: p.slug.trim(), title: p.title.trim(), hidden: p.hidden, seo: { title: p.seoTitle.trim(), description: p.seoDescription.trim() }, sections: p.sections.map(sectionBody), ...storyBody(p.story) })),
   };
 }
@@ -166,14 +176,14 @@ export function samePages(a: PagesValues, b: PagesValues): boolean {
   return JSON.stringify(toPagesBody(a)) === JSON.stringify(toPagesBody(b));
 }
 
-/** The sections of the page being edited, which is the home page or one of the pages. */
+/** The sections of the page being edited, which is a front page or one of the pages. */
 export function sectionsOf(v: PagesValues, id: string): SectionValue[] | null {
-  if (id === HOME_ID) return v.home;
+  if (id === HOME_ID || id === WOMEN_ID) return v[id];
   return v.list.find((p) => p.id === id)?.sections ?? null;
 }
 
 export function withSections(v: PagesValues, id: string, sections: SectionValue[]): PagesValues {
-  if (id === HOME_ID) return { ...v, home: sections };
+  if (id === HOME_ID || id === WOMEN_ID) return { ...v, [id]: sections };
   return { ...v, list: v.list.map((p) => (p.id === id ? { ...p, sections } : p)) };
 }
 
@@ -200,6 +210,9 @@ export function partnersState(sections: readonly SectionValue[]): "none" | "show
 export function setPartnersShown(sections: readonly SectionValue[], shown: boolean): SectionValue[] {
   return sections.map((s) => (s.type === "person" ? { ...s, hidden: !shown } : s));
 }
+
+/** The kinds of section a page can carry. */
+export const kindsFor = (page: PageKind, kinds: readonly SectionKind[]) => kinds.filter((k) => k.only?.includes(page) ?? true);
 
 /** Why a section of this type cannot be added now, or null when it can. */
 export function cannotAdd(sections: readonly SectionValue[], type: SectionType): string | null {
@@ -280,12 +293,12 @@ export function validateSection(s: SectionValue, i: number): PageErrors {
   return e;
 }
 
-/** Everything wrong with one page (or the home page, which has no title or address) before saving. */
+/** Everything wrong with one page (or a front page, which has no title or address) before saving. */
 export function validatePage(v: PagesValues, id: string): PageErrors {
   const e: PageErrors = {};
   const sections = sectionsOf(v, id);
   if (!sections) return e;
-  if (id !== HOME_ID) {
+  if (pageKind(id) === "page") {
     const p = v.list.find((x) => x.id === id);
     if (p) {
       const sErr = slugError(p.slug, v.list.filter((x) => x.id !== id).map((x) => x.slug.trim()));
@@ -313,7 +326,7 @@ export function validatePage(v: PagesValues, id: string): PageErrors {
 
 /** The server path of a page's refusals, for the page being edited. */
 function prefixOf(v: PagesValues, id: string): string | null {
-  if (id === HOME_ID) return "pages.home.";
+  if (id === HOME_ID || id === WOMEN_ID) return `pages.${id}.`;
   const i = v.list.findIndex((p) => p.id === id);
   return i < 0 ? null : `pages.list.${i}.`;
 }
@@ -330,7 +343,6 @@ export function mapPagesError(e: unknown, v: PagesValues, id: string): { errors:
   for (const [name, message] of Object.entries(e.fields ?? {})) {
     if (!name.startsWith("pages")) continue;
     if (prefix && name.startsWith(prefix)) errors[name.slice(prefix.length)] = String(message);
-    else if (name === "pages.home.sections" && id === HOME_ID) errors.sections = String(message);
     else other.push(String(message));
   }
   const found = Object.keys(errors).length + other.length > 0;
@@ -363,6 +375,10 @@ export function sectionSummary(s: SectionValue): string {
       return line(s.heading) || "Notify me for every new batch";
     case "document":
       return line(s.heading) || "No title yet";
+    case "door":
+      return line(s.heading) || "The way to the women's side";
+    case "journal":
+      return line(s.heading) || "The newest women's stories";
     case "person":
       return [line(s.heading) || "No name yet", line(s.eyebrow)].filter(Boolean).join(", ");
     default:
@@ -383,6 +399,11 @@ export function legacyStarter(home: Site["home"], featuredSlug: string | null): 
   if (home.hero) out.push({ ...blankSection("photo"), assetId: home.hero.asset_id, image: home.hero.url ?? "", alt: home.hero.alt ?? "", x: home.hero.focus.x, y: home.hero.focus.y });
   out.push(blankSection("band"));
   return out;
+}
+
+/** The women's front page as the store draws it while it has no sections (store: v2/women/first-sections.ts), to change from there. */
+export function womenStarter(title: string): SectionValue[] {
+  return [{ ...blankSection("hero"), headline: title, ctaLabel: "Shop women", ctaHref: "/women/shop", hat: true }, blankSection("trending"), blankSection("lookbook"), blankSection("products")];
 }
 
 /** The product the home page's main card shows: the first featured section that is switched on, or "" for none. */

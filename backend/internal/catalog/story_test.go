@@ -42,17 +42,17 @@ func TestCheckDetails(t *testing.T) {
 
 func TestCheckQuestions(t *testing.T) {
 	bad := map[string]string{}
-	got := checkQuestions([]Question{{" Does it run small? ", "Order your usual size.\nIt softens with wear."}, {"", ""}}, bad)
+	got := CheckQuestions([]Question{{" Does it run small? ", "Order your usual size.\nIt softens with wear."}, {"", ""}}, "questions", bad)
 	if len(bad) > 0 || len(got) != 1 || got[0].Question != "Does it run small?" || !strings.Contains(got[0].Answer, "\n") {
 		t.Fatalf("got %v, bad %v", got, bad)
 	}
 	bad = map[string]string{}
-	checkQuestions([]Question{{"Is it waterproof?", ""}}, bad)
+	CheckQuestions([]Question{{"Is it waterproof?", ""}}, "questions", bad)
 	if !strings.Contains(bad["questions.0.answer"], "Write the answer") {
 		t.Errorf("bad = %v", bad)
 	}
 	bad = map[string]string{}
-	checkQuestions(make([]Question, maxQuestions+1), bad)
+	CheckQuestions(make([]Question, maxQuestions+1), "questions", bad)
 	if !strings.Contains(bad["questions"], "Keep to 8") {
 		t.Errorf("bad = %v", bad)
 	}

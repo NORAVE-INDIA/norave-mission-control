@@ -371,7 +371,7 @@ func (q *Queries) DiscountShoppers(ctx context.Context, arg DiscountShoppersPara
 }
 
 const getDiscountCode = `-- name: GetDiscountCode :one
-SELECT id, code, kind, value, applies_to, min_order_paise, max_uses, max_per_person, starts_at, ends_at, first_order_only, active, creator, note, version, created_by_name, updated_by_name, created_at, updated_at, batch_size, for_customer_id FROM catalog.discount_codes WHERE id = $1::uuid
+SELECT id, code, kind, value, applies_to, min_order_paise, max_uses, max_per_person, starts_at, ends_at, first_order_only, active, creator, note, version, created_by_name, updated_by_name, created_at, updated_at, batch_size, for_customer_id, offered FROM catalog.discount_codes WHERE id = $1::uuid
 `
 
 func (q *Queries) GetDiscountCode(ctx context.Context, id string) (CatalogDiscountCode, error) {
@@ -399,17 +399,18 @@ func (q *Queries) GetDiscountCode(ctx context.Context, id string) (CatalogDiscou
 		&i.UpdatedAt,
 		&i.BatchSize,
 		&i.ForCustomerID,
+		&i.Offered,
 	)
 	return i, err
 }
 
 const insertDiscountCode = `-- name: InsertDiscountCode :one
 INSERT INTO catalog.discount_codes (code, kind, value, applies_to, min_order_paise, max_uses, max_per_person, starts_at, ends_at,
-  first_order_only, creator, note, batch_size, for_customer_id, created_by_name, updated_by_name)
+  first_order_only, creator, note, batch_size, for_customer_id, offered, created_by_name, updated_by_name)
 VALUES ($1, $2, $3, $4, $5, $6,
   $7, $8, $9, $10, $11, $12,
-  $13, $14::uuid, $15, $15)
-RETURNING id, code, kind, value, applies_to, min_order_paise, max_uses, max_per_person, starts_at, ends_at, first_order_only, active, creator, note, version, created_by_name, updated_by_name, created_at, updated_at, batch_size, for_customer_id
+  $13, $14::uuid, $15, $16, $16)
+RETURNING id, code, kind, value, applies_to, min_order_paise, max_uses, max_per_person, starts_at, ends_at, first_order_only, active, creator, note, version, created_by_name, updated_by_name, created_at, updated_at, batch_size, for_customer_id, offered
 `
 
 type InsertDiscountCodeParams struct {
@@ -427,6 +428,7 @@ type InsertDiscountCodeParams struct {
 	Note           string     `json:"note"`
 	BatchSize      *int32     `json:"batch_size"`
 	ForCustomerID  *string    `json:"for_customer_id"`
+	Offered        bool       `json:"offered"`
 	ByName         string     `json:"by_name"`
 }
 
@@ -446,6 +448,7 @@ func (q *Queries) InsertDiscountCode(ctx context.Context, arg InsertDiscountCode
 		arg.Note,
 		arg.BatchSize,
 		arg.ForCustomerID,
+		arg.Offered,
 		arg.ByName,
 	)
 	var i CatalogDiscountCode
@@ -471,13 +474,14 @@ func (q *Queries) InsertDiscountCode(ctx context.Context, arg InsertDiscountCode
 		&i.UpdatedAt,
 		&i.BatchSize,
 		&i.ForCustomerID,
+		&i.Offered,
 	)
 	return i, err
 }
 
 const listDiscountCodes = `-- name: ListDiscountCodes :many
 
-SELECT c.id, c.code, c.kind, c.value, c.applies_to, c.min_order_paise, c.max_uses, c.max_per_person, c.starts_at, c.ends_at, c.first_order_only, c.active, c.creator, c.note, c.version, c.created_by_name, c.updated_by_name, c.created_at, c.updated_at, c.batch_size, c.for_customer_id, (SELECT count(*) FROM catalog.discount_code_targets t WHERE t.code_id = c.id)::int AS targets,
+SELECT c.id, c.code, c.kind, c.value, c.applies_to, c.min_order_paise, c.max_uses, c.max_per_person, c.starts_at, c.ends_at, c.first_order_only, c.active, c.creator, c.note, c.version, c.created_by_name, c.updated_by_name, c.created_at, c.updated_at, c.batch_size, c.for_customer_id, c.offered, (SELECT count(*) FROM catalog.discount_code_targets t WHERE t.code_id = c.id)::int AS targets,
        COALESCE(p.full_name, '')::text AS for_name, COALESCE(p.email::text, '')::text AS for_email
 FROM catalog.discount_codes c
 LEFT JOIN commerce.customers p ON p.id = c.for_customer_id AND p.anonymised_at IS NULL
@@ -506,6 +510,7 @@ type ListDiscountCodesRow struct {
 	UpdatedAt      time.Time  `json:"updated_at"`
 	BatchSize      *int32     `json:"batch_size"`
 	ForCustomerID  *string    `json:"for_customer_id"`
+	Offered        bool       `json:"offered"`
 	Targets        int32      `json:"targets"`
 	ForName        string     `json:"for_name"`
 	ForEmail       string     `json:"for_email"`
@@ -545,6 +550,7 @@ func (q *Queries) ListDiscountCodes(ctx context.Context) ([]ListDiscountCodesRow
 			&i.UpdatedAt,
 			&i.BatchSize,
 			&i.ForCustomerID,
+			&i.Offered,
 			&i.Targets,
 			&i.ForName,
 			&i.ForEmail,
@@ -571,7 +577,7 @@ func (q *Queries) LockCodeText(ctx context.Context, code string) error {
 }
 
 const lockDiscountCode = `-- name: LockDiscountCode :one
-SELECT id, code, kind, value, applies_to, min_order_paise, max_uses, max_per_person, starts_at, ends_at, first_order_only, active, creator, note, version, created_by_name, updated_by_name, created_at, updated_at, batch_size, for_customer_id FROM catalog.discount_codes WHERE id = $1::uuid FOR UPDATE
+SELECT id, code, kind, value, applies_to, min_order_paise, max_uses, max_per_person, starts_at, ends_at, first_order_only, active, creator, note, version, created_by_name, updated_by_name, created_at, updated_at, batch_size, for_customer_id, offered FROM catalog.discount_codes WHERE id = $1::uuid FOR UPDATE
 `
 
 func (q *Queries) LockDiscountCode(ctx context.Context, id string) (CatalogDiscountCode, error) {
@@ -599,6 +605,7 @@ func (q *Queries) LockDiscountCode(ctx context.Context, id string) (CatalogDisco
 		&i.UpdatedAt,
 		&i.BatchSize,
 		&i.ForCustomerID,
+		&i.Offered,
 	)
 	return i, err
 }
@@ -617,7 +624,7 @@ func (q *Queries) ProductExists(ctx context.Context, id string) (bool, error) {
 const setDiscountCodeActive = `-- name: SetDiscountCodeActive :one
 UPDATE catalog.discount_codes SET active = $1, updated_by_name = $2, version = version + 1
 WHERE id = $3::uuid
-RETURNING id, code, kind, value, applies_to, min_order_paise, max_uses, max_per_person, starts_at, ends_at, first_order_only, active, creator, note, version, created_by_name, updated_by_name, created_at, updated_at, batch_size, for_customer_id
+RETURNING id, code, kind, value, applies_to, min_order_paise, max_uses, max_per_person, starts_at, ends_at, first_order_only, active, creator, note, version, created_by_name, updated_by_name, created_at, updated_at, batch_size, for_customer_id, offered
 `
 
 type SetDiscountCodeActiveParams struct {
@@ -651,6 +658,7 @@ func (q *Queries) SetDiscountCodeActive(ctx context.Context, arg SetDiscountCode
 		&i.UpdatedAt,
 		&i.BatchSize,
 		&i.ForCustomerID,
+		&i.Offered,
 	)
 	return i, err
 }
@@ -660,9 +668,9 @@ UPDATE catalog.discount_codes
 SET code = $1, kind = $2, value = $3, applies_to = $4,
     min_order_paise = $5, max_uses = $6, max_per_person = $7,
     starts_at = $8, ends_at = $9, first_order_only = $10,
-    creator = $11, note = $12, for_customer_id = $13::uuid, updated_by_name = $14, version = version + 1
-WHERE id = $15::uuid AND version = $16
-RETURNING id, code, kind, value, applies_to, min_order_paise, max_uses, max_per_person, starts_at, ends_at, first_order_only, active, creator, note, version, created_by_name, updated_by_name, created_at, updated_at, batch_size, for_customer_id
+    creator = $11, note = $12, for_customer_id = $13::uuid, offered = $14, updated_by_name = $15, version = version + 1
+WHERE id = $16::uuid AND version = $17
+RETURNING id, code, kind, value, applies_to, min_order_paise, max_uses, max_per_person, starts_at, ends_at, first_order_only, active, creator, note, version, created_by_name, updated_by_name, created_at, updated_at, batch_size, for_customer_id, offered
 `
 
 type UpdateDiscountCodeParams struct {
@@ -679,6 +687,7 @@ type UpdateDiscountCodeParams struct {
 	Creator        *string    `json:"creator"`
 	Note           string     `json:"note"`
 	ForCustomerID  *string    `json:"for_customer_id"`
+	Offered        bool       `json:"offered"`
 	ByName         string     `json:"by_name"`
 	ID             string     `json:"id"`
 	Version        int32      `json:"version"`
@@ -700,6 +709,7 @@ func (q *Queries) UpdateDiscountCode(ctx context.Context, arg UpdateDiscountCode
 		arg.Creator,
 		arg.Note,
 		arg.ForCustomerID,
+		arg.Offered,
 		arg.ByName,
 		arg.ID,
 		arg.Version,
@@ -727,6 +737,7 @@ func (q *Queries) UpdateDiscountCode(ctx context.Context, arg UpdateDiscountCode
 		&i.UpdatedAt,
 		&i.BatchSize,
 		&i.ForCustomerID,
+		&i.Offered,
 	)
 	return i, err
 }
