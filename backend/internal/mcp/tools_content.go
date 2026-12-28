@@ -71,7 +71,7 @@ func sectionsArg(args map[string]any) ([]map[string]any, bool, error) {
 
 var savePageCard = Card{
 	Name: "save_page", Title: "Save a page", Part: "Store content", Kind: Draft, Perm: auth.PermContentEdit,
-	Does: "Saves one store page into the site's draft: its title, whether it is hidden, its search title and description, its sections and its Journal story, or makes a new page at a new address. slug home saves the home page's sections.",
+	Does: "Saves one store page into the site's draft: its title, whether it is hidden, its search title and description, its sections and its Journal story, or makes a new page at a new address. slug home saves the home page's sections, and slug women the front page of the women's side. On the home page a door section ({type: door, eyebrow, heading, button_label, asset_id, alt}) leads to the women's side; on the women's front page a journal section ({type: journal, heading, view_all}) shows its newest stories.",
 	When: "Read the page with get_site part page first and send back only what changes; sections replace the page's sections in the order given. Use publish_site afterwards to make it live. " +
 		"To write a new Journal story: find its photographs with get_media or add them with upload_photo and finish_upload, then send a new slug with title, story true, excerpt, cover_id, cover_alt, seo_title, seo_description and sections. " +
 		"To change a story, send its slug and only the parts that change.",
@@ -80,7 +80,7 @@ var savePageCard = Card{
 	Next:    "Tell the person it is saved as a draft, and offer publish_site.",
 	Screen:  "Pages, open the page, edit, Save.",
 	Input: object([]string{"slug"}, map[string]any{
-		"slug":            text("The page's address after /pages/, for example \"about\"; home for the home page; a new address makes a new page.", 120),
+		"slug":            text("The page's address after /pages/, for example \"about\"; home for the home page, women for the women's front page; a new address makes a new page.", 120),
 		"title":           text("The page's title.", 120),
 		"hidden":          map[string]any{"type": "boolean", "description": "true hides the page from the store."},
 		"seo_title":       text("The search title; check_words kind seo_title checks its length.", 120),
@@ -90,6 +90,7 @@ var savePageCard = Card{
 		"story_date":      text("The story's day as YYYY-MM-DD, today or earlier; left out, publishing it the first time sets the day.", 10),
 		"excerpt":         text("Up to 200 letters of plain text under the story on the Journal; without it the search description shows.", 300),
 		"cover_id":        text("The id of the story's cover photograph in Media; a story needs one before publishing.", 60),
+		"story_side":      map[string]any{"type": "string", "enum": []string{"men", "women", "both"}, "description": "Whose Journal the story is in; both when left out."},
 		"cover_alt":       text("What the cover shows, for people who cannot see it; a story needs it before publishing.", 200),
 	}),
 	Covers: []string{"GET /site", "PUT /site/draft"},
@@ -102,6 +103,9 @@ var savePageCard = Card{
 			Home struct {
 				Sections []map[string]any `json:"sections"`
 			} `json:"home"`
+			Women struct {
+				Sections []map[string]any `json:"sections"`
+			} `json:"women"`
 			List []map[string]any `json:"list"`
 		}
 		if err := json.Unmarshal(view["pages"], &pages); err != nil {
@@ -112,11 +116,15 @@ var savePageCard = Card{
 			return nil, err
 		}
 		slug := argString(args, "slug")
-		if slug == "home" {
+		if slug == "home" || slug == "women" {
 			if !hasSections {
-				return nil, plainError("For the home page send its sections.")
+				return nil, plainError("For a front page send its sections.")
 			}
-			pages.Home.Sections = sections
+			if slug == "women" {
+				pages.Women.Sections = sections
+			} else {
+				pages.Home.Sections = sections
+			}
 		} else {
 			var page map[string]any
 			for _, p := range pages.List {
@@ -176,6 +184,7 @@ func setStory(page, args map[string]any) {
 	set(story, "on", "story")
 	set(story, "date", "story_date")
 	set(story, "excerpt", "excerpt")
+	set(story, "side", "story_side")
 	if id, ok := args["cover_id"]; ok && id != cover["asset_id"] {
 		// The old photograph's description and focus point say nothing true about a new one.
 		cover = map[string]any{}
@@ -204,11 +213,11 @@ func saveDraft(ctx context.Context, s *Server, view map[string]json.RawMessage, 
 }
 
 // siteWordParts are the parts update_site saves whole, in the same shape get_site reads them.
-var siteWordParts = []string{"footer", "announcement", "notice", "notify", "checkout", "nav", "brand", "contact", "fonts", "theme", "emails", "seo", "mode", "design", "frame", "app", "redirects"}
+var siteWordParts = []string{"footer", "announcement", "notice", "notify", "checkout", "nav", "brand", "contact", "fonts", "theme", "emails", "seo", "mode", "design", "frame", "app", "season", "women", "redirects"}
 
 var updateSiteCard = Card{
 	Name: "update_site", Title: "Change site words and settings", Part: "Store content", Kind: Draft, Perm: auth.PermContentEdit,
-	Does:    "Saves one part of the site into its draft, from footer to redirects (the list in part). Theme holds the greys and the new store's highlight (red or ink); design is which store people see (current, team or everyone), moved only by owners and admins; frame is the new store's dock and search words, plus the piece notes every store shows (few left, how many left with {count}, when an offer ends with {date}) and the new product page's Delivery and returns lines (delivery_1 to delivery_4, delivery_read), and the pre-order promise under Reserve yours and in checkout's Pay step (preorder_promise, up to 120 characters), and the line under the Journal's title (journal_intro, up to 160); app is the Home Screen app card: on shows or hides it and the footer link, words holds its words, and an empty one is the store's own (its steps name the phone's own buttons, so keep those names). Opening or closing the store is set_store_mode, for owners only.",
+	Does:    "Saves one part of the site into its draft, from footer to redirects (the list in part). Theme holds the greys and the new store's highlight (red or ink); design is which store people see (current, team, everyone), moved by owners and admins; frame is the new store's dock and search words, plus the piece notes (few left, how many left with {count}, when an offer ends with {date}), the Delivery and returns lines (delivery_1 to delivery_4, delivery_read), the pre-order promise (preorder_promise, up to 120) and the Journal's line (journal_intro, up to 160); app is the Home Screen app card: on shows or hides it, an empty word is the store's own (keep the phone's button names). Season is the festive look (men_only keeps it off the women's side): owners and admins move it, editors its words and words_women. Women is the women's side: owners and admins move its state (off, team, everyone) and wall (moving, still), editors its words. Opening or closing the store is set_store_mode.",
 	When:    "Read the part with get_site first, change only what was asked, and send the whole part back. Pages and the home page use save_page. Use publish_site to make it live.",
 	Returns: "the saved draft's revision and whether the site has unpublished changes.",
 	Rules:   "Store text is Markdown with links only to store paths or https. Run check_words on every text first.",

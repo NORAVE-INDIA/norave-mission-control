@@ -37,13 +37,13 @@ export type Announcement = z.infer<typeof announcementSchema>;
 export const noticeSchema = z.object({ text: z.string().default(""), allow: z.string().default(""), day: z.string().default("") });
 export type Notice = z.infer<typeof noticeSchema>;
 
-/** The Notify me words (S7e). Empty words mean the store's own defaults. */
-export const notifySchema = z.object({ button: z.string().default(""), line: z.string().default(""), done: z.string().default("") });
+/** The Notify me words (S7e), and the same three for a sold out size (G3). Empty words mean the store's own defaults. */
+const word = z.string().default("");
+export const notifySchema = z.object({ button: word, line: word, done: word, size_button: word, size_line: word, size_done: word });
 export type Notify = z.infer<typeof notifySchema>;
 
 /** The checkout words: the line under the title, the three reassurances beside Pay and the closing line. Empty
  * words mean the store's own defaults. */
-const word = z.string().default("");
 export const checkoutSchema = z.object({
   lede: word,
   note1_title: word,
@@ -64,13 +64,12 @@ export const navSchema = z.array(z.object({ label: z.string(), href: z.string(),
 /** The store's name and the line under its wordmark (S6f). */
 export const brandSchema = z.object({ name: z.string().default(""), tagline: z.string().default("") });
 
-/** Customer care and the grievance officer (S6f), shown on the store's contact page. */
-const grievanceSchema = z.object({ name: z.string().default(""), designation: z.string().default(""), email: z.string().default(""), phone: z.string().default("") });
+/** Customer care (S6f) and the questions with their answers (G4), shown on the store's contact page. */
 export const contactSchema = z.object({
   email: z.string().default(""),
   phone: z.string().default(""),
   hours: z.string().default(""),
-  grievance: grievanceSchema.default({ name: "", designation: "", email: "", phone: "" }),
+  questions: z.array(z.object({ question: z.string(), answer: z.string() })).default([]),
 });
 
 /** The store's heading and body fonts (S6f), by key from the bundled set (lib/fonts.ts). */
@@ -93,6 +92,7 @@ export const frameSchema = z.object({
   promise_1: z.string().default(""),
   promise_2: z.string().default(""),
   promise_3: z.string().default(""),
+  promise_4: z.string().default(""),
   code_arrived: z.string().default(""),
   // The note on a piece (store issue #2), read by both stores. The store fills in {count} and {date}.
   stock_low: z.string().default(""),
@@ -106,12 +106,40 @@ export const frameSchema = z.object({
   delivery_read: z.string().default(""),
   preorder_promise: z.string().default(""),
   journal_intro: z.string().default(""),
+  // The other names shoppers use, read by the store's search (G1): "hat: topi, cap; wallet: purse".
+  search_names: z.string().default(""),
 });
 export type Frame = z.infer<typeof frameSchema>;
 
 /** The Home Screen app card: whether the store offers it, and its words by key. Empty words mean the store's own. */
 export const appSchema = z.object({ on: z.boolean().default(false), words: z.record(z.string(), z.string()).nullish().transform((w) => w ?? {}) });
 export type App = z.infer<typeof appSchema>;
+
+/** The store's Christmas and New Year look (FESTIVE-WINDOW-PLAN.md W2), as the server keeps it (backend internal/site/season.go). */
+const seasonDatesSchema = z.object({ from: z.string().default(""), to: z.string().default("") }).default({ from: "", to: "" });
+const seasonWordsSchema = z.object({ headline: z.string().default(""), line: z.string().default(""), button: z.string().default(""), closing: z.string().default(""), ribbon: z.string().default("") }).default({ headline: "", line: "", button: "", closing: "", ribbon: "" });
+const seasonWordSetSchema = z.object({ christmas: seasonWordsSchema, new_year: seasonWordsSchema });
+export const seasonSchema = z.object({
+  look: z.enum(["off", "christmas", "new_year", "dates"]).catch("off"),
+  christmas: seasonDatesSchema,
+  new_year: seasonDatesSchema,
+  strength: z.enum(["full", "quiet"]).catch("full"),
+  where: z.object({ home: z.boolean().default(true), rail: z.boolean().default(true), product: z.boolean().default(true), buttons: z.boolean().default(true), header: z.boolean().default(true) }).default({ home: true, rail: true, product: true, buttons: true, header: true }),
+  ledge: z.string().default(""),
+  midnight: z.object({ on: z.boolean().default(true), product: z.string().default("") }).default({ on: true, product: "" }),
+  evening: z.boolean().default(true),
+  words: seasonWordSetSchema.default(seasonWordSetSchema.parse({})),
+  /** Keeps the look off the women's side, which has its own words. */
+  men_only: z.boolean().default(false),
+  words_women: seasonWordSetSchema.default(seasonWordSetSchema.parse({})),
+});
+export type Season = z.infer<typeof seasonSchema>;
+
+/** The women's side of the store (WOMENS-STORE-PLAN.md H2), as the server keeps it (backend internal/site/women.go): who
+ * sees it, whether its colours move, its own menu and its words in search results. */
+const womenWordsSchema = z.object({ nav: navSchema, title: z.string().default(""), description: z.string().default("") });
+export const womenSchema = womenWordsSchema.extend({ state: z.enum(["off", "team", "everyone"]).catch("off"), wall: z.enum(["moving", "still"]).catch("moving") });
+export type Women = z.infer<typeof womenSchema>;
 
 /** The words of every customer email (S6f), as a customer would get them, and the list of emails with their details. */
 export const emailTemplateSchema = z.object({ subject: z.string(), body: z.string() });
@@ -181,14 +209,17 @@ export const pageSchema = z.object({
   hidden: z.boolean().default(false),
   seo: z.object({ title: z.string().default(""), description: z.string().default("") }).default({ title: "", description: "" }),
   sections: z.array(sectionSchema).default([]),
-  /** The Journal part (R5): only a page that is or was a story has it. */
-  story: z.object({ on: z.boolean().default(false), date: z.string().default(""), excerpt: z.string().default(""), cover: sectionSchema }).optional(),
+  /** The Journal part (R5): only a page that is or was a story has it. An empty side is both Journals. */
+  story: z.object({ on: z.boolean().default(false), date: z.string().default(""), excerpt: z.string().default(""), cover: sectionSchema, side: z.enum(["", "men", "women"]).catch("").default("") }).optional(),
 });
 export type PageDoc = z.infer<typeof pageSchema>;
 
-/** The home page sections and the content pages. No home sections means the store shows the older home text. */
+/** The front pages' sections and the content pages. No home sections means the store shows the older home text, and no
+ * women's ones its usual women's front page. */
+const frontSchema = z.object({ sections: z.array(sectionSchema).default([]) }).default({ sections: [] });
 export const pagesSchema = z.object({
-  home: z.object({ sections: z.array(sectionSchema).default([]) }).default({ sections: [] }),
+  home: frontSchema,
+  women: frontSchema,
   list: z.array(pageSchema).default([]),
 });
 export type PagesDoc = z.infer<typeof pagesSchema>;
@@ -201,14 +232,18 @@ export const siteDefaultsSchema = z.object({
   brand: z.object({ name: z.string(), tagline: z.string() }),
   announcement: z.string(),
   notice: z.object({ text: z.string(), allow: z.string(), day: z.string() }),
-  notify: z.object({ button: z.string(), line: z.string(), done: z.string() }),
+  notify: notifySchema,
   checkout: z.object({
     lede: z.string(), note1_title: z.string(), note1_line: z.string(), note2_title: z.string(), note2_line: z.string(),
     note3_title: z.string(), note3_line: z.string(), pay_line: z.string(), gift_line: z.string(), closing: z.string(),
   }),
   home: z.object({ eyebrow: z.string(), headline: z.string(), body: z.string() }),
   frame: frameSchema.optional(),
+  contact: contactSchema.pick({ questions: true }).optional(),
   app: appSchema.optional(),
+  season: seasonWordSetSchema.optional(),
+  season_women: seasonWordSetSchema.optional(),
+  women: womenWordsSchema.optional(),
   footer: z.object({ note: z.string() }),
   seo: z.object({ title: z.string(), title_template: z.string(), description: z.string() }),
 });
@@ -220,7 +255,7 @@ export const siteSchema = z.object({
   footer: footerSchema.default({ note: "", social: [], columns: [] }),
   announcement: announcementSchema.default({ text: "", href: "", on: false }),
   notice: noticeSchema.default({ text: "", allow: "", day: "" }),
-  notify: notifySchema.default({ button: "", line: "", done: "" }),
+  notify: notifySchema.default({ button: "", line: "", done: "", size_button: "", size_line: "", size_done: "" }),
   checkout: checkoutSchema.default(checkoutSchema.parse({})),
   brand: brandSchema.default({ name: "", tagline: "" }),
   redirects: redirectsSchema,
@@ -231,10 +266,14 @@ export const siteSchema = z.object({
   design: designSchema.default("current"),
   frame: frameSchema.default(frameSchema.parse({})),
   app: appSchema.default({ on: false, words: {} }),
+  season: seasonSchema.default(seasonSchema.parse({})),
+  women: womenSchema.default(womenSchema.parse({})),
+  /** How many pieces on the store are for women or everyone. */
+  women_pieces: z.number().default(0),
   emails: z.record(z.string(), emailTemplateSchema).default({}),
   email_kinds: z.array(emailKindSchema).default([]),
-  pages: pagesSchema.default({ home: { sections: [] }, list: [] }),
-  contact: contactSchema.default({ email: "", phone: "", hours: "", grievance: { name: "", designation: "", email: "", phone: "" } }),
+  pages: pagesSchema.default(pagesSchema.parse({})),
+  contact: contactSchema.default({ email: "", phone: "", hours: "", questions: [] }),
   draft_revision: z.number().nullish(),
   published_version: z.number().nullish(),
   published_at: z.string().nullish(),

@@ -59,12 +59,12 @@ export const BasicsSection = memo(function BasicsSection({ product, disabled }: 
           control={control}
           name="made_for"
           render={({ field, fieldState }) => (
-            <FormField id={madeForId} label="Made for" error={fieldState.error?.message} hint="Google Shopping shows the piece to these shoppers.">
+            <FormField id={madeForId} label="Made for" error={fieldState.error?.message} hint="The side of the store it shows on, and the shoppers Google shows it to.">
               <MadeForChoice value={field.value} onChange={field.onChange} disabled={disabled} describedBy={`${madeForId}-hint`} />
             </FormField>
           )}
         />
-        <TextAreaField name="description" label="Description" counter={DESCRIPTION_MAX} rows={6} hint="Plain text, no formatting." aiField="catalog.description" />
+        <TextAreaField name="description" label="Description" counter={DESCRIPTION_MAX} rows={6} hint="Leave an empty line for a new paragraph. **Two stars** around words make them bold, and a line that starts with - makes a list." aiField="catalog.description" />
         <Controller control={control} name="sub_brand_id" render={({ field }) => <SubBrandField value={field.value} onChange={field.onChange} onAdd={() => setAddingBrand(true)} disabled={disabled} />} />
         <TextField name="sku_prefix" label="SKU prefix" upper disabled={hasVariants} hint={hasVariants ? "Locked because this product already has variants, so SKUs stay in step." : "For example NRV-HAT, used to make SKUs."} />
       </FieldGroup>

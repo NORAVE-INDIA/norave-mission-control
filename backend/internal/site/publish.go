@@ -87,6 +87,12 @@ func (s *Service) Publish(ctx context.Context, actor Actor, in PublishInput) (*V
 		if err := designAllowed(actor, live, map[string]any{"design": designOf(draft.payload)}); err != nil {
 			return err
 		}
+		if err := seasonAllowed(actor, live, map[string]any{"season": seasonOf(draft.payload)}); err != nil {
+			return err
+		}
+		if err := womenAllowed(actor, live, map[string]any{"women": draft.payload["women"]}); err != nil {
+			return err
+		}
 		if hasPub {
 			flatPub, err := tx.flat(ctx, pub)
 			if err != nil {
@@ -133,7 +139,14 @@ func (s *Service) Publish(ctx context.Context, actor Actor, in PublishInput) (*V
 		if note != "" {
 			after2["note"] = note
 		}
-		return record(ctx, q, actor, audit.ActionSitePublished, "home", nil, after2)
+		before2 := map[string]any{}
+		if was, now := seasonMoved(live, draft.payload); was != nil {
+			before2["season"], after2["season"] = was, now // who turned a season on, and from what
+		}
+		if was, now := womenMoved(live, draft.payload); was != nil {
+			before2["women"], after2["women"] = was, now // who opened or closed the women's side
+		}
+		return record(ctx, q, actor, audit.ActionSitePublished, "home", before2, after2)
 	})
 	if err != nil {
 		return nil, err
@@ -462,6 +475,27 @@ func restoredPayload(base, home, old map[string]any) map[string]any {
 		if v, ok := old[k]; ok {
 			out[k] = v
 		}
+	}
+	// A version from before the women's side keeps today's front page of hers.
+	if p, ok := old["pages"].(map[string]any); ok && p["women"] == nil {
+		p = maps.Clone(p)
+		p["women"] = pagesMap(pagesOf(base))["women"]
+		out["pages"] = p
+	}
+	if o, ok := old["season"].(map[string]any); ok {
+		s := seasonOf(base) // only the words come back, never a look or its dates
+		was := seasonOf(old)
+		s.Words = was.Words
+		if _, ok := o["words_women"]; ok { // a version from before her lights keeps her words of today
+			s.WordsWomen = was.WordsWomen
+		}
+		out["season"] = s
+	}
+	if _, ok := old["women"]; ok {
+		w, was := womenOf(old), womenOf(base) // her menu and words come back; who sees her side never moves
+		w.State, w.Wall = was.State, was.Wall
+		v, _ := checkWomen(w)
+		out["women"] = v
 	}
 	// A version from before the new store's highlight keeps today's, as a version from before the greys keeps those.
 	if t, ok := out["theme"].(map[string]any); ok {

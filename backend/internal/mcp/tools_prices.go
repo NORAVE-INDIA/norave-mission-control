@@ -265,6 +265,12 @@ func discountWords(d map[string]any) string {
 	if id, _ := d["for_customer_id"].(string); id != "" {
 		words += ", kept for one shopper"
 	}
+	if first, _ := d["first_order_only"].(bool); first {
+		words += ", first order only"
+	}
+	if shown, _ := d["offered"].(bool); shown {
+		words += ", shown in the store's bag"
+	}
 	return words
 }
 
@@ -293,10 +299,10 @@ func eachWords(targets []any) string {
 
 var saveDiscountCard = Card{
 	Name: "save_discount", Title: "Make or change a discount code", Part: "Catalog", Kind: Confirm, Perm: auth.PermPriceChange,
-	Does:    "Makes a new redeem code, or changes one: percent or rupees off, every product or chosen ones or its own saving on each product, minimum order, uses, dates, first order only, or kept for one shopper.",
+	Does:    "Makes a new redeem code, or changes one: percent or rupees off, what it covers, minimum order, uses, dates, first order only, shown in the store's bag, or kept for one shopper.",
 	When:    "For a change, read the code with get_discounts id first and send it back whole with its version and the change made. set_discount_active switches a code on or off.",
 	Returns: "the code as saved.",
-	Rules:   "discount takes the fields get_discounts returns: code, kind (percent or flat, flat in whole rupees), value, applies_to (all, chosen, or each: every target with its own kind and value, flat being rupees off each piece), targets, min_order_rupees, max_uses, max_per_person, starts_at, ends_at, first_order_only, creator, note, version, and for_customer_id: a shopper's id from get_discounts shoppers_for keeps a single code for them alone (the store takes it only from their account), empty gives it to everyone, left out keeps it as it is. The shopper gets an email the first time a code is kept for them while it is on; the answer's emailed_to or email_problem says whether it went, so tell the person. A code a campaign carries is never kept for one shopper, nor is a batch.",
+	Rules:   "discount takes the fields get_discounts returns: code, kind (percent or flat, whole rupees), value, applies_to (all, chosen, or each: every target with its own kind and value), targets, min_order_rupees, max_uses, max_per_person, starts_at, ends_at, first_order_only, offered, creator, note, version, for_customer_id. offered true shows a single code in the bag to every shopper who can use it; for new shoppers also set first_order_only. An order takes one code; the bag names the one that saves most. for_customer_id, from get_discounts shoppers_for, keeps a single code for one shopper's account; empty gives it to everyone; both fields left out stay as they are. The shopper is emailed the first time; emailed_to or email_problem says whether it went, so tell the person. A code a campaign carries is never kept for one shopper, nor is a batch.",
 	Next:    "Say the code and when shoppers can use it.",
 	Screen:  "Discounts, New code, or open the code and Save.",
 	Input: object([]string{"discount"}, map[string]any{

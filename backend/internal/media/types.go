@@ -86,6 +86,8 @@ type VariantInfo struct {
 	Height int    `json:"height"`
 	Key    string `json:"key"`
 	Bytes  int    `json:"bytes"`
+	// Effort is process.WebPEffort when the file was made; missing on files from before 27 Dec 2026.
+	Effort int `json:"effort,omitempty"`
 }
 
 // VariantView is a variant as the API shows it.

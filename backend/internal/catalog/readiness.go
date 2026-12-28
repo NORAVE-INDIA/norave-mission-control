@@ -129,6 +129,14 @@ var readinessChecks = []readinessCheck{
 		func(p *Product, _ []Variant) bool { return p.UsesSize && p.SizeChartID == nil }},
 }
 
+// soonPrice is what NO_PRICE says while a piece is on Notify me.
+const soonPrice = "No price yet. The store says Coming soon in its place."
+
+// waitsForSale tells whether a check asks for something only a sale needs: the price, and the tax and legal facts. A
+// piece on Notify me cannot be bought, so these remind and never block. Selling it asks for all of them again: here
+// when its state changes, in OpenBatch, and for the price in the database (products_active_guard).
+func waitsForSale(c readinessCheck) bool { return c.code == "NO_PRICE" || c.section == sectionTax }
+
 // Readiness lists what a product still needs, in the order of readinessChecks.
 func Readiness(p *Product) []ReadinessItem {
 	active := make([]Variant, 0, len(p.Variants))
@@ -139,9 +147,17 @@ func Readiness(p *Product) []ReadinessItem {
 	}
 	out := []ReadinessItem{}
 	for _, c := range readinessChecks {
-		if c.missing(p, active) {
-			out = append(out, ReadinessItem{Code: c.code, Message: c.message, Section: c.section, Level: c.level})
+		if !c.missing(p, active) {
+			continue
 		}
+		it := ReadinessItem{Code: c.code, Message: c.message, Section: c.section, Level: c.level}
+		if p.SellState == SellNotify && waitsForSale(c) {
+			it.Level = levelWarning
+			if c.code == "NO_PRICE" {
+				it.Message = soonPrice
+			}
+		}
+		out = append(out, it)
 	}
 	return out
 }

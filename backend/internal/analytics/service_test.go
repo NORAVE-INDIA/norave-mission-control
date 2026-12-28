@@ -58,3 +58,12 @@ func TestFunnelRangeLimit(t *testing.T) {
 		t.Fatalf("187 days should be refused: %v", err)
 	}
 }
+
+func TestListRefusesAnUnknownDeed(t *testing.T) {
+	s := &Service{now: time.Now}
+	_, err := s.List(context.Background(), Filter{Did: "sang"})
+	var p *httpapi.Problem
+	if !errors.As(err, &p) || p.Fields["did"] == "" {
+		t.Fatalf("an unknown deed should be refused: %v", err)
+	}
+}

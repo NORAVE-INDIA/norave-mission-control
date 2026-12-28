@@ -13,7 +13,7 @@ export const MENU_LIMITS = { links: 6, label: 24 } as const;
 export type MenuValues = FooterLinkValue[];
 export type MenuErrors = Record<string, string>;
 
-export function toMenuForm(site: Site): MenuValues {
+export function toMenuForm(site: Pick<Site, "nav">): MenuValues {
   return site.nav.map((l) => ({ key: newKey(), label: l.label, href: l.href, on: l.on }));
 }
 

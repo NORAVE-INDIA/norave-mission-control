@@ -16,7 +16,8 @@ import (
 )
 
 // The trending rail (S6b): starred products hang on a rail on the store's home page. Starring is live at once,
-// like stock, so every change queues the store call in the same transaction.
+// like stock, so every change queues the store call in the same transaction. Men and Women each have their own
+// rail (H4): its products, order, words and switch.
 
 const (
 	// MaxTrending is how many products the rail holds.
@@ -33,6 +34,8 @@ type TrendingItem struct {
 	Status        string    `json:"status"`
 	ImageURL      *string   `json:"image_url"`
 	OnStore       bool      `json:"on_store"` // live with a size on sale, so the rail shows it
+	MadeFor       string    `json:"made_for"`
+	WrongSide     bool      `json:"wrong_side"` // made for the other side since it was starred, so the store leaves it out
 	StarredByName string    `json:"starred_by_name"`
 	StarredAt     time.Time `json:"starred_at"`
 }
@@ -50,6 +53,7 @@ type TrendingRail struct {
 // Trending is the whole Trending page: the rail's settings, the hanging rail's starred products and the
 // clothing rail's own products.
 type Trending struct {
+	Side     string         `json:"side"`
 	Rail     TrendingRail   `json:"rail"`
 	Items    []TrendingItem `json:"items"`
 	Clothing []ClothingItem `json:"clothing"`
@@ -65,17 +69,18 @@ type RailInput struct {
 	Style string `json:"style" validate:"max=20"`
 }
 
-// Trending reads the starred products in rail order and the rail's settings.
-func (s *Service) Trending(ctx context.Context) (Trending, error) {
-	rail, err := s.q.GetTrendingRail(ctx)
+// Trending reads one side's starred products in rail order and its rail's settings.
+func (s *Service) Trending(ctx context.Context, side string) (Trending, error) {
+	rail, err := s.q.GetTrendingRail(ctx, side)
 	if err != nil {
 		return Trending{}, fmt.Errorf("read trending rail: %w", err)
 	}
-	rows, err := s.q.ListTrending(ctx)
+	rows, err := s.q.ListTrending(ctx, side)
 	if err != nil {
 		return Trending{}, fmt.Errorf("list trending: %w", err)
 	}
 	out := Trending{
+		Side:  side,
 		Rail:  TrendingRail{Enabled: rail.Enabled, Eyebrow: rail.Eyebrow, Heading: rail.Heading, Style: rail.Style, UpdatedByName: deref(rail.UpdatedByName), UpdatedAt: rail.UpdatedAt.UTC()},
 		Items: make([]TrendingItem, 0, len(rows)),
 		Max:   MaxTrending,
@@ -83,7 +88,8 @@ func (s *Service) Trending(ctx context.Context) (Trending, error) {
 	for _, r := range rows {
 		out.Items = append(out.Items, TrendingItem{
 			ProductID: r.ProductID, Name: r.Name, Slug: r.Slug, Status: r.Status, ImageURL: s.imageURLPtr(r.ImageVariants, 320),
-			OnStore: r.OnStore, StarredByName: r.StarredByName, StarredAt: r.StarredAt.UTC(),
+			OnStore: r.OnStore && FitsSide(r.MadeFor, side), StarredByName: r.StarredByName, StarredAt: r.StarredAt.UTC(),
+			MadeFor: r.MadeFor, WrongSide: !FitsSide(r.MadeFor, side),
 		})
 	}
 	if out.Clothing, err = s.clothingItems(ctx); err != nil {
@@ -104,7 +110,7 @@ func railFull() error {
 }
 
 // Star hangs a product at the end of the rail. Starring a product that is already starred changes nothing.
-func (s *Service) Star(ctx context.Context, actor Actor, productID string) error {
+func (s *Service) Star(ctx context.Context, actor Actor, side, productID string) error {
 	var oid, name string
 	err := s.inTx(ctx, func(q *dbq.Queries) error {
 		p, err := lockProduct(ctx, q, productID)
@@ -112,10 +118,13 @@ func (s *Service) Star(ctx context.Context, actor Actor, productID string) error
 			return err
 		}
 		name = p.Name
+		if err := starSide(side, p); err != nil {
+			return err
+		}
 		if err := q.LockTrending(ctx); err != nil {
 			return err
 		}
-		ids, err := q.TrendingProductIDs(ctx)
+		ids, err := q.TrendingProductIDs(ctx, side)
 		if err != nil {
 			return err
 		}
@@ -132,20 +141,20 @@ func (s *Service) Star(ctx context.Context, actor Actor, productID string) error
 			by = &actor.ID
 		}
 		if err := q.InsertTrending(ctx, dbq.InsertTrendingParams{
-			ProductID: productID, Position: int32(len(ids)), StarredBy: by, StarredByName: actor.Name, //nolint:gosec // at most 12
+			Side: side, ProductID: productID, Position: int32(len(ids)), StarredBy: by, StarredByName: actor.Name, //nolint:gosec // at most 12
 		}); err != nil {
 			return err
 		}
 		if oid, err = enqueueTrending(ctx, q, actor); err != nil {
 			return err
 		}
-		return record(ctx, q, actor, audit.ActionTrendingStarred, audit.EntityProduct, productID, nil, map[string]any{"name": p.Name, "position": len(ids) + 1})
+		return record(ctx, q, actor, audit.ActionTrendingStarred, audit.EntityProduct, productID, nil, map[string]any{"name": p.Name, "side": side, "position": len(ids) + 1})
 	})
 	if err != nil {
 		return err
 	}
 	if oid != "" {
-		slog.InfoContext(ctx, fmt.Sprintf("%s starred for the trending rail by %s", name, actor.Name))
+		slog.InfoContext(ctx, fmt.Sprintf("%s starred for the %s trending rail by %s", name, side, actor.Name))
 		s.dispatch(ctx, []string{oid})
 	}
 	return nil
@@ -153,7 +162,7 @@ func (s *Service) Star(ctx context.Context, actor Actor, productID string) error
 
 // StarMany hangs products at the end of the rail, in the order given, the way Star does one. Products already
 // starred are skipped. All or none: a full rail refuses the whole request.
-func (s *Service) StarMany(ctx context.Context, actor Actor, productIDs []string) error {
+func (s *Service) StarMany(ctx context.Context, actor Actor, side string, productIDs []string) error {
 	if len(productIDs) == 0 || len(productIDs) > MaxTrending {
 		return fieldProblem("ids", fmt.Sprintf("Choose 1 to %d products.", MaxTrending))
 	}
@@ -171,9 +180,16 @@ func (s *Service) StarMany(ctx context.Context, actor Actor, productIDs []string
 		byID := make(map[string]string, len(wanted))
 		sorted := append([]string(nil), wanted...)
 		sort.Strings(sorted)
+		starred, err := q.TrendingProductIDs(ctx, side)
+		if err != nil {
+			return err
+		}
 		for _, id := range sorted {
 			p, err := lockProduct(ctx, q, id)
 			if err != nil {
+				return err
+			}
+			if err := starSide(side, p); err != nil && !contains(starred, id) {
 				return err
 			}
 			byID[id] = p.Name
@@ -181,7 +197,7 @@ func (s *Service) StarMany(ctx context.Context, actor Actor, productIDs []string
 		if err := q.LockTrending(ctx); err != nil {
 			return err
 		}
-		ids, err := q.TrendingProductIDs(ctx)
+		ids, err := q.TrendingProductIDs(ctx, side)
 		if err != nil {
 			return err
 		}
@@ -198,13 +214,13 @@ func (s *Service) StarMany(ctx context.Context, actor Actor, productIDs []string
 				return railFull()
 			}
 			if err := q.InsertTrending(ctx, dbq.InsertTrendingParams{
-				ProductID: id, Position: int32(len(ids)), StarredBy: by, StarredByName: actor.Name, //nolint:gosec // at most 12
+				Side: side, ProductID: id, Position: int32(len(ids)), StarredBy: by, StarredByName: actor.Name, //nolint:gosec // at most 12
 			}); err != nil {
 				return err
 			}
 			ids = append(ids, id)
 			names = append(names, name)
-			if err := record(ctx, q, actor, audit.ActionTrendingStarred, audit.EntityProduct, id, nil, map[string]any{"name": name, "position": len(ids)}); err != nil {
+			if err := record(ctx, q, actor, audit.ActionTrendingStarred, audit.EntityProduct, id, nil, map[string]any{"name": name, "side": side, "position": len(ids)}); err != nil {
 				return err
 			}
 		}
@@ -218,14 +234,14 @@ func (s *Service) StarMany(ctx context.Context, actor Actor, productIDs []string
 		return err
 	}
 	if oid != "" {
-		slog.InfoContext(ctx, fmt.Sprintf("%s starred for the trending rail by %s", strings.Join(names, ", "), actor.Name))
+		slog.InfoContext(ctx, fmt.Sprintf("%s starred for the %s trending rail by %s", strings.Join(names, ", "), side, actor.Name))
 		s.dispatch(ctx, []string{oid})
 	}
 	return nil
 }
 
 // Unstar takes a product off the rail and closes the gap. Unstarring a product that is not starred changes nothing.
-func (s *Service) Unstar(ctx context.Context, actor Actor, productID string) error {
+func (s *Service) Unstar(ctx context.Context, actor Actor, side, productID string) error {
 	if !auth.IsUUID(productID) {
 		return notFound("product")
 	}
@@ -234,15 +250,15 @@ func (s *Service) Unstar(ctx context.Context, actor Actor, productID string) err
 		if err := q.LockTrending(ctx); err != nil {
 			return err
 		}
-		n, err := q.DeleteTrending(ctx, productID)
+		n, err := q.DeleteTrending(ctx, dbq.DeleteTrendingParams{Side: side, ProductID: productID})
 		if err != nil || n == 0 {
 			return err
 		}
-		ids, err := q.TrendingProductIDs(ctx)
+		ids, err := q.TrendingProductIDs(ctx, side)
 		if err != nil {
 			return err
 		}
-		if err := setTrendingOrder(ctx, q, ids); err != nil {
+		if err := setTrendingOrder(ctx, q, side, ids); err != nil {
 			return err
 		}
 		np, err := q.ProductNameSlug(ctx, productID)
@@ -253,13 +269,13 @@ func (s *Service) Unstar(ctx context.Context, actor Actor, productID string) err
 		if oid, err = enqueueTrending(ctx, q, actor); err != nil {
 			return err
 		}
-		return record(ctx, q, actor, audit.ActionTrendingUnstarred, audit.EntityProduct, productID, map[string]any{"name": np.Name}, nil)
+		return record(ctx, q, actor, audit.ActionTrendingUnstarred, audit.EntityProduct, productID, map[string]any{"name": np.Name, "side": side}, nil)
 	})
 	if err != nil {
 		return err
 	}
 	if oid != "" {
-		slog.InfoContext(ctx, fmt.Sprintf("%s taken off the trending rail by %s", name, actor.Name))
+		slog.InfoContext(ctx, fmt.Sprintf("%s taken off the %s trending rail by %s", name, side, actor.Name))
 		s.dispatch(ctx, []string{oid})
 	}
 	return nil
@@ -267,9 +283,9 @@ func (s *Service) Unstar(ctx context.Context, actor Actor, productID string) err
 
 // setTrendingOrder writes the positions in the given order. The position key is checked at commit, so a swap
 // in between is fine.
-func setTrendingOrder(ctx context.Context, q *dbq.Queries, ids []string) error {
+func setTrendingOrder(ctx context.Context, q *dbq.Queries, side string, ids []string) error {
 	for i, id := range ids {
-		if err := q.SetTrendingPosition(ctx, dbq.SetTrendingPositionParams{ProductID: id, Position: int32(i)}); err != nil { //nolint:gosec // at most 12
+		if err := q.SetTrendingPosition(ctx, dbq.SetTrendingPositionParams{Side: side, ProductID: id, Position: int32(i)}); err != nil { //nolint:gosec // at most 12
 			return err
 		}
 	}
@@ -277,32 +293,32 @@ func setTrendingOrder(ctx context.Context, q *dbq.Queries, ids []string) error {
 }
 
 // ReorderTrending puts the starred products in the given order. The list must hold exactly the starred ones.
-func (s *Service) ReorderTrending(ctx context.Context, actor Actor, ids []string) error {
+func (s *Service) ReorderTrending(ctx context.Context, actor Actor, side string, ids []string) error {
 	var oid string
 	err := s.inTx(ctx, func(q *dbq.Queries) error {
 		if err := q.LockTrending(ctx); err != nil {
 			return err
 		}
-		current, err := q.TrendingProductIDs(ctx)
+		current, err := q.TrendingProductIDs(ctx, side)
 		if err != nil {
 			return err
 		}
 		if !sameSet(current, ids) {
 			return problem(http.StatusConflict, "STALE_ORDER", "The list changed. Reload and try again.")
 		}
-		if err := setTrendingOrder(ctx, q, ids); err != nil {
+		if err := setTrendingOrder(ctx, q, side, ids); err != nil {
 			return err
 		}
 		if oid, err = enqueueTrending(ctx, q, actor); err != nil {
 			return err
 		}
 		return record(ctx, q, actor, audit.ActionTrendingReordered, audit.EntityTrending, "rail",
-			map[string]any{"name": "Trending rail", "order": current}, map[string]any{"name": "Trending rail", "order": ids})
+			map[string]any{"name": railName(side), "side": side, "order": current}, map[string]any{"name": railName(side), "side": side, "order": ids})
 	})
 	if err != nil {
 		return err
 	}
-	slog.InfoContext(ctx, "Trending rail reordered by "+actor.Name)
+	slog.InfoContext(ctx, railName(side)+" reordered by "+actor.Name)
 	s.dispatch(ctx, []string{oid})
 	return nil
 }
@@ -331,14 +347,17 @@ func cleanRail(in RailInput) (RailInput, error) {
 }
 
 // SaveRail switches the rail on or off and saves its words.
-func (s *Service) SaveRail(ctx context.Context, actor Actor, in RailInput) (TrendingRail, error) {
+func (s *Service) SaveRail(ctx context.Context, actor Actor, side string, in RailInput) (TrendingRail, error) {
 	in, err := cleanRail(in)
 	if err != nil {
 		return TrendingRail{}, err
 	}
+	if side == SideWomen {
+		in.Style = "" // the clothing rail is his, so her rail keeps its one look
+	}
 	var oid string
 	err = s.inTx(ctx, func(q *dbq.Queries) error {
-		before, err := q.GetTrendingRail(ctx)
+		before, err := q.GetTrendingRail(ctx, side)
 		if err != nil {
 			return err
 		}
@@ -349,7 +368,7 @@ func (s *Service) SaveRail(ctx context.Context, actor Actor, in RailInput) (Tren
 			return nil
 		}
 		if err := q.UpdateTrendingRail(ctx, dbq.UpdateTrendingRailParams{
-			Enabled: in.Enabled, Eyebrow: in.Eyebrow, Heading: in.Heading, Style: in.Style, UpdatedByName: &actor.Name,
+			Side: side, Enabled: in.Enabled, Eyebrow: in.Eyebrow, Heading: in.Heading, Style: in.Style, UpdatedByName: &actor.Name,
 		}); err != nil {
 			return err
 		}
@@ -357,8 +376,8 @@ func (s *Service) SaveRail(ctx context.Context, actor Actor, in RailInput) (Tren
 			return err
 		}
 		return record(ctx, q, actor, audit.ActionTrendingRailSaved, audit.EntityTrending, "rail",
-			map[string]any{"name": "Trending rail", "enabled": before.Enabled, "eyebrow": before.Eyebrow, "heading": before.Heading, "style": before.Style},
-			map[string]any{"name": "Trending rail", "enabled": in.Enabled, "eyebrow": in.Eyebrow, "heading": in.Heading, "style": in.Style})
+			map[string]any{"name": railName(side), "side": side, "enabled": before.Enabled, "eyebrow": before.Eyebrow, "heading": before.Heading, "style": before.Style},
+			map[string]any{"name": railName(side), "side": side, "enabled": in.Enabled, "eyebrow": in.Eyebrow, "heading": in.Heading, "style": in.Style})
 	})
 	if err != nil {
 		return TrendingRail{}, err
@@ -368,9 +387,9 @@ func (s *Service) SaveRail(ctx context.Context, actor Actor, in RailInput) (Tren
 		if in.Enabled {
 			state = "on"
 		}
-		slog.InfoContext(ctx, fmt.Sprintf("Trending rail saved by %s, switched %s, %s style", actor.Name, state, in.Style))
+		slog.InfoContext(ctx, fmt.Sprintf("%s saved by %s, switched %s, %s style", railName(side), actor.Name, state, in.Style))
 		s.dispatch(ctx, []string{oid})
 	}
-	t, err := s.Trending(ctx)
+	t, err := s.Trending(ctx, side)
 	return t.Rail, err
 }

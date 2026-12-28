@@ -171,6 +171,27 @@ var orderEmailKinds = []emailKind{
 		Details: []emailDetail{orderNumberDetail, customerNameDetail, ticketNumberDetail, {Name: "outcome", Label: "Outcome", Sample: "A new belt was sent and arrived on 9 Dec 2026.", Max: 500, Required: true}},
 	},
 	{
+		Key: "order_question_opened", Title: "Question received email",
+		When:    "Sent at once when someone asks a question on the contact page. It never repeats what they typed, because anyone can type anyone's email. The store sets the first paragraph as the email's title.",
+		Subject: "We have your question, ticket {ticket_number}",
+		Body:    "We have your question.\n\nThank you for writing to us. We reply within 48 hours, to this email.",
+		Details: []emailDetail{ticketNumberDetail},
+	},
+	{
+		Key: "order_question_reply", Title: "Question reply email",
+		When:    "Sent when the team replies to a question in Complaints. An answer to it goes to the customer care email. The store sets the first paragraph as the email's title.",
+		Subject: "A reply to your question, ticket {ticket_number}",
+		Body:    "Our reply.\n\n{reply}\n\nTo write back, reply to this email.",
+		Details: []emailDetail{customerNameDetail, ticketNumberDetail, {Name: "reply", Label: "The reply", Sample: "Yes, the belt comes in brown from February.", Max: 2000, Required: true}},
+	},
+	{
+		Key: "order_question_closed", Title: "Question closed email",
+		When:    "Sent when the team closes a question with its outcome. The store sets the first paragraph as the email's title.",
+		Subject: "Your question {ticket_number} is closed",
+		Body:    "Your question is closed.\n\n{outcome}\n\nIf you need anything more, reply to this email.",
+		Details: []emailDetail{customerNameDetail, ticketNumberDetail, {Name: "outcome", Label: "Outcome", Sample: "We answered by email on 9 Dec 2026.", Max: 500, Required: true}},
+	},
+	{
 		Key: "order_return_asked", Title: "Return or exchange received email",
 		When:    "Sent at once when a shopper asks to return or exchange pieces of a delivered order: the request number and when the team replies. The store sets the first paragraph as the email's title.",
 		Subject: "We have your request for order {order_number}",

@@ -36,7 +36,7 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		q := r.URL.Query()
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
-		out, err := s.List(ctx, Filter{From: q.Get("from"), To: q.Get("to"), Source: q.Get("source"), Device: q.Get("device"), Page: page, Size: size})
+		out, err := s.List(ctx, Filter{From: q.Get("from"), To: q.Get("to"), Source: q.Get("source"), Device: q.Get("device"), Did: q.Get("did"), Page: page, Size: size})
 		reply(w, r, out, err)
 	})
 	view.Get("/analytics/visits/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -96,6 +96,13 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
 		out, err := s.Heat(ctx, q.Get("from"), q.Get("to"))
+		reply(w, r, out, err)
+	})
+	// What the season did (W6): each look's days beside the days before it.
+	view.Get("/analytics/season", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		out, err := s.Season(ctx)
 		reply(w, r, out, err)
 	})
 	// What people typed into Google before they saw the store (R8b), from Mission Control's own copy.

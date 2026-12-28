@@ -1,4 +1,4 @@
-import { Tickets, UserCheck, Users } from "lucide-react";
+import { Sparkles, Tickets, UserCheck, Users } from "lucide-react";
 
 import type { Answer } from "@/components/shared/question-steps";
 import { formatPaise } from "@/lib/money";
@@ -6,12 +6,28 @@ import { formatPaise } from "@/lib/money";
 import type { CodePerson, CodeTarget, DiscountCode, DiscountInput } from "../api/discounts";
 
 /** Who a code is for: the first question of New code and the top of the product board, worded once for both. */
-export type Who = "anyone" | "one" | "batch";
+export type Who = "new" | "anyone" | "one" | "batch";
 export const WHOS: readonly Answer<Who>[] = [
-  { value: "anyone", label: "Anyone", hint: "One code everyone can use, like WELCOME10. Good for posts and stories.", icon: Users },
+  { value: "new", label: "New shoppers", hint: "Only on someone's first order, like WELCOME10.", icon: Sparkles },
+  { value: "anyone", label: "Everyone", hint: "One code every shopper can use, new or not. Good for posts and stories.", icon: Users },
   { value: "one", label: "One shopper", hint: "Only the shopper you choose can use it, signed in to their account. We email them the code.", icon: UserCheck },
   { value: "batch", label: "Many people, one code each", hint: "Many codes that work once each, to give one to each person.", icon: Tickets },
 ];
+
+/** Who a made code is for. */
+export const whoOf = (c: DiscountCode | null): Who => (c?.batch_size ? "batch" : c?.for_person ? "one" : c?.first_order_only ? "new" : "anyone");
+
+/**
+ * What picking who a code is for sets. A code for new shoppers shows in the bag unless it is switched off there: they
+ * have never heard of it. A batch works once each; leaving one takes that limit off.
+ */
+export function whoPatch(to: Who, from: Who): Partial<Draft> {
+  const patch: Partial<Draft> = { for_person: null, batch_size: null, first_order_only: to === "new", offered: to === "new" };
+  if (to === "batch") return { ...patch, batch_size: 50, max_uses: 1 };
+  if (to === "new") patch.max_per_person = 1;
+  if (from === "batch") patch.max_uses = null;
+  return patch;
+}
 
 /** Whole rupees as ₹1,500. */
 export const rupees = (n: number) => formatPaise(n * 100);
@@ -26,7 +42,7 @@ export type Draft = Omit<DiscountInput, "targets" | "version" | "batch_size" | "
 
 export const BLANK: Draft = {
   code: "", kind: "percent", value: 10, applies_to: "all", targets: [], min_order_rupees: 0, max_uses: null, max_per_person: 1,
-  starts_at: null, ends_at: null, first_order_only: false, creator: "", note: "", batch_size: null, for_person: null,
+  starts_at: null, ends_at: null, first_order_only: false, offered: false, creator: "", note: "", batch_size: null, for_person: null,
 };
 
 export function draftOf(c: DiscountCode | null): Draft {
@@ -34,7 +50,7 @@ export function draftOf(c: DiscountCode | null): Draft {
   return {
     code: c.code, kind: c.kind, value: c.value, applies_to: c.applies_to, targets: c.targets, min_order_rupees: c.min_order_rupees,
     max_uses: c.max_uses, max_per_person: c.max_per_person, starts_at: c.starts_at, ends_at: c.ends_at,
-    first_order_only: c.first_order_only, creator: c.creator, note: c.note, batch_size: c.batch_size, for_person: c.for_person,
+    first_order_only: c.first_order_only, offered: c.offered, creator: c.creator, note: c.note, batch_size: c.batch_size, for_person: c.for_person,
   };
 }
 

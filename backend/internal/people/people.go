@@ -19,15 +19,17 @@ import (
 
 // ListRow is one product or collection with people on it.
 type ListRow struct {
-	Kind       string     `json:"kind"`
-	ID         string     `json:"id"`
-	Name       string     `json:"name"`
-	Slug       string     `json:"slug"`
-	People     int        `json:"people"`
-	Agreed     int        `json:"agreed"`
-	Today      int        `json:"today"`
-	Week       int        `json:"week"`
-	Untold     int        `json:"untold"`
+	Kind   string `json:"kind"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Slug   string `json:"slug"`
+	People int    `json:"people"`
+	Agreed int    `json:"agreed"`
+	Today  int    `json:"today"`
+	Week   int    `json:"week"`
+	Untold int    `json:"untold"`
+	// ByPhone is how many untold people left only a number while the piece can be bought now: no email reaches them (G5).
+	ByPhone    int        `json:"by_phone"`
 	LastToldAt *time.Time `json:"last_told_at"`
 }
 
@@ -414,7 +416,7 @@ func (s *Service) Get(ctx context.Context, actor Actor, sees Sees, id string) (P
 		list := make([]PersonTicket, 0, len(rows))
 		for _, t := range rows {
 			list = append(list, PersonTicket{ID: t.ID, Number: deref(t.Number), Topic: deref(t.Topic), State: deref(t.State),
-				OpenedAt: utcOf(t.OpenedAt), OrderNumber: deref(t.OrderNumber)})
+				OpenedAt: utcOf(t.OpenedAt), OrderNumber: t.OrderNumber})
 		}
 		out.Complaints = &list
 	}

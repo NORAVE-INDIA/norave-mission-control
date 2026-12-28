@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { withShownOrder } from "./rail-preview";
+import { withShownOrder } from "./shown-order";
 
 describe("withShownOrder", () => {
   it("moves the pieces on the rail and leaves the hidden ones in their places", () => {

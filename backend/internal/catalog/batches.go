@@ -245,7 +245,7 @@ func (s *Service) GetBatch(ctx context.Context, id string) (BatchDetail, error) 
 			HeldAt: n.HeldAt.UTC(), FreedAt: utc(n.FreedAt),
 		})
 	}
-	list, err := s.q.ProductListCount(ctx, &r.ProductID)
+	list, err := s.q.ProductListCount(ctx, r.ProductID)
 	if err != nil {
 		return BatchDetail{}, fmt.Errorf("read the product list: %w", err)
 	}
@@ -343,6 +343,16 @@ func (s *Service) OpenBatch(ctx context.Context, actor Actor, id string, version
 		}
 		if !s.now().Before(b.ClosesAt) {
 			return 0, nil, nil, unprocessable("CLOSING_DAY_PASSED", "closes_on", "The last day of reservations has passed. Change it first.")
+		}
+		// A piece may be on the store as Coming soon without a price or its legal facts. Taking money needs them all.
+		p, err := s.with(q).GetProduct(ctx, b.ProductID)
+		if err != nil {
+			return 0, nil, nil, err
+		}
+		p.SellState = SellPreorder
+		p.Readiness = Readiness(p)
+		if items, blocked := blockers(p); blocked {
+			return 0, nil, nil, &httpapi.Problem{Status: http.StatusUnprocessableEntity, Code: "NOT_READY", Message: "Finish the items below on the product before opening its batch.", Items: items}
 		}
 		n, err := q.OpenBatch(ctx, dbq.OpenBatchParams{ID: id, Version: b.Version})
 		if uniqueOn(err, "batches_one_open") {

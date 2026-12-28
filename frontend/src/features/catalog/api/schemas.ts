@@ -34,6 +34,8 @@ export const productSummarySchema = z.object({
   sell_state: z.string().default("notify"),
   /** Names of the categories it is in, as the team sees them now. */
   categories: z.array(z.string()).nullish(),
+  /** men, women or everyone: the sides of the store it is on. */
+  made_for: z.string().default("men"),
 });
 export type ProductSummary = z.infer<typeof productSummarySchema>;
 

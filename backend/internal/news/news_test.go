@@ -98,12 +98,12 @@ func status(err error) int {
 // Each role gets the BD-3 kinds of the screens it may open, and nothing it cannot act on or see.
 func TestEveryRoleGetsItsKinds(t *testing.T) {
 	want := map[string][]string{
-		auth.RoleOperations: {"return_asked", "ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "address_check", "pickup_failed", "return_arrived", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "list_joins", "po_late", "task_assigned", "campaign_live", "campaign_email_sent", "campaigns_held", "store_design"},
-		auth.RoleFinance:    {"ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "refund_made", "refund_failed", "amazon_difference", "gst_due", "settlement_mismatch", "po_late", "bis_expiry", "task_assigned", "store_design"},
-		auth.RoleEditor:     {"parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "task_assigned", "share_opened", "campaign_live", "campaign_email_sent", "campaigns_held", "store_design", "review_new", "live_no_category"},
-		auth.RoleViewer:     {"parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "task_assigned", "campaign_live", "campaign_email_sent", "campaigns_held", "store_design"},
+		auth.RoleOperations: {"return_asked", "ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "address_check", "pickup_failed", "return_arrived", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "list_joins", "po_late", "task_assigned", "campaign_live", "campaign_email_sent", "campaigns_held", "store_design", "season_look", "womens_side"},
+		auth.RoleFinance:    {"ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "refund_made", "refund_failed", "amazon_difference", "gst_due", "settlement_mismatch", "po_late", "bis_expiry", "task_assigned", "store_design", "season_look", "womens_side"},
+		auth.RoleEditor:     {"parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "task_assigned", "share_opened", "campaign_live", "campaign_email_sent", "campaigns_held", "store_design", "season_look", "womens_side", "review_new", "live_no_category"},
+		auth.RoleViewer:     {"parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "amazon_difference", "task_assigned", "campaign_live", "campaign_email_sent", "campaigns_held", "store_design", "season_look", "womens_side"},
 	}
-	bd3 := []string{"return_asked", "ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "refund_made", "refund_failed", "store_call_failed", "amazon_difference", "list_joins", "gst_due", "sign_in_locked", "people_forgotten", "code_nearly_used", "creator_code_used", "settlement_mismatch", "po_late", "bis_expiry", "task_assigned", "job_failed", "job_failed_quiet", "scheduler_stopped", "share_opened", "app_connected", "app_blocked", "campaign_live", "campaign_email_sent", "campaigns_held", "campaigns_stopped", "store_design", "address_check", "pickup_failed", "return_arrived", "review_new", "live_no_category"}
+	bd3 := []string{"season_stays", "return_asked", "ticket_clock", "parcel_problem", "parcel_long", "parcel_back", "stock_low", "batch_milestone", "batch_clock", "refund_made", "refund_failed", "store_call_failed", "amazon_difference", "list_joins", "gst_due", "sign_in_locked", "people_forgotten", "code_nearly_used", "creator_code_used", "settlement_mismatch", "po_late", "bis_expiry", "task_assigned", "job_failed", "job_failed_quiet", "scheduler_stopped", "share_opened", "app_connected", "app_blocked", "campaign_live", "campaign_email_sent", "campaigns_held", "campaigns_stopped", "store_design", "season_look", "womens_side", "address_check", "pickup_failed", "return_arrived", "review_new", "live_no_category", "waiting_by_phone"}
 	for role, kindsWanted := range want {
 		for _, name := range bd3 {
 			_, err := kindFor(name, role, false)
@@ -116,6 +116,10 @@ func TestEveryRoleGetsItsKinds(t *testing.T) {
 		if _, err := kindFor(name, auth.RoleOwner, false); err != nil {
 			t.Errorf("owner cannot get %s: %v", name, err)
 		}
+	}
+	// A look left on past its time is for the people who can take it down (W6).
+	if _, err := kindFor("season_stays", auth.RoleAdmin, false); err != nil {
+		t.Errorf("admin cannot get season_stays: %v", err)
 	}
 	// A locked sign in is for the people who manage the team (opening check 2, S14b).
 	if _, err := kindFor("sign_in_locked", auth.RoleAdmin, false); err != nil {
@@ -227,6 +231,38 @@ func TestStoreDesignLine(t *testing.T) {
 	}
 	if _, err := kindFor("store_design", auth.RoleAdmin, false); err != nil {
 		t.Errorf("admin cannot get store_design: %v", err)
+	}
+}
+
+// H2: the line names who sees the women's side and who published it.
+func TestWomensSideLine(t *testing.T) {
+	for _, c := range []struct{ state, who, want string }{
+		{"team", "Simran", "Team devices now see the women's side, published by Simran"},
+		{"everyone", "", "The women's side is open to everyone"},
+		{"off", "Harman", "The women's side is closed, published by Harman"},
+	} {
+		if got := womensSideLine(c.state, c.who); got != c.want {
+			t.Errorf("womensSideLine(%q, %q) = %q", c.state, c.who, got)
+		}
+	}
+}
+
+// W2: the line says what the season now does and who published it, in plain words.
+func TestSeasonLookLine(t *testing.T) {
+	for _, c := range []struct {
+		look      string
+		onlyDates bool
+		who, want string
+	}{
+		{"christmas", false, "Simran", "The Christmas look is switched on, published by Simran"},
+		{"new_year", false, "", "The New Year look is switched on"},
+		{"dates", false, "Harman", "The store's Christmas and New Year looks now follow their dates, published by Harman"},
+		{"dates", true, "Harman", "The season's dates moved, published by Harman"},
+		{"off", false, "Simran", "The season's look is off and the everyday store is back, published by Simran"},
+	} {
+		if got := seasonLookLine(c.look, c.onlyDates, c.who); got != c.want {
+			t.Errorf("seasonLookLine(%q, %v, %q) = %q", c.look, c.onlyDates, c.who, got)
+		}
 	}
 }
 

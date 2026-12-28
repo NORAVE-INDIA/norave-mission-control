@@ -91,7 +91,7 @@ func TestStarManyChecksTheCount(t *testing.T) {
 	}{{"none", nil}, {"more than the rail holds", many}} {
 		t.Run(tc.name, func(t *testing.T) {
 			// Refused before any database work, so an empty service is enough.
-			err := (&Service{}).StarMany(context.Background(), Actor{}, tc.ids)
+			err := (&Service{}).StarMany(context.Background(), Actor{}, SideMen, tc.ids)
 			var p *httpapi.Problem
 			if !errors.As(err, &p) || p.Fields["ids"] == "" {
 				t.Fatalf("want a message on ids, got %v", err)

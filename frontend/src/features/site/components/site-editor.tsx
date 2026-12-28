@@ -4,7 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BellRing, Contact, CreditCard, Gem, House, Mail, Megaphone, Menu, Palette, PanelBottom, Search, ShieldCheck, Signpost, Store, Type } from "lucide-react";
+import { BellRing, Contact, CreditCard, Gem, House, Mail, Megaphone, Menu, Palette, PanelBottom, Search, ShieldCheck, Signpost, Sparkles, Store, Type } from "lucide-react";
+import Link from "next/link";
 
 import { TitleIcon } from "@/components/shared/title-icon";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -52,18 +53,21 @@ import { PreviewButton } from "./preview-button";
 import { RedirectFields } from "./redirect-fields";
 import { ModeFields } from "./mode-fields";
 import { AppCard, FrameCard, StoreDesignCard } from "./new-store-cards";
+import { SeasonLightsCard, SeasonLookCard, SeasonWordsCard } from "./season-cards";
+import { SeasonResultCard } from "./season-result-card";
 import { SeoFields } from "./seo-fields";
 import { SiteBar } from "./site-bar";
 import { PartTrail, ReadinessList, SiteHub } from "./site-hub";
 import { TopPreview } from "./top-preview";
+import { WomenMenuCard, WomenSearchCard, WomensSideCard } from "./women-cards";
 
 /** Where each readiness code is fixed. */
-const CODE_FIELD: Record<string, string> = { NO_HEADLINE: "headline", NO_BODY: "body", NO_HERO: "hero", NO_EYEBROW: "eyebrow", FOOTER_LINK_MISSING: "footer", ANNOUNCEMENT_LINK_MISSING: "announcementHref", NAV_LINK_MISSING: "menu", NO_CARE_EMAIL: "contactEmail", NO_GRIEVANCE_OFFICER: "grievanceEmail", NO_GRIEVANCE_NAME: "grievanceName", STORE_NOT_OPEN: "modeState", REDIRECT_LINK_MISSING: "redirects", REDIRECT_HIDES_PAGE: "redirects" };
+const CODE_FIELD: Record<string, string> = { NO_HEADLINE: "headline", NO_BODY: "body", NO_HERO: "hero", NO_EYEBROW: "eyebrow", FOOTER_LINK_MISSING: "footer", ANNOUNCEMENT_LINK_MISSING: "announcementHref", NAV_LINK_MISSING: "menu", NO_CARE_EMAIL: "contactEmail", STORE_NOT_OPEN: "modeState", REDIRECT_LINK_MISSING: "redirects", REDIRECT_HIDES_PAGE: "redirects", SEASON_LEDGE_GONE: "season.ledge", SEASON_LEDGE_PHOTO: "season.ledge", SEASON_MIDNIGHT_GONE: "season.midnight.product", SEASON_MIDNIGHT_SOLD: "season.midnight.product" };
 
 /** Scrolls to and focuses the field a readiness item is fixed in, when its part is on screen; says whether it was. */
 function jumpTo(item: ReadinessItem): boolean {
   // A link in a text that leads nowhere is fixed in that text: the home body ("text") or the footer note.
-  const name = CODE_FIELD[item.code] ?? (item.section === "text" ? "body" : item.section);
+  const name = item.section === "women" ? (item.code === "NAV_LINK_MISSING" ? "women.nav" : "women") : CODE_FIELD[item.code] ?? (item.section === "text" ? "body" : item.section);
   const el = name === "hero" ? document.getElementById("site-hero") : document.querySelector<HTMLElement>(`[data-site-field="${name}"]`);
   el?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
   el?.focus({ preventScroll: true });
@@ -72,6 +76,9 @@ function jumpTo(item: ReadinessItem): boolean {
 
 /** Only these show before the first Save or Publish, so a half typed button is not nagged about. */
 const EARLY: (keyof Errors)[] = ["eyebrow", "headline", "body", "hero"];
+
+/** Brand messages that wait for the first Save: the person is still filling these in. */
+const LATER = ["Write the question", "Write the answer", "Write the headline shoppers see", "Set the ", "Give the link its text", "Use a page on this store"];
 
 /** The server's refusals for the footer, the announcement bar, the menu and the brand and contact details, kept by their full field names. */
 function splitFieldErrors(e: unknown): { footer: FooterErrors; announcement: AnnouncementErrors; notice: NoticeErrors; menu: MenuErrors; brand: BrandErrors; redirects: RedirectErrors; emails: Record<string, string> } {
@@ -90,7 +97,7 @@ function splitFieldErrors(e: unknown): { footer: FooterErrors; announcement: Ann
     else if (k === "nav" || k.startsWith("nav.")) menu[k] = String(v);
     else if (k.startsWith("redirects")) redirects[k] = String(v);
     else if (k.startsWith("emails")) emails[k] = String(v);
-    else if (k.startsWith("brand") || k.startsWith("contact") || k.startsWith("fonts") || k.startsWith("theme") || k.startsWith("seo") || k.startsWith("mode") || k.startsWith("design") || k.startsWith("frame") || k.startsWith("app")) brand[k] = String(v);
+    else if (k.startsWith("brand") || k.startsWith("contact") || k.startsWith("fonts") || k.startsWith("theme") || k.startsWith("seo") || k.startsWith("mode") || k.startsWith("design") || k.startsWith("frame") || k.startsWith("app") || k.startsWith("season") || k.startsWith("women")) brand[k] = String(v);
   }
   return { footer, announcement, notice, menu, brand, redirects, emails };
 }
@@ -178,8 +185,8 @@ export function SiteEditor({ site }: { site: Site }) {
   const shownMenu: MenuErrors = { ...(attempted ? liveMenu : liveMenu.nav ? { nav: liveMenu.nav } : {}), ...menuApi };
   const liveBrand = validateBrand(brand);
   // Before the first Save only a missing name, a line that is too long or a mistyped address shows; a half
-  // filled grievance officer is not nagged about.
-  const shownBrand: BrandErrors = { ...(attempted ? liveBrand : Object.fromEntries(Object.entries(liveBrand).filter(([, v]) => !v.startsWith("Add the grievance officer") && !v.startsWith("Write the headline shoppers see")))), ...brandApi };
+  // written question or a season date still to be set is not nagged about.
+  const shownBrand: BrandErrors = { ...(attempted ? liveBrand : Object.fromEntries(Object.entries(liveBrand).filter(([, v]) => !LATER.some((l) => v.startsWith(l))))), ...brandApi };
   const now = { form: values, footer, announcement: ann, notice: visitNote, notify: notifyWords, checkout: checkoutWords, menu, redirects, brand };
   const changed = dirty ? changedParts(now, base, emails.dirty) : new Set<SitePartId>();
   const show = (section: string) => part !== null && partOf(section) === part;
@@ -309,7 +316,7 @@ export function SiteEditor({ site }: { site: Site }) {
       return;
     }
     save.mutate(
-      { ...toDraftBody(values, base.revision), footer: toFooterBody(footer), announcement: toAnnouncementBody(ann), notice: toNoticeBody(visitNote), notify: toNotifyBody(notifyWords), checkout: toCheckoutBody(checkoutWords), nav: toMenuBody(menu), redirects: toRedirectBody(redirects), ...toBrandBody(brand, base.brand.design), ...emails.body() },
+      { ...toDraftBody(values, base.revision), footer: toFooterBody(footer), announcement: toAnnouncementBody(ann), notice: toNoticeBody(visitNote), notify: toNotifyBody(notifyWords), checkout: toCheckoutBody(checkoutWords), nav: toMenuBody(menu), redirects: toRedirectBody(redirects), ...toBrandBody(brand, base.brand), ...emails.body() },
       {
         onSuccess: (s) => {
           reset(s);
@@ -372,6 +379,10 @@ export function SiteEditor({ site }: { site: Site }) {
   usePublishParam(can("publish.run") && hasDraft && !dirty, () => setAsk("publish"));
   const publishReason = dirty ? "Save the draft first, then publish." : !hasDraft ? "There are no changes to publish." : null;
   const empty = !site.published_version && !hasDraft && sameForm(values, toForm({ ...site, home: {} }));
+
+  const preview = { canEdit, dirty, hasDraft, disabled: save.isPending, ensureSaved: () => new Promise<boolean>((done) => doSave(done)), onProblem: setProblem };
+  const season = { values: brand.season, errors: shownBrand, disabled: !canEdit || save.isPending, canEdit, onChange: (next: BrandValues["season"]) => changeBrand({ ...brand, season: next }) };
+  const women = { values: brand.women, errors: shownBrand, disabled: !canEdit || save.isPending, canEdit, defaults: site.defaults?.women, onChange: (next: BrandValues["women"]) => changeBrand({ ...brand, women: next }) };
 
   return (
     <>
@@ -526,7 +537,7 @@ export function SiteEditor({ site }: { site: Site }) {
                         <p className="mt-0.5 text-sm text-muted-foreground">How shoppers reach you, shown on the store&apos;s contact page at /contact.</p>
                       </header>
                       <div className="p-4 sm:p-5">
-                        <ContactFields values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} />
+                        <ContactFields defaults={site.defaults?.contact} canRestore={canEdit} values={brand} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={changeBrand} />
                       </div>
                     </section>
                   ) : null}
@@ -551,6 +562,20 @@ export function SiteEditor({ site }: { site: Site }) {
                         <GreyFields values={brand.theme} errors={shownBrand} disabled={!canEdit || save.isPending} onChange={(theme) => changeBrand({ ...brand, theme })} />
                       </div>
                     </section>
+                  ) : null}
+                  {show("women") ? <WomensSideCard {...women} pieces={site.women_pieces} preview={preview} /> : null}
+                  {show("women-menu") ? <WomenMenuCard {...women} /> : null}
+                  {show("women-search") ? <WomenSearchCard {...women} pattern={brand.seo.template} /> : null}
+                  {show("season") ? <SeasonLookCard {...season} preview={preview} /> : null}
+                  {show("season-result") ? <SeasonResultCard /> : null}
+                  {show("season-words") ? <SeasonWordsCard side="words" {...season} defaults={site.defaults?.season} /> : null}
+                  {show("season-words-women") ? <SeasonWordsCard side="words_women" {...season} defaults={site.defaults?.season_women} /> : null}
+                  {show("season-lights") ? <SeasonLightsCard {...season} /> : null}
+                  {part === "look" || part === "mode" ? (
+                    <Link href="/site?part=season" replace={dirty} scroll={false} className="inline-flex min-h-11 items-center gap-2 justify-self-start text-sm text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline sm:min-h-9">
+                      <Sparkles aria-hidden strokeWidth={1.5} className="size-4 text-muted-foreground" />
+                      The Christmas and New Year look is in Season
+                    </Link>
                   ) : null}
                   {show("emails") ? (
                     <section id="emails" aria-labelledby="emails-title" className="scroll-mt-20 border border-border bg-background">
@@ -614,7 +639,7 @@ export function SiteEditor({ site }: { site: Site }) {
         canPublish={can("publish.run")}
         problem={problem}
         publishReason={publishReason}
-        previewSlot={<PreviewButton canEdit={canEdit} dirty={dirty} hasDraft={hasDraft} disabled={save.isPending} ensureSaved={() => new Promise<boolean>((done) => doSave(done))} onProblem={setProblem} />}
+        previewSlot={<PreviewButton {...preview} />}
         onSave={() => doSave()}
         onDiscard={() => (dirty ? (setValues(base.form), setFooter(base.footer), setAnn(base.announcement), setVisitNote(base.notice), setNotifyWords(base.notify), setCheckoutWords(base.checkout), setMenu(base.menu), setRedirects(base.redirects), setBrand(base.brand), setApiErrors({}), setFooterApi({}), setAnnApi({}), setNoticeApi({}), setMenuApi({}), setRedirectsApi({}), setBrandApi({}), emails.discard(), setAttempted(false), setProblem(null)) : setAsk("discard"))}
         onPublish={() => setAsk("publish")}

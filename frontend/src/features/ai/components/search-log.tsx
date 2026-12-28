@@ -24,7 +24,7 @@ const SHOWING: Record<string, string> = {
   nothing: "Searches that found nothing",
   let_go: "Searches that let a wish go",
   closed: "Searches after a chip was closed",
-  rules: "Searches read by the store's rules",
+  rules: "Searches AI could not read",
 };
 
 /**
@@ -55,7 +55,7 @@ export function SearchLog() {
           <History aria-hidden strokeWidth={1.5} className="size-4 text-muted-foreground" />
           Searches shoppers sent
         </h2>
-        <p className="text-sm text-muted-foreground">How the store read each search of three words or more a shopper sent, typed or spoken. Closing a chip sends the search again, so it counts again. Kept for six months, never with a phone number, an email or who searched.</p>
+        <p className="text-sm text-muted-foreground">Every search a shopper sent, typed or spoken, and how the store read it. AI reads the ones of three words or more, the store reads the short ones itself and mends their spelling. Closing a chip sends the search again, so it counts again. Kept for six months, never with a phone number, an email or who searched.</p>
       </header>
       <DateRangeField value={range} onChange={(r) => go({ from: r.from, to: r.to })} />
       {log.error ? (

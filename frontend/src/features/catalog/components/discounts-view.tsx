@@ -17,7 +17,7 @@ import { errorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
 import { type DiscountCode, useDiscountCode, useDiscountCodes } from "../api/discounts";
-import { codeCovers, codeFor, codeGives, codeLimits, codeState, codeUses, mailWords } from "../lib/discount";
+import { codeCovers, codeGives, codeLimits, codeState, codeUses, codeWho, mailWords } from "../lib/discount";
 import { CreatorsView } from "./creators-view";
 import { DiscountSheet } from "./discount-sheet";
 
@@ -84,7 +84,7 @@ const COLUMNS: Column<DiscountCode>[] = [
     cell: (c) => (
       <span className="grid text-sm">
         <GivesTag code={c} />
-        {c.for_person ? <span className="text-xs text-muted-foreground">{codeFor(c)}</span> : null}
+        <span className="text-xs text-muted-foreground">{codeWho(c)}</span>
       </span>
     ),
   },
@@ -117,7 +117,7 @@ function CodeCard({ code, onOpen }: { code: DiscountCode; onOpen: () => void }) 
         <GivesTag code={code} />
         <span className="text-muted-foreground">{codeCovers(code)}</span>
       </span>
-      <span className="text-xs text-muted-foreground">{codeUses(code)}{code.creator ? `, ${code.creator}` : ""}{code.for_person ? `. ${codeFor(code)}` : ""}</span>
+      <span className="text-xs text-muted-foreground">{codeUses(code)}{code.creator ? `, ${code.creator}` : ""}. {codeWho(code)}</span>
     </button>
   );
 }
@@ -194,7 +194,7 @@ export function DiscountsView() {
     <>
       <PageHeader
         title="Discounts"
-        description="Codes shoppers type in the bag or arrive with in a link. A code is live as soon as it is saved, and stops the moment it is switched off."
+        description="Codes shoppers type, arrive with in a link, or are shown in the bag. An order takes one code, and the bag names the one that saves the most. A code is live as soon as it is saved."
         action={
           <div className="flex flex-wrap items-center gap-2">
             <MarkAllSeen tab="/discounts" />

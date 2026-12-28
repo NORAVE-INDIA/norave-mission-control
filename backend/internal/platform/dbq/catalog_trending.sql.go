@@ -59,11 +59,16 @@ func (q *Queries) DeleteClothingRail(ctx context.Context, productID string) (Del
 }
 
 const deleteTrending = `-- name: DeleteTrending :execrows
-DELETE FROM catalog.trending WHERE product_id = $1
+DELETE FROM catalog.trending WHERE side = $1 AND product_id = $2
 `
 
-func (q *Queries) DeleteTrending(ctx context.Context, productID string) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteTrending, productID)
+type DeleteTrendingParams struct {
+	Side      string `json:"side"`
+	ProductID string `json:"product_id"`
+}
+
+func (q *Queries) DeleteTrending(ctx context.Context, arg DeleteTrendingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteTrending, arg.Side, arg.ProductID)
 	if err != nil {
 		return 0, err
 	}
@@ -113,7 +118,7 @@ func (q *Queries) GetClothingRailPictures(ctx context.Context, productID string)
 }
 
 const getTrendingRail = `-- name: GetTrendingRail :one
-SELECT enabled, eyebrow, heading, style, updated_by_name, updated_at FROM catalog.trending_rail WHERE id
+SELECT enabled, eyebrow, heading, style, updated_by_name, updated_at FROM catalog.trending_rail WHERE side = $1
 `
 
 type GetTrendingRailRow struct {
@@ -125,8 +130,8 @@ type GetTrendingRailRow struct {
 	UpdatedAt     time.Time `json:"updated_at"`
 }
 
-func (q *Queries) GetTrendingRail(ctx context.Context) (GetTrendingRailRow, error) {
-	row := q.db.QueryRow(ctx, getTrendingRail)
+func (q *Queries) GetTrendingRail(ctx context.Context, side string) (GetTrendingRailRow, error) {
+	row := q.db.QueryRow(ctx, getTrendingRail, side)
 	var i GetTrendingRailRow
 	err := row.Scan(
 		&i.Enabled,
@@ -162,11 +167,12 @@ func (q *Queries) InsertClothingRail(ctx context.Context, arg InsertClothingRail
 }
 
 const insertTrending = `-- name: InsertTrending :exec
-INSERT INTO catalog.trending (product_id, position, starred_by, starred_by_name)
-VALUES ($1, $2, $3, $4)
+INSERT INTO catalog.trending (side, product_id, position, starred_by, starred_by_name)
+VALUES ($1, $2, $3, $4, $5)
 `
 
 type InsertTrendingParams struct {
+	Side          string  `json:"side"`
 	ProductID     string  `json:"product_id"`
 	Position      int32   `json:"position"`
 	StarredBy     *string `json:"starred_by"`
@@ -175,6 +181,7 @@ type InsertTrendingParams struct {
 
 func (q *Queries) InsertTrending(ctx context.Context, arg InsertTrendingParams) error {
 	_, err := q.db.Exec(ctx, insertTrending,
+		arg.Side,
 		arg.ProductID,
 		arg.Position,
 		arg.StarredBy,
@@ -263,13 +270,14 @@ func (q *Queries) ListClothingRail(ctx context.Context) ([]ListClothingRailRow, 
 }
 
 const listTrending = `-- name: ListTrending :many
-SELECT t.product_id, t.position, t.starred_by_name, t.starred_at, p.name, p.slug, p.status,
+SELECT t.product_id, t.position, t.starred_by_name, t.starred_at, p.name, p.slug, p.status, p.made_for,
        (SELECT a.variants FROM catalog.product_images i JOIN catalog.media_assets a ON a.id = i.asset_id
          WHERE i.product_id = p.id AND a.deleted_at IS NULL ORDER BY i.position LIMIT 1) AS image_variants,
        (p.status = 'active' AND p.deleted_at IS NULL
          AND EXISTS (SELECT 1 FROM catalog_public.variants_v2 v WHERE v.product_id = p.id))::boolean AS on_store
   FROM catalog.trending t
   JOIN catalog.products p ON p.id = t.product_id
+ WHERE t.side = $1
  ORDER BY t.position
 `
 
@@ -281,14 +289,15 @@ type ListTrendingRow struct {
 	Name          string    `json:"name"`
 	Slug          string    `json:"slug"`
 	Status        string    `json:"status"`
+	MadeFor       string    `json:"made_for"`
 	ImageVariants []byte    `json:"image_variants"`
 	OnStore       bool      `json:"on_store"`
 }
 
 // The starred products with what the Trending page shows: name, status, main photo and whether the store shows
 // it (live with a size on sale).
-func (q *Queries) ListTrending(ctx context.Context) ([]ListTrendingRow, error) {
-	rows, err := q.db.Query(ctx, listTrending)
+func (q *Queries) ListTrending(ctx context.Context, side string) ([]ListTrendingRow, error) {
+	rows, err := q.db.Query(ctx, listTrending, side)
 	if err != nil {
 		return nil, err
 	}
@@ -304,6 +313,7 @@ func (q *Queries) ListTrending(ctx context.Context) ([]ListTrendingRow, error) {
 			&i.Name,
 			&i.Slug,
 			&i.Status,
+			&i.MadeFor,
 			&i.ImageVariants,
 			&i.OnStore,
 		); err != nil {
@@ -334,7 +344,8 @@ const lockTrending = `-- name: LockTrending :exec
 SELECT pg_advisory_xact_lock(hashtext('catalog.trending'))
 `
 
-// The trending rail (S6b): starred products in rail order, and the rail's switch and words.
+// The trending rail (S6b): starred products in rail order, and the rail's switch and words. Each side of the store
+// (men, women) has its own (H4).
 // Serialises starring, unstarring and reordering.
 func (q *Queries) LockTrending(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockTrending)
@@ -380,31 +391,33 @@ type SetRailStyleParams struct {
 	UpdatedByName *string `json:"updated_by_name"`
 }
 
+// Only his rail has a second style, so only his row changes.
 func (q *Queries) SetRailStyle(ctx context.Context, arg SetRailStyleParams) error {
 	_, err := q.db.Exec(ctx, setRailStyle, arg.Style, arg.UpdatedByName)
 	return err
 }
 
 const setTrendingPosition = `-- name: SetTrendingPosition :exec
-UPDATE catalog.trending SET position = $1 WHERE product_id = $2
+UPDATE catalog.trending SET position = $1 WHERE side = $2 AND product_id = $3
 `
 
 type SetTrendingPositionParams struct {
 	Position  int32  `json:"position"`
+	Side      string `json:"side"`
 	ProductID string `json:"product_id"`
 }
 
 func (q *Queries) SetTrendingPosition(ctx context.Context, arg SetTrendingPositionParams) error {
-	_, err := q.db.Exec(ctx, setTrendingPosition, arg.Position, arg.ProductID)
+	_, err := q.db.Exec(ctx, setTrendingPosition, arg.Position, arg.Side, arg.ProductID)
 	return err
 }
 
 const trendingProductIDs = `-- name: TrendingProductIDs :many
-SELECT product_id FROM catalog.trending ORDER BY position
+SELECT product_id FROM catalog.trending WHERE side = $1 ORDER BY position
 `
 
-func (q *Queries) TrendingProductIDs(ctx context.Context) ([]string, error) {
-	rows, err := q.db.Query(ctx, trendingProductIDs)
+func (q *Queries) TrendingProductIDs(ctx context.Context, side string) ([]string, error) {
+	rows, err := q.db.Query(ctx, trendingProductIDs, side)
 	if err != nil {
 		return nil, err
 	}
@@ -485,7 +498,7 @@ const updateTrendingRail = `-- name: UpdateTrendingRail :exec
 UPDATE catalog.trending_rail
    SET enabled = $1, eyebrow = $2, heading = $3, style = $4,
        updated_by_name = $5, updated_at = now()
- WHERE id
+ WHERE side = $6
 `
 
 type UpdateTrendingRailParams struct {
@@ -494,6 +507,7 @@ type UpdateTrendingRailParams struct {
 	Heading       string  `json:"heading"`
 	Style         string  `json:"style"`
 	UpdatedByName *string `json:"updated_by_name"`
+	Side          string  `json:"side"`
 }
 
 func (q *Queries) UpdateTrendingRail(ctx context.Context, arg UpdateTrendingRailParams) error {
@@ -503,6 +517,7 @@ func (q *Queries) UpdateTrendingRail(ctx context.Context, arg UpdateTrendingRail
 		arg.Heading,
 		arg.Style,
 		arg.UpdatedByName,
+		arg.Side,
 	)
 	return err
 }

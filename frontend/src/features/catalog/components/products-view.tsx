@@ -63,7 +63,7 @@ export function ProductsView() {
   const trash = filters.view === "trash";
   const columns = useMemo<Column<ProductSummary>[]>(
     () => [
-      ...(trash ? [] : [{ id: "star", header: "Trending", className: "w-16", cell: (p: ProductSummary) => <StarButton id={p.id} name={p.name} onNotice={showNotice} /> }]),
+      ...(trash ? [] : [{ id: "star", header: "Trending", className: "w-16", cell: (p: ProductSummary) => <StarButton id={p.id} name={p.name} madeFor={p.made_for} onNotice={showNotice} /> }]),
       { id: "name", header: "Product", cell: (p) => <NameCell product={p} /> },
       ...(trash ? [] : [{ id: "category", header: "Category", cell: (p: ProductSummary) => <CategoryCell product={p} /> }]),
       { id: "sub", header: "Sub brand", className: WIDE_ONLY, cell: (p) => <span className="text-sm text-muted-foreground">{p.sub_brand_name ?? "None"}</span> },
@@ -164,7 +164,7 @@ export function ProductsView() {
           )
         ) : data ? (
           <>
-            <EntityTable wide label={trash ? "Deleted products" : "Products"} columns={columns} rows={data.items} rowKey={(p) => p.id} onRowClick={open} renderCard={(p) => <ProductCard product={p} restore={trash && canManage ? askRestore : undefined} star={trash ? undefined : <StarButton id={p.id} name={p.name} onNotice={showNotice} />} />} />
+            <EntityTable wide label={trash ? "Deleted products" : "Products"} columns={columns} rows={data.items} rowKey={(p) => p.id} onRowClick={open} renderCard={(p) => <ProductCard product={p} restore={trash && canManage ? askRestore : undefined} star={trash ? undefined : <StarButton id={p.id} name={p.name} madeFor={p.made_for} onNotice={showNotice} />} />} />
             <Pagination page={filters.page} size={filters.size} total={data.total} onPageChange={(page) => go({ ...filters, page })} onSizeChange={(size) => go({ ...filters, size, page: 1 })} />
           </>
         ) : null}

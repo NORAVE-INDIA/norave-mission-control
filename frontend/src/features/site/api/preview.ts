@@ -7,9 +7,9 @@ import { ApiError, apiSend } from "@/lib/api/client";
 
 const previewLinkSchema = z.object({ url: z.string(), expires_at: z.string() });
 
-/** Asks for a short lived link that shows the saved draft on the store, as the store will look once published. */
-export function usePreviewLink() {
-  return useMutation({ mutationFn: () => apiSend("POST", "/v1/site/preview-link", {}, previewLinkSchema) });
+/** Asks for a short lived link that shows the saved draft on the store, or with orPublished the published site when no draft waits. */
+export function usePreviewLink(orPublished = false) {
+  return useMutation({ mutationFn: () => apiSend("POST", `/v1/site/preview-link${orPublished ? "?published=1" : ""}`, {}, previewLinkSchema) });
 }
 
 const WORDS: Record<string, string> = {

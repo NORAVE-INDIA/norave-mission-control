@@ -38,20 +38,21 @@ const (
 	maxCandidates = 60
 	// lookPins is catalog.MaxLookPins (kept here so this package stays below the catalogue).
 	lookPins = 8
-	// noProduct stands for "skip nobody" in ListPairCandidates.
-	noProduct = "00000000-0000-0000-0000-000000000000"
+	// none stands for "skip nobody" and "no look" in ListPairCandidates.
+	none = "00000000-0000-0000-0000-000000000000"
 )
 
 // Candidate is a live product the AI may suggest.
 type Candidate struct{ ID, Name, Category, Description string }
 
-// Candidates lists the live products other than skip (noProduct for none), newest first.
-type Candidates func(ctx context.Context, skip string) ([]Candidate, error)
+// Candidates lists the live products for the side of the store of the product to wear them with (never that product
+// itself) or of the look to pin them on, newest first. The one not asked about is none.
+type Candidates func(ctx context.Context, product, look string) ([]Candidate, error)
 
 // DBCandidates reads the candidates from the catalogue.
 func DBCandidates(db dbq.DBTX) Candidates {
-	return func(ctx context.Context, skip string) ([]Candidate, error) {
-		rows, err := dbq.New(db).ListPairCandidates(ctx, dbq.ListPairCandidatesParams{Skip: skip, MaxRows: maxCandidates})
+	return func(ctx context.Context, product, look string) ([]Candidate, error) {
+		rows, err := dbq.New(db).ListPairCandidates(ctx, dbq.ListPairCandidatesParams{Skip: product, Look: look, MaxRows: maxCandidates})
 		if err != nil {
 			return nil, fmt.Errorf("list the pieces to choose from: %w", err)
 		}
@@ -275,7 +276,7 @@ func PieceRoutes(r chi.Router, p PieceIdeas) {
 			httpapi.Fail(rw, r, err)
 			return
 		}
-		cs, err := p.Candidates(ctx, id)
+		cs, err := p.Candidates(ctx, id, none)
 		if err != nil {
 			httpapi.Fail(rw, r, err)
 			return
@@ -306,7 +307,8 @@ func PieceRoutes(r chi.Router, p PieceIdeas) {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 52*time.Second)
 		defer cancel()
-		asset, err := p.LookPhoto(ctx, chi.URLParam(r, "id"))
+		look := chi.URLParam(r, "id")
+		asset, err := p.LookPhoto(ctx, look)
 		if err != nil {
 			httpapi.Fail(rw, r, err)
 			return
@@ -316,7 +318,7 @@ func PieceRoutes(r chi.Router, p PieceIdeas) {
 			httpapi.Fail(rw, r, err)
 			return
 		}
-		cs, err := p.Candidates(ctx, noProduct)
+		cs, err := p.Candidates(ctx, none, look)
 		if err != nil {
 			httpapi.Fail(rw, r, err)
 			return

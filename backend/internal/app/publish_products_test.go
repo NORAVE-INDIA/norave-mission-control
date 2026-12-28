@@ -238,6 +238,7 @@ func (c *catEnv) testPublishGuards(t *testing.T) {
 	mustCode(t, "future price", c.wrote("set price", "price.set", r), 201, "")
 	mustCode(t, "fill", c.owner.b.patch("/v1/products/"+id, readyFields(int(c.product(id).num("version")), "Future hat.")), 200, "")
 	mustCode(t, "picture", c.owner.b.put("/v1/products/"+id+"/images", map[string]any{"asset_ids": []string{c.image(500+int(imageSeed.Add(1)), "Future hat")}}), 200, "")
+	mustCode(t, "for sale", c.owner.b.patch("/v1/products/"+id, map[string]any{"version": int(c.product(id).num("version")), "sell_state": "ready"}), 200, "")
 	r = c.publishAs(c.owner.b, id, "")
 	mustCode(t, "publish future price", r, 422, "NOT_READY")
 	if msg := itemMessage(r, "NO_PRICE"); msg != "Set a price that is already in force for every variant." {
@@ -247,6 +248,15 @@ func (c *catEnv) testPublishGuards(t *testing.T) {
 	if _, err := c.e.mig.Exec(ctxBackground(), `UPDATE catalog.products SET status = 'active' WHERE id = $1::uuid`, id); err == nil {
 		t.Error("products_active_guard must refuse a raw update with no live price")
 		c.e.exec(`UPDATE catalog.products SET status = 'draft' WHERE id = $1::uuid`, id)
+	}
+	// On Notify me it may go live without a price, and then nothing can put it on sale until it has one.
+	mustCode(t, "coming soon", c.owner.b.patch("/v1/products/"+id, map[string]any{"version": int(c.product(id).num("version")), "sell_state": "notify"}), 200, "")
+	mustCode(t, "publish coming soon", c.publishAs(c.owner.b, id, ""), 200, "")
+	for _, state := range []string{"ready", "preorder"} {
+		if _, err := c.e.mig.Exec(ctxBackground(), `UPDATE catalog.products SET sell_state = $2 WHERE id = $1::uuid`, id, state); err == nil {
+			t.Errorf("products_active_guard must refuse %s with no live price", state)
+			c.e.exec(`UPDATE catalog.products SET sell_state = 'notify' WHERE id = $1::uuid`, id)
+		}
 	}
 
 	// Two people press Publish at once: one wins, the other is told. Versions never repeat.

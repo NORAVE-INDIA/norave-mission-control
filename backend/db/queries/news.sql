@@ -70,11 +70,11 @@ ORDER BY r.updated_at DESC
 LIMIT 100;
 
 -- name: NewsTicketsOpened :many
--- Help with this order: a new ticket.
-SELECT t.id::text AS item_key, t.id::text AS row_id, t.number::text AS number, o.number::text AS order_number, t.opened_at::timestamptz AS at
-FROM commerce.order_tickets t JOIN commerce.orders o ON o.id = t.order_id
+-- Help with this order, or a question from the contact page (no order): a new ticket.
+SELECT t.id::text AS item_key, t.id::text AS row_id, t.number::text AS number, COALESCE(o.number, '')::text AS order_number, t.opened_at::timestamptz AS at
+FROM commerce.order_tickets t LEFT JOIN commerce.orders o ON o.id = t.order_id
 WHERE t.opened_at >= sqlc.arg(since)::timestamptz
-  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND (sqlc.arg(with_test)::bool OR o.is_test IS NOT TRUE)
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
                   WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'ticket_opened' AND s.item_key = t.id::text)
 ORDER BY t.opened_at DESC
@@ -85,10 +85,10 @@ LIMIT 100;
 SELECT m.id::text AS item_key, t.id::text AS row_id, t.number::text AS number, m.created_at::timestamptz AS at
 FROM commerce.ticket_messages m
 JOIN commerce.order_tickets t ON t.id = m.ticket_id
-JOIN commerce.orders o ON o.id = t.order_id
+LEFT JOIN commerce.orders o ON o.id = t.order_id
 WHERE m.author = 'shopper' AND m.created_at >= sqlc.arg(since)::timestamptz
   AND m.id <> (SELECT min(f.id) FROM commerce.ticket_messages f WHERE f.ticket_id = m.ticket_id)
-  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND (sqlc.arg(with_test)::bool OR o.is_test IS NOT TRUE)
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
                   WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'shopper_wrote' AND s.item_key = m.id::text)
 ORDER BY m.created_at DESC
@@ -128,12 +128,12 @@ DELETE FROM admin.news_seen WHERE seen_at < now() - interval '60 days';
 SELECT (t.id::text || '-' || w.weeks || 'w')::text AS item_key, t.id::text AS row_id, t.number::text AS number, w.weeks::int AS weeks,
        (((t.opened_at AT TIME ZONE 'Asia/Kolkata')::date + w.weeks * 7)::timestamp AT TIME ZONE 'Asia/Kolkata')::timestamptz AS at
 FROM commerce.order_tickets t
-JOIN commerce.orders o ON o.id = t.order_id
+LEFT JOIN commerce.orders o ON o.id = t.order_id
 CROSS JOIN (VALUES (3), (4)) AS w (weeks)
 WHERE t.state <> 'closed'
   AND (now() AT TIME ZONE 'Asia/Kolkata')::date - (t.opened_at AT TIME ZONE 'Asia/Kolkata')::date >= w.weeks * 7
   AND (((t.opened_at AT TIME ZONE 'Asia/Kolkata')::date + w.weeks * 7)::timestamp AT TIME ZONE 'Asia/Kolkata') >= sqlc.arg(since)::timestamptz
-  AND (sqlc.arg(with_test)::bool OR NOT o.is_test)
+  AND (sqlc.arg(with_test)::bool OR o.is_test IS NOT TRUE)
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
                   WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'ticket_clock' AND s.item_key = t.id::text || '-' || w.weeks || 'w')
 ORDER BY at DESC
@@ -334,9 +334,10 @@ WITH j AS (
   GROUP BY j.list_kind, j.list_id, 3
 )
 SELECT (j.list_id::text || '-' || to_char(j.day, 'YYYYMMDD') || '-' || j.people)::text AS item_key, (j.list_kind || ':' || j.list_id::text)::text AS row_id,
-       COALESCE(p.name, cl.name, '')::text AS name, j.people, j.at::timestamptz AS at
+       concat_ws(', ', COALESCE(p.name, cl.name), NULLIF(v.size, ''), NULLIF(v.colour, ''))::text AS name, j.people, j.at::timestamptz AS at
 FROM j
-LEFT JOIN catalog.products p ON j.list_kind = 'product' AND p.id = j.list_id
+LEFT JOIN catalog.variants v ON j.list_kind = 'variant' AND v.id = j.list_id
+LEFT JOIN catalog.products p ON p.id = CASE j.list_kind WHEN 'product' THEN j.list_id WHEN 'variant' THEN v.product_id END
 LEFT JOIN catalog.collections cl ON j.list_kind = 'collection' AND cl.id = j.list_id
 WHERE NOT EXISTS (SELECT 1 FROM admin.news_seen s
                   WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'list_joins'
@@ -616,6 +617,54 @@ WHERE m.before IS NOT NULL AND m.design <> m.before
   AND m.published_by IS DISTINCT FROM sqlc.arg(staff_id)::uuid
   AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
                   WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'store_design' AND s.item_key = m.version::text)
+ORDER BY m.published_at DESC
+LIMIT 100;
+
+-- name: NewsWomensSide :many
+-- The women's side was opened, closed or put on for the team in a published version (H2): news to every role, but not to
+-- the person who published it. Anything but team or everyone is off, as the store reads it.
+WITH v AS (
+  SELECT version, published_at, published_by,
+         CASE WHEN payload->'women'->>'state' IN ('team', 'everyone') THEN payload->'women'->>'state' ELSE 'off' END AS state
+  FROM content.site_versions
+  WHERE status <> 'draft' AND published_at IS NOT NULL
+), moved AS (
+  SELECT version, published_at, published_by, state, lag(state) OVER (ORDER BY version) AS before FROM v
+)
+SELECT m.version::text AS item_key, m.state::text AS state, coalesce(u.full_name, '')::text AS full_name,
+       m.published_at::timestamptz AS at
+FROM moved m LEFT JOIN admin.staff_users u ON u.id = m.published_by
+WHERE m.before IS NOT NULL AND m.state <> m.before
+  AND m.published_at >= sqlc.arg(since)::timestamptz
+  AND m.published_by IS DISTINCT FROM sqlc.arg(staff_id)::uuid
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'womens_side' AND s.item_key = m.version::text)
+ORDER BY m.published_at DESC
+LIMIT 100;
+
+-- name: NewsSeasonLook :many
+-- The season's look turned on or off, or its dates moved while it runs by dates, in a published version (W2): news to
+-- every role, as the store looks different or soon will. Not for the person who published it. The first version ever
+-- published is not a move. Dates saved while the look does not use them are not news.
+WITH v AS (
+  SELECT version, published_at, published_by,
+         CASE WHEN payload->'season'->>'look' IN ('christmas', 'new_year', 'dates') THEN payload->'season'->>'look' ELSE 'off' END AS look,
+         CASE WHEN payload->'season'->>'look' = 'dates' THEN concat_ws('|', payload->'season'->'christmas'->>'from', payload->'season'->'christmas'->>'to',
+           payload->'season'->'new_year'->>'from', payload->'season'->'new_year'->>'to') ELSE '' END AS dates
+  FROM content.site_versions
+  WHERE status <> 'draft' AND published_at IS NOT NULL
+), moved AS (
+  SELECT version, published_at, published_by, look, dates,
+         lag(look) OVER (ORDER BY version) AS look_before, lag(dates) OVER (ORDER BY version) AS dates_before FROM v
+)
+SELECT m.version::text AS item_key, m.look::text AS look, (m.look = m.look_before)::boolean AS only_dates,
+       coalesce(u.full_name, '')::text AS full_name, m.published_at::timestamptz AS at
+FROM moved m LEFT JOIN admin.staff_users u ON u.id = m.published_by
+WHERE m.look_before IS NOT NULL AND (m.look <> m.look_before OR m.dates <> m.dates_before)
+  AND m.published_at >= sqlc.arg(since)::timestamptz
+  AND m.published_by IS DISTINCT FROM sqlc.arg(staff_id)::uuid
+  AND NOT EXISTS (SELECT 1 FROM admin.news_seen s
+                  WHERE s.staff_id = sqlc.arg(staff_id)::uuid AND s.kind = 'season_look' AND s.item_key = m.version::text)
 ORDER BY m.published_at DESC
 LIMIT 100;
 

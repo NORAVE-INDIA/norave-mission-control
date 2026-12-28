@@ -461,7 +461,7 @@ func (e *productEdit) apply(p ProductPatch, now time.Time) map[string]string {
 		if p.Questions.Value != nil {
 			in = *p.Questions.Value
 		}
-		e.Questions = checkQuestions(in, bad)
+		e.Questions = CheckQuestions(in, "questions", bad)
 	}
 	if p.Pairs.Set {
 		var in []string

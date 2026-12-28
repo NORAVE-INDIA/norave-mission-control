@@ -3,6 +3,7 @@ package site
 import (
 	"crypto/sha256"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -94,13 +95,15 @@ func photoLine(s Section) string {
 // pagesFlat adds the pages to the flat fields. A site with no pages adds nothing.
 func pagesFlat(doc PagesDoc, out map[string]any) {
 	var media []string
-	for _, s := range doc.Home.Sections {
+	for key, ss := range map[string][]Section{"pages_home": doc.Home.Sections, "pages_women": doc.Women.Sections} {
+		if len(ss) > 0 {
+			out[key] = capFlat(sectionLines(ss), maxFlatHome)
+		}
+	}
+	for _, s := range slices.Concat(doc.Home.Sections, doc.Women.Sections) {
 		if hasPhoto(s) && s.AssetID != "" {
 			media = append(media, photoLine(s))
 		}
-	}
-	if len(doc.Home.Sections) > 0 {
-		out["pages_home"] = capFlat(sectionLines(doc.Home.Sections), maxFlatHome)
 	}
 	list := make([]string, 0, len(doc.List))
 	names := map[string]any{}

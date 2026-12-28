@@ -35,8 +35,8 @@ const ClothingRow = memo(function ClothingRow({ item, canManage, onPictures, onR
     <div className={cn("flex min-w-0 items-center gap-3", !item.on_store && "opacity-60")}>
       <ProductThumb url={item.pictures.front?.thumb_url ?? item.image_url} />
       <div className="min-w-0 flex-1">
-        <Link href={`/products/${item.product_id}`} className="flex min-h-11 flex-col justify-center truncate text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:underline">
-          {item.name}
+        <Link href={`/products/${item.product_id}`} className="flex min-h-11 flex-col justify-center text-sm font-medium text-foreground underline-offset-4 hover:underline focus-visible:underline">
+          <span className="truncate">{item.name}</span>
           <span className="truncate text-xs font-normal text-muted-foreground">{picturesLine(item)}</span>
         </Link>
       </div>
@@ -115,6 +115,7 @@ export function ClothingRailSection({ items, max, canManage, onNotice, onProblem
             getId={(i) => i.product_id}
             getLabel={(i) => i.name}
             label="Clothing rail products, in rail order"
+            layout="stacked"
             pending={reorder.isPending}
             readOnly={!canManage}
             draggable
@@ -131,6 +132,7 @@ export function ClothingRailSection({ items, max, canManage, onNotice, onProblem
         title="Add to the clothing rail"
         description="Tick the products to hang on the clothing rail. They go at the end, in the order you tick them."
         alreadyText="Already on the clothing rail"
+        side="men"
         max={max}
         onPick={(ids) => {
           onProblem(null);

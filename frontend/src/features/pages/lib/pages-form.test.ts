@@ -9,6 +9,7 @@ import {
   blankSection,
   byIds,
   cannotAdd,
+  kindsFor,
   legacyStarter,
   mainCardOf,
   mainCardPlan,
@@ -28,6 +29,7 @@ import {
   validateSection,
   withPage,
   withSections,
+  womenStarter,
   type PagesValues,
 } from "./pages-form";
 import { LIMITS, SECTION_KINDS } from "./sections";
@@ -60,6 +62,7 @@ describe("slugError", () => {
     ["a--b", [], "Use 2 to 60"],
     ["contact", [], "already uses"],
     ["pages", [], "already uses"],
+    ["women", [], "already uses"],
     ["about", ["about"], "Another page"],
   ])("%j", (slug, others, want) => {
     const got = slugError(slug, others);
@@ -70,9 +73,9 @@ describe("slugError", () => {
 
 describe("the section registry", () => {
   it("lists every section type once, with a line of words", () => {
-    expect(SECTION_KINDS.map((k) => k.type)).toEqual(["hero", "band", "featured", "products", "trending", "tiles", "lookbook", "photo", "text", "person", "signup", "document"]);
+    expect(SECTION_KINDS.map((k) => k.type)).toEqual(["hero", "band", "featured", "products", "trending", "tiles", "lookbook", "door", "journal", "photo", "text", "person", "signup", "document"]);
     for (const k of SECTION_KINDS) expect(k.description.length).toBeGreaterThan(10);
-    expect(SECTION_KINDS.filter((k) => k.once).map((k) => k.type)).toEqual(["hero", "trending", "tiles", "lookbook", "signup", "document"]);
+    expect(SECTION_KINDS.filter((k) => k.once).map((k) => k.type)).toEqual(["hero", "trending", "tiles", "lookbook", "door", "journal", "signup", "document"]);
   });
   it("mirrors the server limits", () => {
     expect(LIMITS.pages).toBe(30);
@@ -103,33 +106,79 @@ describe("toPagesForm and toPagesBody", () => {
   });
   it("drops leftovers of another type and trims", () => {
     const s = { ...blankSection("band"), headline: " leftover ", assetId: "x" };
-    expect(toPagesBody({ home: [s], list: [] }).home.sections[0]).toEqual({ id: s.id, type: "band", hidden: false });
+    expect(toPagesBody({ home: [s], women: [], list: [] }).home.sections[0]).toEqual({ id: s.id, type: "band", hidden: false });
     const t = { ...blankSection("text"), heading: "  Hi  " };
-    expect(toPagesBody({ home: [t], list: [] }).home.sections[0]).toMatchObject({ heading: "Hi", cta: null, align: "left" });
+    expect(toPagesBody({ home: [t], women: [], list: [] }).home.sections[0]).toMatchObject({ heading: "Hi", cta: null, align: "left" });
   });
   it("sends a signup's offers box only while it is on (step 15g)", () => {
     const off = { ...blankSection("signup"), offersLabel: "Offers too" };
-    expect(toPagesBody({ home: [off], list: [] }).home.sections[0]).not.toHaveProperty("offers");
+    expect(toPagesBody({ home: [off], women: [], list: [] }).home.sections[0]).not.toHaveProperty("offers");
     const on = { ...off, offers: true, offersLabel: " Offers too " };
-    expect(toPagesBody({ home: [on], list: [] }).home.sections[0]).toMatchObject({ offers: true, offers_label: "Offers too" });
+    expect(toPagesBody({ home: [on], women: [], list: [] }).home.sections[0]).toMatchObject({ offers: true, offers_label: "Offers too" });
     const back = toPagesForm(site({ home: { sections: [{ id: "s_sign0001", type: "signup", offers: true, offers_label: "Offers too" }] } }));
     expect(back.home[0]).toMatchObject({ offers: true, offersLabel: "Offers too" });
     expect(validateSection({ ...on, offersLabel: "a".repeat(LIMITS.offersBox + 1) }, 0)["sections.0.offers_label"]).toBeTruthy();
     expect(validateSection({ ...off, offersLabel: "a".repeat(LIMITS.offersBox + 1) }, 0)).toEqual({});
   });
   it("copes with a site that has no pages", () => {
-    expect(toPagesForm(site())).toEqual({ home: [], list: [] });
+    expect(toPagesForm(site())).toEqual({ home: [], women: [], list: [] });
+  });
+});
+
+describe("the women's side of the pages", () => {
+  const doc = {
+    home: { sections: [{ id: "s_door0001", type: "door", heading: "The West in a New *Light*", eyebrow: "", button_label: "Shop women", asset_id: "a1", alt: "Hat", focus: { x: 50, y: 40 } }] },
+    women: { sections: [{ id: "s_hero0002", type: "hero", headline: "Hers", body: "", hat: true }, { id: "s_jour0001", type: "journal", heading: "The Journal", view_all: "Read every story" }] },
+    list: [{ id: "p_suede001", slug: "suede", title: "Suede", sections: [], story: { on: true, date: "2026-12-18", excerpt: "Soft.", cover: { id: "cover", type: "photo" }, side: "women" } }],
+  };
+  it("comes back whole when an unrelated page is saved", () => {
+    const v = toPagesForm(site(doc));
+    const body = toPagesBody(withSections(v, "p_suede001", [blankSection("band")]));
+    expect(body.home.sections[0]).toEqual({ id: "s_door0001", type: "door", hidden: false, eyebrow: "", heading: "The West in a New *Light*", button_label: "Shop women", asset_id: "a1", alt: "Hat", focus: { x: 50, y: 40 } });
+    expect(body.women.sections).toMatchObject([{ type: "hero", headline: "Hers" }, { type: "journal", heading: "The Journal", view_all: "Read every story" }]);
+    expect(body.list[0].story?.side).toBe("women");
+  });
+  it("edits her front page beside the home page", () => {
+    const v = toPagesForm(site(doc));
+    expect(sectionsOf(v, "women")).toBe(v.women);
+    const next = withSections(v, "women", []);
+    expect([next.home.length, next.women.length]).toEqual([1, 0]);
+    expect(samePages(v, next)).toBe(false);
+    expect(validatePage({ ...v, women: [{ ...blankSection("hero"), headline: "x".repeat(121) }] }, "women")).toHaveProperty(["sections.0.headline"]);
+    const refused = new ApiError(400, "VALIDATION", "Look.", undefined, { "pages.women.sections.1.view_all": "Too long", "pages.home.sections.0.alt": "Too long too" });
+    expect(mapPagesError(refused, v, "women")).toEqual({ errors: { "sections.1.view_all": "Too long" }, other: ["Too long too"], rest: null });
+  });
+  it("offers the door only on the home page, and the Journal only on hers, where nothing is featured", () => {
+    const types = (page: "home" | "women" | "page") => kindsFor(page, SECTION_KINDS).map((k) => k.type);
+    expect(types("home")).toContain("door");
+    expect(types("home")).not.toContain("journal");
+    expect(types("women")).toContain("journal");
+    expect(types("women")).not.toContain("door");
+    expect(types("women")).not.toContain("featured");
+    expect(types("page")).toContain("featured");
+    expect(types("page")).not.toContain("door");
+  });
+  it("leaves a story for both Journals without a side", () => {
+    const both = blankPage("Care", "care");
+    both.story.on = true;
+    expect(toPagesBody({ home: [], women: [], list: [both] }).list[0].story).not.toHaveProperty("side");
+  });
+  it("starts her page from what the store shows without sections", () => {
+    const start = womenStarter("For women");
+    expect(start.map((s) => s.type)).toEqual(["hero", "trending", "lookbook", "products"]);
+    expect(start[0]).toMatchObject({ headline: "For women", ctaHref: "/women/shop" });
+    expect(sectionSummary(blankSection("door"))).toBe("The way to the women's side");
   });
 });
 
 describe("the Journal part of a page", () => {
   it("is left out for a page that never was a story, so an untouched page is never a change", () => {
-    expect(toPagesBody({ home: [], list: [blankPage("Our story", "our-story")] }).list[0]).not.toHaveProperty("story");
+    expect(toPagesBody({ home: [], women: [], list: [blankPage("Our story", "our-story")] }).list[0]).not.toHaveProperty("story");
   });
   it("refuses an excerpt over the limit", () => {
     const p = blankPage("Hat size", "hat-size");
     p.story.excerpt = "é".repeat(201);
-    expect(validatePage({ home: [], list: [p] }, p.id)).toEqual({ "story.excerpt": "Keep the excerpt to 200 characters or fewer." });
+    expect(validatePage({ home: [], women: [], list: [p] }, p.id)).toEqual({ "story.excerpt": "Keep the excerpt to 200 characters or fewer." });
   });
 });
 
@@ -138,15 +187,15 @@ describe("samePages", () => {
     const a = toPagesForm(site({ list: [{ id: "p_story001", slug: "story", title: "Story", sections: [] }] }));
     expect(samePages(a, withPage(a, "p_story001", { title: " Story " }))).toBe(true);
     expect(samePages(a, withPage(a, "p_story001", { hidden: true }))).toBe(false);
-    const p: PagesValues = { home: [{ ...blankSection("photo"), assetId: "a", image: "u1" }], list: [] };
-    expect(samePages(p, { home: [{ ...p.home[0], image: "u2" }], list: [] })).toBe(true);
-    expect(samePages(p, { home: [{ ...p.home[0], assetId: "b" }], list: [] })).toBe(false);
+    const p: PagesValues = { home: [{ ...blankSection("photo"), assetId: "a", image: "u1" }], women: [], list: [] };
+    expect(samePages(p, { home: [{ ...p.home[0], image: "u2" }], women: [], list: [] })).toBe(true);
+    expect(samePages(p, { home: [{ ...p.home[0], assetId: "b" }], women: [], list: [] })).toBe(false);
   });
 });
 
 describe("sectionsOf, withSections, withPage, byIds", () => {
   const page = blankPage("Story", "story");
-  const v: PagesValues = { home: [blankSection("band")], list: [page] };
+  const v: PagesValues = { home: [blankSection("band")], women: [], list: [page] };
   it("reaches home and a page", () => {
     expect(sectionsOf(v, "home")).toBe(v.home);
     expect(sectionsOf(v, page.id)).toBe(page.sections);
@@ -185,22 +234,22 @@ describe("validatePage", () => {
   it("checks the address against the other pages and flags a second hero", () => {
     const a = blankPage("A", "about");
     const b = { ...blankPage("B", "about"), sections: [blankSection("hero"), blankSection("hero")] };
-    const e = validatePage({ home: [], list: [a, b] }, b.id);
+    const e = validatePage({ home: [], women: [], list: [a, b] }, b.id);
     expect(e.slug).toMatch(/Another page/);
     expect(e["sections.1.type"]).toMatch(/only one hero/);
   });
   it("checks lengths and too many sections", () => {
     const p = { ...blankPage("t".repeat(81), "story"), seoTitle: "s".repeat(71), seoDescription: "d".repeat(161), sections: Array.from({ length: 21 }, () => blankSection("band")) };
-    const e = validatePage({ home: [], list: [p] }, p.id);
+    const e = validatePage({ home: [], women: [], list: [p] }, p.id);
     expect(Object.keys(e).sort()).toEqual(["sections", "seo.description", "seo.title", "title"]);
   });
   it("gives the home page no title or address to check", () => {
-    expect(validatePage({ home: [blankSection("band")], list: [] }, "home")).toEqual({});
+    expect(validatePage({ home: [blankSection("band")], women: [], list: [] }, "home")).toEqual({});
   });
 });
 
 describe("mapPagesError", () => {
-  const v: PagesValues = { home: [], list: [blankPage("A", "a"), blankPage("B", "b")] };
+  const v: PagesValues = { home: [], women: [], list: [blankPage("A", "a"), blankPage("B", "b")] };
   const err = (fields: Record<string, string>) => new ApiError(400, "VALIDATION", "Please check the highlighted fields.", undefined, fields);
   it("puts a refusal on the page being edited and others aside", () => {
     const out = mapPagesError(err({ "pages.list.1.sections.0.headline": "Too long", "pages.list.0.slug": "Taken", "pages.list.1.slug": "Bad" }), v, v.list[1].id);
@@ -247,41 +296,41 @@ describe("legacyStarter", () => {
 describe("products layout and the lookbook section", () => {
   it("reads a missing layout as a grid and saves the choice for a products section only", () => {
     const products = { ...blankSection("products"), layout: "list" as const };
-    expect(toPagesBody({ home: [products, blankSection("text")], list: [] }).home.sections).toMatchObject([{ type: "products", layout: "list" }, { type: "text" }]);
-    expect(toPagesBody({ home: [blankSection("text")], list: [] }).home.sections[0]).not.toHaveProperty("layout");
+    expect(toPagesBody({ home: [products, blankSection("text")], women: [], list: [] }).home.sections).toMatchObject([{ type: "products", layout: "list" }, { type: "text" }]);
+    expect(toPagesBody({ home: [blankSection("text")], women: [], list: [] }).home.sections[0]).not.toHaveProperty("layout");
     const form = toPagesForm(site({ home: { sections: [{ id: "s_aaaa", type: "products", hidden: false }] }, list: [] }));
     expect(form.home[0].layout).toBe("grid");
   });
   it("saves how many pieces and the link words only when set, and reads them back", () => {
     const products = { ...blankSection("products"), count: 12, viewAll: " Every piece " };
-    expect(toPagesBody({ home: [products], list: [] }).home.sections[0]).toMatchObject({ count: 12, view_all: "Every piece" });
-    const plain = toPagesBody({ home: [blankSection("products")], list: [] }).home.sections[0];
+    expect(toPagesBody({ home: [products], women: [], list: [] }).home.sections[0]).toMatchObject({ count: 12, view_all: "Every piece" });
+    const plain = toPagesBody({ home: [blankSection("products")], women: [], list: [] }).home.sections[0];
     expect(plain).not.toHaveProperty("count");
     expect(plain).not.toHaveProperty("view_all");
-    expect(toPagesBody({ home: [{ ...blankSection("text"), count: 4, viewAll: "x" }], list: [] }).home.sections[0]).not.toHaveProperty("count");
+    expect(toPagesBody({ home: [{ ...blankSection("text"), count: 4, viewAll: "x" }], women: [], list: [] }).home.sections[0]).not.toHaveProperty("count");
     const form = toPagesForm(site({ home: { sections: [{ id: "s_aaaa", type: "products", hidden: false, count: 4, view_all: "See all" }] }, list: [] }));
     expect([form.home[0].count, form.home[0].viewAll]).toEqual([4, "See all"]);
   });
   it("keeps only the heading of a lookbook section and describes it", () => {
     const look = { ...blankSection("lookbook"), heading: " Worn together ", body: "x" };
-    expect(toPagesBody({ home: [look], list: [] }).home.sections[0]).toEqual({ id: look.id, type: "lookbook", hidden: false, heading: "Worn together" });
+    expect(toPagesBody({ home: [look], women: [], list: [] }).home.sections[0]).toEqual({ id: look.id, type: "lookbook", hidden: false, heading: "Worn together" });
     expect(sectionSummary(look)).toBe("Worn together");
     expect(sectionSummary(blankSection("lookbook"))).toBe("Every look you show");
   });
   it("keeps only the heading of a category tiles section, describes it and allows one a page", () => {
     const tiles = { ...blankSection("tiles"), heading: " Shop by category ", body: "x" };
-    expect(toPagesBody({ home: [tiles], list: [] }).home.sections[0]).toEqual({ id: tiles.id, type: "tiles", hidden: false, heading: "Shop by category" });
-    expect(toPagesBody({ home: [{ ...tiles, viewAll: " Every piece " }], list: [] }).home.sections[0]).toMatchObject({ view_all: "Every piece" });
+    expect(toPagesBody({ home: [tiles], women: [], list: [] }).home.sections[0]).toEqual({ id: tiles.id, type: "tiles", hidden: false, heading: "Shop by category" });
+    expect(toPagesBody({ home: [{ ...tiles, viewAll: " Every piece " }], women: [], list: [] }).home.sections[0]).toMatchObject({ view_all: "Every piece" });
     expect(sectionSummary(blankSection("tiles"))).toBe("A tile for each category");
     expect(cannotAdd([blankSection("tiles")], "tiles")).toBeTruthy();
   });
   it("keeps the signup words and the featured button text, and allows one signup a page", () => {
     const signup = { ...blankSection("signup"), heading: " Hear first ", body: " When a batch opens. ", buttonLabel: " Tell me ", productSlug: "x" };
-    expect(toPagesBody({ home: [signup], list: [] }).home.sections[0]).toEqual({ id: signup.id, type: "signup", hidden: false, heading: "Hear first", body: "When a batch opens.", button_label: "Tell me" });
+    expect(toPagesBody({ home: [signup], women: [], list: [] }).home.sections[0]).toEqual({ id: signup.id, type: "signup", hidden: false, heading: "Hear first", body: "When a batch opens.", button_label: "Tell me" });
     expect(sectionSummary(blankSection("signup"))).toBe("Notify me for every new batch");
     expect(cannotAdd([blankSection("signup")], "signup")).toBeTruthy();
     const featured = { ...blankSection("featured"), productSlug: "classic-belt", buttonLabel: "See the belt" };
-    expect(toPagesBody({ home: [featured], list: [] }).home.sections[0]).toMatchObject({ product_slug: "classic-belt", button_label: "See the belt" });
+    expect(toPagesBody({ home: [featured], women: [], list: [] }).home.sections[0]).toMatchObject({ product_slug: "classic-belt", button_label: "See the belt" });
   });
 
   it("allows one lookbook section a page", () => {
@@ -303,7 +352,7 @@ describe("the Document section", () => {
     expect(validateSection({ ...blankSection("text"), body: "## Part" }, 0)["sections.0.body"]).toMatch(/heading/);
   });
   it("saves the day only for a document, and reads it back", () => {
-    const body = toPagesBody({ home: [], list: [{ ...blankPage("Privacy", "privacy"), sections: [doc({ updated: "2026-11-16" }), { ...blankSection("text"), body: "x", updated: "2026-11-16" }] }] });
+    const body = toPagesBody({ home: [], women: [], list: [{ ...blankPage("Privacy", "privacy"), sections: [doc({ updated: "2026-11-16" }), { ...blankSection("text"), body: "x", updated: "2026-11-16" }] }] });
     expect(body.list[0].sections[0]).toMatchObject({ type: "document", heading: "Privacy", updated: "2026-11-16" });
     expect(body.list[0].sections[1].updated).toBeUndefined();
     expect(sectionSummary(doc({}))).toBe("Privacy");
@@ -321,7 +370,7 @@ describe("the Person section", () => {
     expect(validateSection(person({ body: "w".repeat(LIMITS.personWords + 1) }), 0)["sections.0.body"]).toMatch(/words/);
   });
   it("saves only a person's own fields, and sums itself up by name and role", () => {
-    const body = toPagesBody({ home: [], list: [{ ...blankPage("About", "about"), sections: [person({ body: "Hi", caption: "dropped", updated: "2026-11-16", assetId: "a1", alt: "Portrait" })] }] });
+    const body = toPagesBody({ home: [], women: [], list: [{ ...blankPage("About", "about"), sections: [person({ body: "Hi", caption: "dropped", updated: "2026-11-16", assetId: "a1", alt: "Portrait" })] }] });
     expect(body.list[0].sections[0]).toMatchObject({ type: "person", heading: "Simran Dhindsa", eyebrow: "Partner", body: "Hi", asset_id: "a1", alt: "Portrait" });
     expect(body.list[0].sections[0].caption).toBeUndefined();
     expect(body.list[0].sections[0].updated).toBeUndefined();

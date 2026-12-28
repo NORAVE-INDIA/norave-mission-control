@@ -154,3 +154,14 @@ UNION
 SELECT k::text AS key FROM unnest(sqlc.arg(keys)::text[]) AS k
 WHERE k LIKE '%/16x9/%' AND EXISTS (SELECT 1 FROM catalog.media_usages mu
     WHERE mu.asset_id = sqlc.arg(asset_id)::uuid AND mu.entity = 'campaign' AND mu.field = 'thumbnail');
+
+-- name: ListOldMedia :many
+-- Pictures whose files were made by an older rule and can be cut again from their master, the ones on products first:
+-- less encoder effort than now, or no copy at the photo's own width (keepsOwnWidth in internal/media/process). The job
+-- that asks runs every half hour over a library of hundreds, so no index.
+SELECT a.id FROM catalog.media_assets a
+WHERE a.status = 'ready' AND a.deleted_at IS NULL AND a.master_key IS NOT NULL
+  AND (NOT a.variants @> jsonb_build_array(jsonb_build_object('effort', sqlc.arg(effort)::int))
+    OR (a.width < sqlc.arg(widest)::int AND a.width * 10 >= 11 * (
+      SELECT max((v->>'width')::int) FROM jsonb_array_elements(a.variants) v WHERE v->>'ratio' = 'orig')))
+ORDER BY EXISTS (SELECT 1 FROM catalog.product_images p WHERE p.asset_id = a.id) DESC, a.created_at DESC, a.id;

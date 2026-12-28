@@ -14,6 +14,7 @@ export const ticketRowSchema = z.object({
   state: z.enum(["open", "answered", "closed"]),
   opened_at: z.string(),
   closed_at: when,
+  // Both empty for a question from the contact page.
   order_id: z.string(),
   order_number: z.string(),
   shopper: text,
@@ -56,6 +57,7 @@ export const TOPIC_WORDS: Record<string, string> = {
   size: "Size exchange",
   cancel_change: "Cancel or change",
   other: "Something else",
+  question: "A question",
 };
 
 /** How a ticket stands, for the team. */

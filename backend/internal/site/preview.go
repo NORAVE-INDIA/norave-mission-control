@@ -51,8 +51,9 @@ func (s *Service) draftVersion(ctx context.Context) (int, int, bool, error) {
 }
 
 // PreviewLink makes a link that shows the current draft on the store for a few minutes. Opening a link is not
-// logged; making one is, once per person per draft revision.
-func (s *Service) PreviewLink(ctx context.Context, actor Actor) (*PreviewLink, error) {
+// logged; making one is, once per person per draft revision. With orPublished and no draft it shows the published site
+// (version 0, revision 0 in the link), so a season's look can be seen when nothing waits to be published.
+func (s *Service) PreviewLink(ctx context.Context, actor Actor, orPublished bool) (*PreviewLink, error) {
 	if len(s.previewKeys) == 0 || s.storeBase == "" {
 		return nil, problem(http.StatusServiceUnavailable, "PREVIEW_NOT_SET_UP", "Previewing is not set up yet.")
 	}
@@ -60,11 +61,22 @@ func (s *Service) PreviewLink(ctx context.Context, actor Actor) (*PreviewLink, e
 	if err != nil {
 		return nil, err
 	}
+	claims := PreviewClaims{Version: version, Revision: revision, Back: s.mcBase + "/site"}
 	if !ok {
-		return nil, nothingToPreview()
+		if !orPublished {
+			return nil, nothingToPreview()
+		}
+		d, live, err := s.published(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if !live {
+			return nil, nothingToPreview()
+		}
+		version, revision = int(d.row.Version), int(d.row.Revision)
 	}
 	now := s.now()
-	token, err := SignPreview(s.previewKeys[0], PreviewClaims{Version: version, Revision: revision, Back: s.mcBase + "/site"}, now)
+	token, err := SignPreview(s.previewKeys[0], claims, now)
 	if err != nil {
 		return nil, fmt.Errorf("sign preview link: %w", err)
 	}
@@ -104,7 +116,7 @@ func limitPreviewMints() func(http.Handler) http.Handler {
 func (h *handler) previewLink(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := deadline(r)
 	defer cancel()
-	l, err := h.s.PreviewLink(ctx, actorOf(r))
+	l, err := h.s.PreviewLink(ctx, actorOf(r), r.URL.Query().Get("published") == "1")
 	if err != nil {
 		httpapi.Fail(w, r, err)
 		return

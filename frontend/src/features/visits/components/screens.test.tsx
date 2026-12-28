@@ -122,6 +122,27 @@ describe("Visitors", () => {
     expect(await screen.findByRole("link", { name: "See what they typed into Google" })).toHaveAttribute("href", "/google-search?from=2026-11-10&to=2026-11-15");
   });
 
+  it("narrows to one thing people did in the season, from the season's result, and lets go of it", async () => {
+    query = "did=midnight_seen&from=2026-12-24&to=2026-12-26";
+    const { calls } = stubApi([(url) => (url.includes("/v1/analytics/visits?") ? [200, { visits: [], total: 0 }] : undefined)]);
+    show(<VisitorsView />);
+    expect(await screen.findByText("No visit matches")).toBeInTheDocument();
+    expect(calls.find((c) => c.url.includes("/v1/analytics/visits?"))?.url).toContain("did=midnight_seen");
+    expect(screen.getByRole("button", { name: "Saw midnight through", pressed: true })).toBeInTheDocument();
+    window.history.replaceState(null, "", `/visitors?${query}`);
+    await userEvent.click(screen.getByRole("button", { name: "Show every visit" }));
+    expect(window.location.search).not.toContain("did=");
+  });
+
+  it("keeps the season's filter out of the way, and ignores one it does not know", async () => {
+    query = "did=nonsense";
+    const { calls } = stubApi([(url) => (url.includes("/v1/analytics/visits?") ? [200, { visits: [visit()], total: 1 }] : undefined)]);
+    show(<VisitorsView />);
+    await screen.findByRole("table", { name: "Visits" });
+    expect(calls.find((c) => c.url.includes("/v1/analytics/visits?"))?.url).not.toContain("did=");
+    expect(screen.queryByRole("group", { name: "What they did" })).not.toBeInTheDocument();
+  });
+
   it("puts a chosen filter in the address and opens a visit as a timeline", async () => {
     const user = userEvent.setup();
     stubApi([

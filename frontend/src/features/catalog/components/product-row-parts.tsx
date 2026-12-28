@@ -1,4 +1,4 @@
-import { ImageOff } from "lucide-react";
+import { ImageOff, Users, Venus } from "lucide-react";
 import Link from "next/link";
 import { memo } from "react";
 
@@ -86,7 +86,10 @@ export function NameCell({ product }: { product: ProductSummary }) {
           </Link>
           <RowDot tab="/products" row={product.id} />
         </span>
-        <p className="truncate text-xs text-muted-foreground">{product.slug}</p>
+        <div className="flex min-w-0 items-center gap-2">
+          <p className="truncate text-xs text-muted-foreground">{product.slug}</p>
+          <SideMark madeFor={product.made_for} />
+        </div>
         {product.has_unpublished_changes ? <ChangesDot /> : null}
       </div>
     </div>
@@ -105,6 +108,18 @@ export function CategoryCell({ product }: { product: ProductSummary }) {
   );
 }
 
+/** Marks a piece on the women's side or on both; one for men only needs no mark. */
+function SideMark({ madeFor }: { madeFor: string }) {
+  if (madeFor !== "women" && madeFor !== "everyone") return null;
+  const Icon = madeFor === "women" ? Venus : Users;
+  return (
+    <span className="flex shrink-0 items-center gap-1 text-xs text-foreground">
+      <Icon aria-hidden strokeWidth={1.5} className="size-3" />
+      {madeFor === "women" ? "Women" : "Everyone"}
+    </span>
+  );
+}
+
 type CardProps = { product: ProductSummary; restore?: (product: ProductSummary) => void; star?: React.ReactNode };
 
 /** The phone card: picture left, then name, price and stock. The whole card is the link, at least 44 px tall. */
@@ -118,6 +133,7 @@ export const ProductCard = memo(function ProductCard({ product, restore, star }:
             <span className="truncate text-sm font-medium text-foreground">{product.name}</span>
             <RowDot tab="/products" row={product.id} />
           </span>
+          <SideMark madeFor={product.made_for} />
           <PriceText product={product} />
           <SellCell product={product} />
           <StockCell product={product} />

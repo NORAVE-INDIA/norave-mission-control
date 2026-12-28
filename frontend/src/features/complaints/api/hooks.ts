@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiGet, apiSend } from "@/lib/api/client";
@@ -31,8 +32,19 @@ export function useTicket(id: string | null) {
 /** Reply, note or close on a ticket. Every list, count and the ticket refresh after it. */
 export function useTicketAction(action: "reply" | "note" | "close") {
   const qc = useQueryClient();
-  return useMutation({
+  // The button greys out a moment after the tap, so a double tap would email the shopper twice without this.
+  const sending = useRef(false);
+  const m = useMutation({
     mutationFn: ({ id, text }: { id: string; text: string }) => apiSend("POST", `/v1/complaints/${encodeURIComponent(id)}/${action}`, { text }, doneSchema),
-    onSettled: () => qc.invalidateQueries({ queryKey: ticketKeys.all }),
+    onSettled: () => {
+      sending.current = false;
+      return qc.invalidateQueries({ queryKey: ticketKeys.all });
+    },
   });
+  const mutate: typeof m.mutate = (what, then) => {
+    if (sending.current) return;
+    sending.current = true;
+    m.mutate(what, then);
+  };
+  return { ...m, mutate };
 }

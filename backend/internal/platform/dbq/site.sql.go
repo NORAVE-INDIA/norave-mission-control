@@ -43,6 +43,18 @@ func (q *Queries) CollectionOnStore(ctx context.Context, slug string) (bool, err
 	return on_store, err
 }
 
+const countWomensPieces = `-- name: CountWomensPieces :one
+SELECT count(*) FROM catalog_public.product_audience_v1 WHERE made_for IN ('women', 'everyone')
+`
+
+// How many pieces on the store are for women or for everyone, so her side is not opened half empty.
+func (q *Queries) CountWomensPieces(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countWomensPieces)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const discardSiteDraft = `-- name: DiscardSiteDraft :one
 SELECT content.discard_site_draft()::int
 `
@@ -395,6 +407,66 @@ func (q *Queries) PublishSiteDraft(ctx context.Context, arg PublishSiteDraftPara
 		arg.RequestKey,
 	)
 	return err
+}
+
+const seasonPiece = `-- name: SeasonPiece :one
+SELECT EXISTS (SELECT 1 FROM catalog_public.products_v1 WHERE slug = $1::text)::boolean AS on_store,
+       EXISTS (SELECT 1 FROM catalog_public.products_v1 p
+                WHERE p.slug = $1::text
+                  AND ((p.sell_state = 'ready' AND EXISTS (SELECT 1 FROM catalog_public.variants_v1 v WHERE v.product_id = p.id AND v.available > 0))
+                    OR (p.sell_state = 'preorder' AND EXISTS (SELECT 1 FROM catalog_public.batches_v1 b WHERE b.product_id = p.id AND b.taking))))::boolean AS can_buy,
+       EXISTS (SELECT 1 FROM catalog_public.products_v1 p JOIN catalog_public.product_cutouts_v1 c ON c.product_id = p.id
+                WHERE p.slug = $1::text)::boolean AS see_through
+`
+
+type SeasonPieceRow struct {
+	OnStore    bool `json:"on_store"`
+	CanBuy     bool `json:"can_buy"`
+	SeeThrough bool `json:"see_through"`
+}
+
+// What the season's warnings need to know of one piece: on the store, can be bought right now (in stock, or its batch
+// still takes reservations), and has a see-through photo for the window (its own, or its front cut-out on the rail).
+func (q *Queries) SeasonPiece(ctx context.Context, slug string) (SeasonPieceRow, error) {
+	row := q.db.QueryRow(ctx, seasonPiece, slug)
+	var i SeasonPieceRow
+	err := row.Scan(&i.OnStore, &i.CanBuy, &i.SeeThrough)
+	return i, err
+}
+
+const seasonVersions = `-- name: SeasonVersions :many
+SELECT published_at::timestamptz AS at, COALESCE(payload->'season', '{}')::jsonb AS season
+FROM content.site_versions
+WHERE status <> 'draft' AND published_at >= COALESCE(
+  (SELECT max(b.published_at) FROM content.site_versions b WHERE b.status <> 'draft' AND b.published_at <= $1::timestamptz),
+  $1::timestamptz)
+ORDER BY published_at, version
+`
+
+type SeasonVersionsRow struct {
+	At     time.Time `json:"at"`
+	Season []byte    `json:"season"`
+}
+
+// The season of every version published since a moment, and of the one on the store then (W6).
+func (q *Queries) SeasonVersions(ctx context.Context, since time.Time) ([]SeasonVersionsRow, error) {
+	rows, err := q.db.Query(ctx, seasonVersions, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SeasonVersionsRow{}
+	for rows.Next() {
+		var i SeasonVersionsRow
+		if err := rows.Scan(&i.At, &i.Season); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const siteHeroAsset = `-- name: SiteHeroAsset :one

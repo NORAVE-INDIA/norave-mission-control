@@ -64,6 +64,19 @@ func TestDeployKeepsTwoGiAndLimitsTheGoHeap(t *testing.T) {
 	}
 }
 
+// The worker has half the API's memory, so it must not get the API's Go limit, in staging or production.
+func TestTheWorkerGetsAGoLimitUnderItsOwnMemory(t *testing.T) {
+	b, err := os.ReadFile("../../../.github/workflows/ci.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"WORKER_ENV_VARS=${ENV_VARS/GOMEMLIMIT=1600MiB/GOMEMLIMIT=700MiB}", "--cpu 1 --memory 1Gi --max-retries 0"} {
+		if n := strings.Count(string(b), want); n != 2 {
+			t.Errorf("%q is in %d deploys, want both", want, n)
+		}
+	}
+}
+
 // The worker reads the Razorpay keys and the order alert email settings from the Vault (owner, 5 Dec 2026), so it gets the
 // Vault master key; it still never gets the key that encrypts the store's secrets, nor the sign in secrets.
 func TestDeployGivesTheAPITheVaultKeysAndTheWorkerOnlyTheVaultMasterKey(t *testing.T) {

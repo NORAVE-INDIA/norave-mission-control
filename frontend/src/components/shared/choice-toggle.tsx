@@ -62,6 +62,7 @@ export function ChoiceToggle<T extends string>({ label, options, value, onChange
             className={cn(
               "relative flex min-h-11 flex-col items-start gap-0.5 px-4 py-2 text-left transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.98] disabled:cursor-not-allowed",
               on ? "text-background" : "text-foreground enabled:hover:bg-background disabled:text-muted-foreground",
+              !o.description && "justify-center",
               itemClassName,
             )}
           >

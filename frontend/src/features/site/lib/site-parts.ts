@@ -11,6 +11,8 @@ import { sameMenu, type MenuValues } from "./menu-form";
 import { sameNotice, type NoticeValues } from "./notice-form";
 import { sameNotify, type NotifyValues } from "./notify-form";
 import { sameRedirects, type RedirectValues } from "./redirect-form";
+import { seasonLine } from "./season-form";
+import { sameWomen, womenLine } from "./women-form";
 
 /**
  * The Site hub's parts (E5): each card on /site opens one of these, at /site?part=<id>, showing only its own cards
@@ -22,7 +24,9 @@ export const SITE_PARTS = [
   { id: "words", title: "Words on the store", text: "The announcement bar, the visit notice, Notify me, checkout, the new store's words and the Home Screen app.", sections: ["announcement", "notice", "notify", "checkout", "frame", "app"], previews: ["top"] },
   { id: "menu", title: "Menu and footer", text: "The links across the top and at the foot of every page.", sections: ["menu", "footer"], previews: ["top", "footer"] },
   { id: "home", title: "Home page", text: "The words and photograph at the top of the store.", sections: ["home"], previews: ["home"] },
+  { id: "women", title: "Women's side", text: "Who sees the women's store, its moving colours, its own menu and its words in search results.", sections: ["women", "women-menu", "women-search"], previews: [] },
   { id: "look", title: "Look", text: "The fonts and the shade of grey across the store.", sections: ["fonts", "greys"], previews: ["top", "home", "footer"] },
+  { id: "season", title: "Season", text: "The Christmas and New Year look: its dates, what it did, its words on both sides and where the lights show.", sections: ["season", "season-result", "season-words", "season-words-women", "season-lights"], previews: [] },
   { id: "emails", title: "Emails", text: "The words of the emails customers get.", sections: ["emails"], previews: [] },
   { id: "seo", title: "Search results", text: "How the store shows in search engines and when a link is shared.", sections: ["seo"], previews: [] },
   { id: "redirects", title: "Redirects", text: "Old store addresses and where they now lead.", sections: ["redirects"], previews: [] },
@@ -47,7 +51,7 @@ export function sectionHref(section: string): string {
 }
 
 // The readiness list names where each item is fixed by these words (internal/site); "pages" is fixed in Pages.
-const READY_PART: Record<string, SitePartId> = { text: "home", photograph: "home", announcement: "words", design: "mode", mode: "mode", contact: "brand", footer: "menu", menu: "menu", redirects: "redirects" };
+const READY_PART: Record<string, SitePartId> = { text: "home", photograph: "home", announcement: "words", design: "mode", mode: "mode", contact: "brand", footer: "menu", menu: "menu", redirects: "redirects", season: "season", women: "women" };
 
 /** The part a readiness item is fixed in, or null when it is fixed somewhere else (the pages, in Pages). */
 export function readinessPart(section: string): SitePartId | null {
@@ -64,7 +68,7 @@ export function partPreviews(part: SitePartId): readonly SitePreview[] {
 // Field names of the site form and of the server's refusals, by what they start with (the home's have no prefix).
 const FIELD_PART: [string, SitePartId][] = [
   ["footer", "menu"], ["nav", "menu"], ["announcement", "words"], ["notice", "words"], ["notify", "words"], ["checkout", "words"], ["frame", "words"], ["app", "words"],
-  ["redirects", "redirects"], ["emails", "emails"], ["brand", "brand"], ["contact", "brand"], ["fonts", "look"], ["theme", "look"], ["seo", "seo"], ["mode", "mode"], ["design", "mode"],
+  ["redirects", "redirects"], ["emails", "emails"], ["brand", "brand"], ["contact", "brand"], ["fonts", "look"], ["theme", "look"], ["seo", "seo"], ["mode", "mode"], ["design", "mode"], ["season", "season"], ["women", "women"],
 ];
 
 /** The part a refused field is in, so a problem can name where to look. */
@@ -105,6 +109,10 @@ export function partSummary(part: SitePartId, v: HubValues): string {
       const greys = GREY_SETS.find((g) => g.key === v.brand.theme.greys)?.name ?? "Neutral";
       return `${heading} and ${body}, ${greys.toLowerCase()} greys`;
     }
+    case "season":
+      return seasonLine(v.brand.season, new Date());
+    case "women":
+      return womenLine(v.brand.women);
     case "emails":
       return count(v.emails, "email", "emails");
     case "seo":
@@ -125,11 +133,13 @@ export function changedParts(now: SiteForms, was: SiteForms, emailsChanged: bool
   const b = now.brand;
   const o = was.brand;
   if (differs(b.mode, o.mode) || b.design !== o.design) out.add("mode");
-  if (differs([b.name, b.tagline, b.email, b.phone, b.hours, b.officer], [o.name, o.tagline, o.email, o.phone, o.hours, o.officer])) out.add("brand");
+  if (differs([b.name, b.tagline, b.email, b.phone, b.hours, b.questions], [o.name, o.tagline, o.email, o.phone, o.hours, o.questions])) out.add("brand");
   if (!sameAnnouncement(now.announcement, was.announcement) || !sameNotice(now.notice, was.notice) || !sameNotify(now.notify, was.notify) || !sameCheckout(now.checkout, was.checkout) || differs([b.frame, b.app], [o.frame, o.app])) out.add("words");
   if (!sameMenu(now.menu, was.menu) || !sameFooter(now.footer, was.footer)) out.add("menu");
   if (!sameForm(now.form, was.form)) out.add("home");
   if (differs([b.fonts, b.theme], [o.fonts, o.theme])) out.add("look");
+  if (differs(b.season, o.season)) out.add("season");
+  if (!sameWomen(b.women, o.women)) out.add("women");
   if (emailsChanged) out.add("emails");
   if (differs(b.seo, o.seo)) out.add("seo");
   if (!sameRedirects(now.redirects, was.redirects)) out.add("redirects");

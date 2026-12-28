@@ -149,7 +149,7 @@ func (s *Service) SetRailPictures(ctx context.Context, actor Actor, productID st
 		slog.InfoContext(ctx, fmt.Sprintf("Clothing rail pictures of %s saved by %s", name, actor.Name))
 		s.dispatch(ctx, []string{oid})
 	}
-	t, err := s.Trending(ctx)
+	t, err := s.Trending(ctx, SideMen)
 	if err != nil {
 		return RailPictures{}, err
 	}

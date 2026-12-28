@@ -24,6 +24,12 @@ export const DEVICES = [
   { value: "computer", label: "Computer" },
 ] as const;
 
+/** What a visit did in the season (W6), as the server names it. */
+export const DEEDS = [
+  { value: "midnight_seen", label: "Saw midnight through" },
+  { value: "midnight_skipped", label: "Ended midnight early" },
+] as const;
+
 function title(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
@@ -160,10 +166,11 @@ export function pickOf(value: string | null, allowed: readonly { value: string }
 }
 
 /** The query string for the visits list. */
-export function visitsQuery(f: { from: string; to: string; source: string; device: string; page: number; size: number }): string {
+export function visitsQuery(f: { from: string; to: string; source: string; device: string; did?: string; page: number; size: number }): string {
   const q = new URLSearchParams({ from: f.from, to: f.to, page: String(f.page), size: String(f.size) });
   if (f.source) q.set("source", f.source);
   if (f.device) q.set("device", f.device);
+  if (f.did) q.set("did", f.did);
   return q.toString();
 }
 

@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"encoding/base64"
 	"strings"
 	"testing"
 
@@ -27,6 +28,16 @@ func TestSitePreviewLinkHTTP(t *testing.T) {
 		t.Skip("INTERNAL_HMAC_KEYS is not set in this environment")
 	} else if r.code != 409 || r.errCode() != "NOTHING_TO_PREVIEW" {
 		t.Fatalf("no draft: %d %s", r.code, r.body)
+	}
+	// The season's buttons may look at the published site, with a link that names no draft.
+	if e.queryInt(`SELECT count(*)::int FROM content.site_versions WHERE status = 'published'`) == 1 {
+		r := owner.b.post("/v1/site/preview-link?published=1", map[string]any{})
+		mustCode(t, "published", r, 200, "")
+		seg := strings.Split(r.str("url"), ".")
+		if raw, err := base64.RawURLEncoding.DecodeString(seg[len(seg)-2]); err != nil || !strings.Contains(string(raw), `"v":0,"r":0`) {
+			t.Errorf("published link says %s (%v)", raw, err)
+		}
+		e.exec(`DELETE FROM admin.audit_log WHERE action = 'site.preview_link_created' AND actor_id = $1::uuid`, owner.id)
 	}
 
 	cur := owner.b.get("/v1/site")

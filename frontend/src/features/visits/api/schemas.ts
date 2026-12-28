@@ -91,6 +91,18 @@ export const daysSchema = z.object({
 });
 export type DayPoint = z.infer<typeof daysSchema>["days"][number];
 
+const seasonDaysSchema = z.object({ from: z.string(), to: z.string(), days: count, visits: count, products: count, bags: count });
+/** A run of whole days and what visitors did in them, counted as Visitors and Funnel count. */
+export type SeasonDays = z.infer<typeof seasonDaysSchema>;
+
+/** What each festive look did (W6): its latest days beside the days before the season (null when nobody had come yet), and midnight. */
+export const seasonResultSchema = z.object({
+  looks: z.array(seasonDaysSchema.extend({ look: z.enum(["christmas", "new_year"]), running: z.boolean(), before: seasonDaysSchema.nullable() })),
+  midnight: z.object({ from: z.string(), to: z.string(), seen: count, skipped: count }).nullable(),
+  days: z.array(z.object({ day: z.string(), look: z.enum(["", "christmas", "new_year"]), visits: count })),
+});
+export type SeasonResult = z.infer<typeof seasonResultSchema>;
+
 export const heatSchema = z.object({
   max: count,
   cells: z.array(z.object({ weekday: z.number(), hour: z.number(), visits: count })).nullish().transform((v) => v ?? []),

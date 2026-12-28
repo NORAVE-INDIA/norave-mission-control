@@ -297,8 +297,9 @@ func TestVariantsNeverUpscale(t *testing.T) {
 		square []int
 	}{
 		{"small keeps one", 100, 100, []int{100}, []int{100}},
-		{"500 by 400", 500, 400, []int{320}, []int{320}},
-		{"1000 by 700", 1000, 700, []int{320, 640, 960}, []int{320, 640}},
+		{"500 by 400", 500, 400, []int{320, 500}, []int{320, 400}},
+		{"1000 by 700 is hardly wider than its last step", 1000, 700, []int{320, 640, 960}, []int{320, 640}},
+		{"1672 by 941 keeps its own width", 1672, 941, []int{320, 640, 960, 1280, 1672}, []int{320, 640, 941}},
 		{"2000 by 1400", 2000, 1400, []int{320, 640, 960, 1280, 1920}, []int{320, 640, 960, 1280}},
 		{"2600 by 3250 keeps a loupe copy", 2600, 3250, []int{320, 640, 960, 1280, 1920, 2560}, []int{320, 640, 960, 1280, 1920, 2560}},
 	} {
@@ -581,6 +582,25 @@ func TestOffCentreCropsKeepTheirPixels(t *testing.T) {
 			}
 			checkCutFrom(t, src, vs, "1x1", rect)
 		})
+	}
+}
+
+// The library left the encoder's effort unset, which means the least: files were a third larger than they need be.
+func TestEncodeWebPIsNotTheLazyDefault(t *testing.T) {
+	img := ramp(640, 800)
+	encode := func(effort int) []byte {
+		var buf bytes.Buffer
+		if err := webp.Encode(&buf, img, webp.Options{Quality: WebPQuality, Method: effort}); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	got, err := EncodeWebP(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, encode(WebPEffort)) || bytes.Equal(got, encode(0)) {
+		t.Error("photos must be saved with WebPEffort, not the encoder's own default")
 	}
 }
 

@@ -38,14 +38,18 @@ export function wrongBars(t: SearchLogData["totals"]): BarListItem[] {
     bar("nothing", "Nothing found", t.nothing_found),
     bar("let_go", "A wish let go", t.let_go),
     bar("closed", "A chip closed", t.closed),
-    bar("rules", "Read by the store's rules", t.searches - t.by_ai),
+    bar("rules", "AI could not read it", fellBack(t)),
   ];
 }
 
-/** Why the store's rules read the searches AI did not, in one line, or "" when AI read them all. */
+const REASONS = ["no_key", "resting", "minute_full", "failed", "empty"] as const;
+/** Searches AI was asked to read and the store's own rules read instead. Short ones never go to AI, so they are not here. */
+const fellBack = (t: SearchLogData["totals"]) => REASONS.reduce((n, k) => n + t[k], 0);
+
+/** Why the store's rules read the searches AI could not, in one line, or "" when there were none. */
 export function rulesLine(t: SearchLogData["totals"]): string {
-  const parts = (["no_key", "resting", "minute_full", "failed", "empty"] as const).filter((k) => t[k] > 0).map((k) => `${t[k].toLocaleString("en-IN")} because ${FELL_BACK[k]}`);
-  return parts.length ? `The store's own rules read ${plural(t.searches - t.by_ai, "search", "searches")}: ${parts.join(", ")}.` : "";
+  const parts = REASONS.filter((k) => t[k] > 0).map((k) => `${t[k].toLocaleString("en-IN")} because ${FELL_BACK[k]}`);
+  return parts.length ? `The store's own rules read ${plural(fellBack(t), "search", "searches")}: ${parts.join(", ")}.` : "";
 }
 
 /** How Groq did: its usual time, and the searches read from memory so Groq was not asked again. "" with no AI reading. */
@@ -61,7 +65,7 @@ export function groqLine(t: SearchLogData["totals"]): string {
 /** Who read one search: AI, or the store's rules and why. */
 export function readerText(r: SearchReading): string {
   if (r.by === "ai") return r.groq_called ? `AI in ${(r.ms / 1000).toFixed(1)} seconds` : "AI, remembered from earlier";
-  return FELL_BACK[r.fell_back] ? `Store's rules, ${FELL_BACK[r.fell_back]}` : "Store's rules";
+  return FELL_BACK[r.fell_back] ? `Store's rules, ${FELL_BACK[r.fell_back]}` : "Read by the store itself";
 }
 
 /** What the store read, in one line: the kind, colour, size, price, offers, stock, occasion and words. */

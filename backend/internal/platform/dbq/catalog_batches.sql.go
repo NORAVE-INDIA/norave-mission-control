@@ -619,9 +619,10 @@ func (q *Queries) OtherOpenBatch(ctx context.Context, arg OtherOpenBatchParams) 
 }
 
 const productListCount = `-- name: ProductListCount :one
-SELECT count(*)::int AS people, count(*) FILTER (WHERE told_at IS NULL)::int AS untold
+SELECT count(DISTINCT customer_id)::int AS people, count(DISTINCT customer_id) FILTER (WHERE told_at IS NULL)::int AS untold
 FROM commerce.list_joins
-WHERE list_kind = 'product' AND list_id = $1
+WHERE (list_kind = 'product' AND list_id = $1::uuid)
+   OR (list_kind = 'variant' AND list_id IN (SELECT id FROM catalog.variants WHERE product_id = $1::uuid))
 `
 
 type ProductListCountRow struct {
@@ -629,9 +630,10 @@ type ProductListCountRow struct {
 	Untold int32 `json:"untold"`
 }
 
-// The product's Notify me list: everyone, and those not told yet.
-func (q *Queries) ProductListCount(ctx context.Context, listID *string) (ProductListCountRow, error) {
-	row := q.db.QueryRow(ctx, productListCount, listID)
+// Who waits for the product: its Notify me list and its sold out sizes (G3), each person once; everyone, and those not
+// told yet.
+func (q *Queries) ProductListCount(ctx context.Context, productID string) (ProductListCountRow, error) {
+	row := q.db.QueryRow(ctx, productListCount, productID)
 	var i ProductListCountRow
 	err := row.Scan(&i.People, &i.Untold)
 	return i, err

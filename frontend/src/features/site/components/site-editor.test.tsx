@@ -95,7 +95,7 @@ describe("site editor fields", () => {
       // The footer travels with every save, unchanged here.
       footer: { note: "", social: [], columns: [] },
       announcement: { text: "", href: "", on: false },
-      notice: { text: "", allow: "", day: "" }, notify: { button: "", line: "", done: "" },
+      notice: { text: "", allow: "", day: "" }, notify: { button: "", line: "", done: "", size_button: "", size_line: "", size_done: "" },
       checkout: { lede: "", note1_title: "", note1_line: "", note2_title: "", note2_line: "", note3_title: "", note3_line: "", pay_line: "", gift_line: "", closing: "" },
       nav: [],
       brand: { name: "NORAVE", tagline: "" },
@@ -104,10 +104,10 @@ describe("site editor fields", () => {
       seo: { title: "NORAVE", title_template: "%s | NORAVE", description: "", ai_training_off: false, feed_off: false },
       mode: { state: "open", title: "", body: "" },
       // The new store's words travel with every save, unchanged here; the store design only when moved.
-      frame: { dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "", promise_1: "", promise_2: "", promise_3: "", code_arrived: "", stock_low: "", stock_left: "", offer_ends: "", delivery_1: "", delivery_2: "", delivery_3: "", delivery_4: "", delivery_read: "", preorder_promise: "", journal_intro: "" },
+      frame: { dock_home: "", dock_offers: "", dock_bag: "", search_label: "", search_placeholder: "", promise_1: "", promise_2: "", promise_3: "", promise_4: "", code_arrived: "", stock_low: "", stock_left: "", offer_ends: "", delivery_1: "", delivery_2: "", delivery_3: "", delivery_4: "", delivery_read: "", preorder_promise: "", journal_intro: "", search_names: "" },
       app: trimApp({ on: false, words: {} }),
       redirects: [],
-      contact: { email: "", phone: "", hours: "", grievance: { name: "", designation: "", email: "", phone: "" } },
+      contact: { email: "", phone: "", hours: "", questions: [] },
     });
   });
 });
@@ -243,7 +243,7 @@ describe("the Site hub (E5)", () => {
     show(site());
     const hub = screen.getByRole("list", { name: "Parts of the site" });
     const cards = within(hub).getAllByRole("link");
-    expect(cards.map((a) => a.getAttribute("href"))).toEqual(["mode", "brand", "words", "menu", "home", "look", "emails", "seo", "redirects"].map((p) => `/site?part=${p}`));
+    expect(cards.map((a) => a.getAttribute("href"))).toEqual(["mode", "brand", "words", "menu", "home", "women", "look", "season", "emails", "seo", "redirects"].map((p) => `/site?part=${p}`));
     expect(within(hub).getByRole("link", { name: /^Home page/ })).toHaveTextContent("Boots made to last");
     expect(within(hub).getByRole("link", { name: /^Brand and contact/ })).toHaveTextContent("NORAVE");
     expect(screen.queryByRole("region", { name: "Home page" })).not.toBeInTheDocument();

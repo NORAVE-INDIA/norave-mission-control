@@ -44,27 +44,34 @@ type LookPin struct {
 
 // LookItem is a look in the grid and, with Pins filled, in the editor.
 type LookItem struct {
-	ID         string    `json:"id"`
-	Title      string    `json:"title"`
-	Position   int       `json:"position"`
-	Visible    bool      `json:"visible"`
-	AssetID    string    `json:"asset_id"`
-	AltText    string    `json:"alt_text"`
-	ImageURL   *string   `json:"image_url"`
-	ThumbURL   *string   `json:"thumb_url"`
-	PieceCount int       `json:"piece_count"`
-	OnStore    bool      `json:"on_store"` // visible, with a ready photo and a live product
-	CanShow    bool      `json:"can_show"` // may be switched on
-	Reason     string    `json:"reason"`   // plain words for why it cannot be shown, or why the store hides it
-	Pins       []LookPin `json:"pins"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	ID         string     `json:"id"`
+	Title      string     `json:"title"`
+	Line       string     `json:"line"` // a short line under the title
+	Side       string     `json:"side"` // men, women or both
+	Kind       string     `json:"kind"` // cut_out for the runway, scene for a whole photo
+	FocusX     int        `json:"focus_x"`
+	FocusY     int        `json:"focus_y"`
+	Position   int        `json:"position"`
+	Visible    bool       `json:"visible"`
+	AssetID    string     `json:"asset_id"`
+	AltText    string     `json:"alt_text"`
+	ImageURL   *string    `json:"image_url"`
+	ThumbURL   *string    `json:"thumb_url"`
+	PieceCount int        `json:"piece_count"`
+	OnStore    bool       `json:"on_store"` // visible, with a ready photo and a live product
+	CanShow    bool       `json:"can_show"` // may be switched on
+	Reason     string     `json:"reason"`   // plain words for why it cannot be shown, or why the store hides it
+	Pins       []LookPin  `json:"pins"`
+	Shots      []LookShot `json:"shots"`
+	UpdatedAt  time.Time  `json:"updated_at"`
 }
 
 // LookList is the Lookbook screen.
 type LookList struct {
-	Looks   []LookItem `json:"looks"`
-	Max     int        `json:"max"`
-	MaxPins int        `json:"max_pins"`
+	Looks    []LookItem `json:"looks"`
+	Max      int        `json:"max"`
+	MaxPins  int        `json:"max_pins"`
+	MaxShots int        `json:"max_shots"`
 }
 
 // ProductLook is a look a product is tagged in, for the product editor.
@@ -83,9 +90,18 @@ type PinInput struct {
 	Y         float64 `json:"y"`
 }
 
-// LookPatch changes the title and the switch; a nil field stays as it is.
+// LookCreate is a new look: a photo from the media library, whose side it is on and whether it is a cut-out or a scene.
+type LookCreate struct {
+	AssetID, Title, Side, Kind string
+}
+
+// LookPatch changes a look's words, side, focus and switch; a nil field stays as it is.
 type LookPatch struct {
 	Title   *string `json:"title"`
+	Line    *string `json:"line"`
+	Side    *string `json:"side"`
+	FocusX  *int    `json:"focus_x"`
+	FocusY  *int    `json:"focus_y"`
 	Visible *bool   `json:"visible"`
 }
 
@@ -102,14 +118,16 @@ func lookReason(photoReady bool, pieces, live int, visible bool) (canShow bool, 
 	return true, ""
 }
 
-func (s *Service) lookItem(id, title string, pos int, visible bool, assetID, alt string, variants []byte, status string, assetGone bool, pieces, live int, at time.Time) LookItem {
-	ready := status == "ready" && !assetGone
-	can, reason := lookReason(ready, pieces, live, visible)
+func (s *Service) lookItem(r dbq.GetLookRow) LookItem {
+	ready := r.AssetStatus == "ready" && r.AssetDeletedAt == nil
+	pieces, live := int(r.PieceCount), int(r.LivePieceCount)
+	can, reason := lookReason(ready, pieces, live, r.Visible)
 	return LookItem{
-		ID: id, Title: title, Position: pos, Visible: visible, AssetID: assetID, AltText: alt,
-		ImageURL: s.imageURLPtr(variants, 1280), ThumbURL: s.imageURLPtr(variants, 320),
-		PieceCount: pieces, OnStore: visible && ready && live > 0, CanShow: can, Reason: reason,
-		Pins: []LookPin{}, UpdatedAt: at.UTC(),
+		ID: r.ID, Title: r.Title, Line: r.Line, Side: r.Side, Kind: r.Kind, FocusX: int(r.FocusX), FocusY: int(r.FocusY),
+		Position: int(r.Position), Visible: r.Visible, AssetID: r.AssetID, AltText: r.AltText,
+		ImageURL: s.imageURLPtr(r.Variants, 1280), ThumbURL: s.imageURLPtr(r.Variants, 320),
+		PieceCount: pieces, OnStore: r.Visible && ready && live > 0, CanShow: can, Reason: reason,
+		Pins: []LookPin{}, Shots: []LookShot{}, UpdatedAt: r.UpdatedAt.UTC(),
 	}
 }
 
@@ -119,9 +137,9 @@ func (s *Service) Looks(ctx context.Context) (LookList, error) {
 	if err != nil {
 		return LookList{}, fmt.Errorf("list looks: %w", err)
 	}
-	out := LookList{Looks: make([]LookItem, 0, len(rows)), Max: MaxLookCount, MaxPins: MaxLookPins}
+	out := LookList{Looks: make([]LookItem, 0, len(rows)), Max: MaxLookCount, MaxPins: MaxLookPins, MaxShots: MaxLookShots}
 	for _, r := range rows {
-		out.Looks = append(out.Looks, s.lookItem(r.ID, r.Title, int(r.Position), r.Visible, r.AssetID, r.AltText, r.Variants, r.AssetStatus, r.AssetDeletedAt != nil, int(r.PieceCount), int(r.LivePieceCount), r.UpdatedAt))
+		out.Looks = append(out.Looks, s.lookItem(dbq.GetLookRow(r)))
 	}
 	return out, nil
 }
@@ -138,7 +156,7 @@ func (s *Service) Look(ctx context.Context, id string) (LookItem, error) {
 	if err != nil {
 		return LookItem{}, fmt.Errorf("read look: %w", err)
 	}
-	it := s.lookItem(r.ID, r.Title, int(r.Position), r.Visible, r.AssetID, r.AltText, r.Variants, r.AssetStatus, r.AssetDeletedAt != nil, int(r.PieceCount), int(r.LivePieceCount), r.UpdatedAt)
+	it := s.lookItem(r)
 	pins, err := s.q.ListLookPieces(ctx, []string{id})
 	if err != nil {
 		return LookItem{}, fmt.Errorf("read pins: %w", err)
@@ -148,6 +166,16 @@ func (s *Service) Look(ctx context.Context, id string) (LookItem, error) {
 			ProductID: p.ProductID, Name: p.Name, Slug: p.Slug, Status: p.Status, X: p.X, Y: p.Y,
 			PricePaise: positive(p.PricePaise), MRPPaise: positive(p.MrpPaise), ImageURL: s.imageURLPtr(p.ImageVariants, 320),
 			OnStore: p.Status == "active" && p.DeletedAt == nil,
+		})
+	}
+	shots, err := s.q.ListLookShots(ctx, id)
+	if err != nil {
+		return LookItem{}, fmt.Errorf("read closer photos: %w", err)
+	}
+	for _, sh := range shots {
+		it.Shots = append(it.Shots, LookShot{
+			AssetID: sh.AssetID, ProductID: sh.ProductID, ProductName: sh.ProductName, ImageURL: s.imageURLPtr(sh.Variants, 640),
+			AltText: sh.AltText, FocusX: int(sh.FocusX), FocusY: int(sh.FocusY),
 		})
 	}
 	return it, nil
@@ -169,15 +197,27 @@ func (s *Service) LooksWithProduct(ctx context.Context, productID string) ([]Pro
 	return out, nil
 }
 
-func cleanLookTitle(t string) (string, error) {
+func cleanLookTitle(t string) (string, error) { return cleanLookWords("title", t, MaxLookTitle) }
+
+func cleanLookWords(field, t string, limit int) (string, error) {
 	t = strings.TrimSpace(t)
 	if strings.ContainsAny(t, "\r\n") {
-		return "", fieldProblem("title", "Keep the title on one line.")
+		return "", fieldProblem(field, "Keep it on one line.")
 	}
-	if utf8.RuneCountInString(t) > MaxLookTitle {
-		return "", fieldProblem("title", fmt.Sprintf("Use at most %d characters.", MaxLookTitle))
+	if utf8.RuneCountInString(t) > limit {
+		return "", fieldProblem(field, fmt.Sprintf("Use at most %d characters.", limit))
 	}
 	return t, nil
+}
+
+func cleanLookSide(side string) (string, error) {
+	switch side {
+	case "":
+		return SideMen, nil
+	case SideMen, SideWomen, SideBoth:
+		return side, nil
+	}
+	return "", fieldProblem("side", "Choose Men, Women or both.")
 }
 
 func lookUsagePhoto(lookID, assetID, title string) media.Usage {
@@ -224,17 +264,30 @@ func lockLook(ctx context.Context, q *dbq.Queries, id string) (dbq.LockLookRow, 
 }
 
 // CreateLook makes a hidden look at the end of the runway from a photo already uploaded to the media library.
-func (s *Service) CreateLook(ctx context.Context, actor Actor, assetID, title string) (LookItem, error) {
-	assetID = strings.ToLower(assetID)
-	title, err := cleanLookTitle(title)
+func (s *Service) CreateLook(ctx context.Context, actor Actor, in LookCreate) (LookItem, error) {
+	assetID, kind := strings.ToLower(in.AssetID), in.Kind
+	title, err := cleanLookTitle(in.Title)
 	if err != nil {
+		return LookItem{}, err
+	}
+	side, err := cleanLookSide(in.Side)
+	if err != nil {
+		return LookItem{}, err
+	}
+	if kind == "" {
+		kind = LookCutOut
+	}
+	if kind != LookCutOut && kind != LookScene {
+		return LookItem{}, fieldProblem("kind", "Choose a cut-out or a whole scene.")
+	}
+	if err := sceneSide(kind, side); err != nil {
 		return LookItem{}, err
 	}
 	if !auth.IsUUID(assetID) {
 		return LookItem{}, fieldProblem("asset_id", "Choose a photo from the media library.")
 	}
 	// A photo uploaded before look photos were checked is read now, once, so the check below can run on it.
-	if s.cutouts != nil {
+	if s.cutouts != nil && kind == LookCutOut {
 		if err := s.cutouts(ctx, assetID); err != nil {
 			slog.WarnContext(ctx, "Could not read an older photo for the lookbook check", "photo", assetID, "error", err)
 		}
@@ -258,23 +311,24 @@ func (s *Service) CreateLook(ctx context.Context, actor Actor, assetID, title st
 		if len(rows) == 0 || rows[0].Status != "ready" || rows[0].DeletedAt != nil {
 			return unprocessable("LOOK_PHOTO_MISSING", "asset_id", "That photo is not in the media library.")
 		}
-		if ct := rows[0].ContentType; ct == nil || !strings.HasPrefix(*ct, "image/") {
+		if kind == LookScene {
+			if p := scenePhotoProblem("asset_id", rows[0], minSceneSide); p != nil {
+				return p
+			}
+		} else if ct := rows[0].ContentType; ct == nil || !strings.HasPrefix(*ct, "image/") {
 			return unprocessable("LOOK_PHOTO_NOT_IMAGE", "asset_id", "A look needs a photo.")
-		}
-		a := rows[0]
-		if a.Width == nil || a.Height == nil {
+		} else if a := rows[0]; a.Width == nil || a.Height == nil {
 			return unprocessable("LOOK_PHOTO_NOT_IMAGE", "asset_id", "A look needs a photo.")
-		}
-		if p := lookPhotoProblem(int(*a.Width), int(*a.Height), a.ClearCorners, a.HasAlpha, a.SubjectBox); p != nil {
+		} else if p := lookPhotoProblem(int(*a.Width), int(*a.Height), a.ClearCorners, a.HasAlpha, a.SubjectBox); p != nil {
 			return p
 		}
-		if id, err = q.InsertLook(ctx, dbq.InsertLookParams{AssetID: assetID, Title: title, Position: n}); err != nil {
+		if id, err = q.InsertLook(ctx, dbq.InsertLookParams{AssetID: assetID, Title: title, Side: side, Kind: kind, Position: n}); err != nil {
 			return fmt.Errorf("save look: %w", err)
 		}
 		if err := media.Use(ctx, q, lookUsagePhoto(id, assetID, title)); err != nil {
 			return mediaProblem(err, assetID)
 		}
-		return record(ctx, q, actor, audit.ActionLookCreated, audit.EntityLook, id, nil, map[string]any{"title": title, "asset_id": assetID, "position": int(n) + 1})
+		return record(ctx, q, actor, audit.ActionLookCreated, audit.EntityLook, id, nil, map[string]any{"title": title, "side": side, "kind": kind, "asset_id": assetID, "position": int(n) + 1})
 	})
 	if err != nil {
 		return LookItem{}, err
@@ -283,35 +337,75 @@ func (s *Service) CreateLook(ctx context.Context, actor Actor, assetID, title st
 	return s.Look(ctx, id)
 }
 
-// UpdateLook changes a look's title and whether the store shows it. A look needs a ready photo and at least one
-// tagged product to be shown.
-func (s *Service) UpdateLook(ctx context.Context, actor Actor, id string, in LookPatch) (LookItem, error) {
-	var title *string
+// apply puts the changes of a patch on a look, checked.
+func (in LookPatch) apply(l *dbq.UpdateLookParams) (err error) {
 	if in.Title != nil {
-		t, err := cleanLookTitle(*in.Title)
-		if err != nil {
-			return LookItem{}, err
+		if l.Title, err = cleanLookTitle(*in.Title); err != nil {
+			return err
 		}
-		title = &t
+	}
+	if in.Line != nil {
+		if l.Line, err = cleanLookWords("line", *in.Line, MaxLookLine); err != nil {
+			return err
+		}
+	}
+	if in.Side != nil {
+		if l.Side, err = cleanLookSide(*in.Side); err != nil {
+			return err
+		}
+	}
+	for field, f := range map[string]struct {
+		in *int
+		to *int32
+	}{"focus_x": {in.FocusX, &l.FocusX}, "focus_y": {in.FocusY, &l.FocusY}} {
+		if f.in == nil {
+			continue
+		}
+		if !focusOK(*f.in) {
+			return fieldProblem(field, "Keep the middle on the photo.")
+		}
+		*f.to = int32(*f.in) //nolint:gosec // 0 to 100
+	}
+	if in.Visible != nil {
+		l.Visible = *in.Visible
+	}
+	return nil
+}
+
+func lookAudit(l dbq.UpdateLookParams) map[string]any {
+	return map[string]any{"title": l.Title, "line": l.Line, "side": l.Side, "focus_x": l.FocusX, "focus_y": l.FocusY, "visible": l.Visible}
+}
+
+// UpdateLook changes a look's words, side, focus and whether the store shows it. A look needs a ready photo and at
+// least one tagged product to be shown, and every piece in it must be made for its side.
+func (s *Service) UpdateLook(ctx context.Context, actor Actor, id string, in LookPatch) (LookItem, error) {
+	if err := in.apply(&dbq.UpdateLookParams{}); err != nil { // refuse bad words before any database work
+		return LookItem{}, err
 	}
 	var oid string
 	err := s.inTx(ctx, func(q *dbq.Queries) error {
 		if err := q.LockLooks(ctx); err != nil {
 			return err
 		}
-		cur, err := lockLook(ctx, q, id)
+		row, err := lockLook(ctx, q, id)
 		if err != nil {
 			return err
 		}
-		next := dbq.UpdateLookParams{ID: id, Title: cur.Title, Visible: cur.Visible}
-		if title != nil {
-			next.Title = *title
+		cur := dbq.UpdateLookParams{ID: row.ID, Title: row.Title, Line: row.Line, Side: row.Side, FocusX: row.FocusX, FocusY: row.FocusY, Visible: row.Visible}
+		next := cur
+		if err := in.apply(&next); err != nil {
+			return err
 		}
-		if in.Visible != nil {
-			next.Visible = *in.Visible
-		}
-		if next.Title == cur.Title && next.Visible == cur.Visible {
+		if next == cur {
 			return nil
+		}
+		if next.Side != cur.Side {
+			if err := sceneSide(row.Kind, next.Side); err != nil {
+				return err
+			}
+			if err := lookMisfits(ctx, q, id, next.Side); err != nil {
+				return err
+			}
 		}
 		if next.Visible && !cur.Visible {
 			full, err := q.GetLook(ctx, id)
@@ -326,8 +420,17 @@ func (s *Service) UpdateLook(ctx context.Context, actor Actor, id string, in Loo
 			return fmt.Errorf("save look: %w", err)
 		}
 		if next.Title != cur.Title {
-			if err := media.Use(ctx, q, lookUsagePhoto(id, cur.AssetID, next.Title)); err != nil {
-				return mediaProblem(err, cur.AssetID)
+			if err := media.Use(ctx, q, lookUsagePhoto(id, row.AssetID, next.Title)); err != nil {
+				return mediaProblem(err, row.AssetID)
+			}
+			shots, err := q.ListLookShots(ctx, id)
+			if err != nil {
+				return err
+			}
+			for i, sh := range shots {
+				if err := media.Use(ctx, q, lookUsageShot(id, sh.AssetID, next.Title, i)); err != nil {
+					return mediaProblem(err, sh.AssetID)
+				}
 			}
 		}
 		if cur.Visible || next.Visible {
@@ -339,8 +442,7 @@ func (s *Service) UpdateLook(ctx context.Context, actor Actor, id string, in Loo
 				return err
 			}
 		}
-		return record(ctx, q, actor, audit.ActionLookUpdated, audit.EntityLook, id,
-			map[string]any{"title": cur.Title, "visible": cur.Visible}, map[string]any{"title": next.Title, "visible": next.Visible})
+		return record(ctx, q, actor, audit.ActionLookUpdated, audit.EntityLook, id, lookAudit(cur), lookAudit(next))
 	})
 	if err != nil {
 		return LookItem{}, err
@@ -410,6 +512,15 @@ func (s *Service) DeleteLook(ctx context.Context, actor Actor, id string) error 
 		}
 		if err := media.Unuse(ctx, q, lookUsagePhoto(id, cur.AssetID, cur.Title)); err != nil {
 			return err
+		}
+		shots, err := q.ListLookShots(ctx, id)
+		if err != nil {
+			return err
+		}
+		for i, sh := range shots {
+			if err := media.Unuse(ctx, q, lookUsageShot(id, sh.AssetID, cur.Title, i)); err != nil {
+				return err
+			}
 		}
 		rest, err := q.LookIDs(ctx)
 		if err != nil {

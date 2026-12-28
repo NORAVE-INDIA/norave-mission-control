@@ -1,6 +1,6 @@
 "use client";
 
-import { Aperture, Plus, Sparkles, Tag, Trash2, X } from "lucide-react";
+import { Aperture, ArrowLeft, Plus, Sparkles, Tag, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -9,6 +9,9 @@ import { TitleIcon } from "@/components/shared/title-icon";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { FormField, fieldProps } from "@/components/shared/form-field";
+import { LetterCount } from "@/components/shared/letter-count";
+import { WhichSide } from "@/components/shared/which-side";
+import { Reveal } from "@/components/shared/reveal";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
@@ -18,11 +21,12 @@ import { ApiError, errorMessage } from "@/lib/api/client";
 import { formatPaise } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
-import { MAX_PINS, MAX_TITLE, useDeleteLook, useLook, useSetPins, useUpdateLook, type Look, type LookPin } from "../api/looks";
+import { MAX_LINE, MAX_PINS, MAX_TITLE, useDeleteLook, useLook, useSetPins, useUpdateLook, type Look, type LookPin } from "../api/looks";
 import { type PieceIdea, useAiReady, usePieceIdeas } from "../api/ai";
 import { round4, toPinInput } from "../lib/look-pins";
 import { AddProductsDialog } from "./add-products-dialog";
 import { LookCanvas } from "./look-canvas";
+import { CloserPhotos, SceneFrame } from "./look-scene";
 import { PieceIdeasPanel } from "./piece-ideas";
 
 const BUTTON = "h-11 px-4 sm:h-9";
@@ -66,19 +70,37 @@ function PinRow({ pin, number, selected, canEdit, onSelect, onRemove }: { pin: L
   );
 }
 
-/** The look's title and switch, saved as they change. */
+type LookTextProps = { label: string; hint: string; value: string; max: number; disabled: boolean; onSave: (next: string, failed: (message: string) => void) => void };
+
+/** One line of a look's words, saved when the person leaves it. Keyed by the saved words, so a save never touches another field. */
+function LookText({ label, hint, value, max, disabled, onSave }: LookTextProps) {
+  const id = useId();
+  const [text, setText] = useState(value);
+  const [error, setError] = useState<string | undefined>();
+  const save = () => {
+    const next = text.trim();
+    if (next === value) return;
+    setError(undefined);
+    onSave(next, setError);
+  };
+  return (
+    <FormField id={id} label={label} error={error} hint={<>{hint} <LetterCount n={[...text.trim()].length} max={max} /></>}>
+      <Input {...fieldProps(id, error, true)} value={text} maxLength={max} disabled={disabled} onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+    </FormField>
+  );
+}
+
+/** The look's title, line, side and switch, saved as they change. */
 function LookDetails({ look, canEdit, onProblem }: { look: Look; canEdit: boolean; onProblem: (m: string | null) => void }) {
-  const titleId = useId();
   const switchId = useId();
   const update = useUpdateLook(look.id);
-  const [title, setTitle] = useState(look.title);
-  const [titleError, setTitleError] = useState<string | undefined>();
-  const saveTitle = () => {
-    const next = title.trim();
-    if (next === look.title) return;
-    setTitleError(undefined);
-    update.mutate({ title: next }, { onError: (e) => setTitleError(errorMessage(e)) });
+  const sideId = useId();
+  const [sideError, setSideError] = useState<string | undefined>();
+  const saveSide = (side: Look["side"]) => {
+    setSideError(undefined);
+    update.mutate({ side }, { onError: (e) => setSideError(errorMessage(e)) });
   };
+  const scene = look.kind === "scene";
   const toggle = (visible: boolean) => {
     onProblem(null);
     update.mutate({ visible }, { onError: (e) => onProblem(`That did not save. ${errorMessage(e)}`) });
@@ -86,9 +108,17 @@ function LookDetails({ look, canEdit, onProblem }: { look: Look; canEdit: boolea
   const blocked = !look.visible && !look.can_show;
   return (
     <div className="flex flex-col gap-5">
-      <FormField id={titleId} label="Title" error={titleError} hint="Shown with the look on the store. You can leave it empty.">
-        <Input {...fieldProps(titleId, titleError, true)} value={title} maxLength={MAX_TITLE} disabled={!canEdit} onChange={(e) => setTitle(e.target.value)} onBlur={saveTitle} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
-      </FormField>
+      <LookText key={`title ${look.title}`} label="Title" hint="Shown with the look on the store. You can leave it empty." value={look.title} max={MAX_TITLE} disabled={!canEdit} onSave={(title, failed) => update.mutate({ title }, { onError: (e) => failed(errorMessage(e)) })} />
+      <Reveal show={look.side !== "men"} className="-mx-1 px-1">
+        <LookText key={`line ${look.line}`} label="A line under the title" hint="One short thought about the moment, on the women's side. You can leave it empty." value={look.line} max={MAX_LINE} disabled={!canEdit} onSave={(line, failed) => update.mutate({ line }, { onError: (e) => failed(errorMessage(e)) })} />
+      </Reveal>
+      <div className="grid gap-1.5">
+        <span className="text-sm font-medium text-foreground">Whose Lookbook</span>
+        {scene ? null : <WhichSide label="Whose Lookbook the look is in" value={look.side} disabled={!canEdit || update.isPending} describedBy={sideId} onChange={saveSide} />}
+        <p id={sideId} className={cn("text-xs text-pretty", sideError ? "text-danger" : "text-muted-foreground")}>
+          {sideError ?? (scene ? "The women's. A whole scene shows only there, the men's takes models cut out for the runway." : "Every piece tagged must be made for that side. Until the women's side is open, the store shows the men's.")}
+        </p>
+      </div>
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center gap-3">
           <Switch id={switchId} checked={look.visible} disabled={!canEdit || update.isPending || blocked} onCheckedChange={toggle} aria-describedby={`${switchId}-note`} />
@@ -204,11 +234,15 @@ export function LookEditor({ id }: { id: string }) {
     );
   }
 
+  const back = look.side === "women" ? "/looks?side=women" : "/looks";
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
         <div className="min-w-0">
-          <Link href="/looks" className="text-xs text-muted-foreground underline-offset-4 hover:underline">Back to the lookbook</Link>
+          <Link href={back} className="inline-flex min-h-11 items-center gap-1.5 text-xs text-muted-foreground underline-offset-4 hover:underline sm:min-h-6">
+            <ArrowLeft aria-hidden strokeWidth={1.5} className="size-3.5" />
+            {look.side === "women" ? "Back to the women's Lookbook" : "Back to the lookbook"}
+          </Link>
           <h1 className="font-display text-2xl text-foreground">{look.title || "Untitled look"}</h1>
         </div>
         {canEdit ? (
@@ -224,7 +258,7 @@ export function LookEditor({ id }: { id: string }) {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,32rem)_minmax(0,1fr)] lg:items-start">
         <LookCanvas src={look.image_url ?? look.thumb_url} alt={look.alt_text} pins={pins} selected={selected} disabled={!canEdit || setPins.isPending} pending={pending} onAdd={onAdd} onSelect={setSelected} onMove={onMove} onRemove={onRemove} />
         <div className="flex flex-col gap-6">
-          <LookDetails key={look.title} look={look} canEdit={canEdit} onProblem={setProblem} />
+          <LookDetails look={look} canEdit={canEdit} onProblem={setProblem} />
           <section aria-labelledby="pins-heading" className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between gap-3">
               <h2 id="pins-heading" className="flex items-center gap-2 font-display text-lg text-foreground"><TitleIcon icon={Tag} />Tagged products</h2>
@@ -266,9 +300,15 @@ export function LookEditor({ id }: { id: string }) {
               />
             ) : null}
           </section>
+          {look.kind === "scene" ? (
+            <>
+              <SceneFrame look={look} canEdit={canEdit} onProblem={setProblem} />
+              <CloserPhotos look={look} canEdit={canEdit} onProblem={setProblem} />
+            </>
+          ) : null}
         </div>
       </div>
-      <AddProductsDialog open={asking} onOpenChange={closePicker} exclude={pins.map((p) => p.product_id)} max={pins.length + 1} onPick={onPick} title="Tag a product" description="Choose the product worn at this spot. It shows with its name and price on the store." alreadyText="Already tagged in this look" />
+      <AddProductsDialog open={asking} onOpenChange={closePicker} exclude={pins.map((p) => p.product_id)} max={pins.length + 1} onPick={onPick} title="Tag a product" description="Choose the product worn at this spot. It shows with its name and price on the store." alreadyText="Already tagged in this look" side={look.side} />
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={(o) => !del.isPending && setConfirmDelete(o)}
@@ -278,7 +318,7 @@ export function LookEditor({ id }: { id: string }) {
         pendingLabel="Deleting"
         pending={del.isPending}
         destructive
-        onConfirm={() => del.mutate(id, { onSuccess: () => { setConfirmDelete(false); router.push("/looks"); }, onError: (e) => { setConfirmDelete(false); setProblem(`The look was not deleted. ${errorMessage(e)}`); } })}
+        onConfirm={() => del.mutate(id, { onSuccess: () => { setConfirmDelete(false); router.push(back); }, onError: (e) => { setConfirmDelete(false); setProblem(`The look was not deleted. ${errorMessage(e)}`); } })}
       />
     </div>
   );

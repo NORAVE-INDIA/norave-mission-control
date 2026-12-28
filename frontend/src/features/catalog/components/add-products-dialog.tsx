@@ -4,6 +4,7 @@ import { Package, PackageSearch, Rows3 } from "lucide-react";
 import { memo, useCallback, useState } from "react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
+import type { Side } from "@/components/shared/side-tabs";
 import { DebouncedSearch } from "@/components/shared/debounced-search";
 import { EmptyState, LoadFailed } from "@/components/shared/empty-state";
 import { Pagination } from "@/components/shared/pagination";
@@ -16,6 +17,7 @@ import { cn } from "@/lib/utils";
 
 import { useProducts } from "../api/hooks";
 import type { ProductSummary } from "../api/schemas";
+import { fitsSide, madeForText } from "../lib/made-for";
 import { DEFAULT_FILTERS } from "../lib/product-filters";
 import { ProductThumb } from "./product-row-parts";
 
@@ -28,18 +30,19 @@ const SCOPES = [
   { value: "all", label: "All products", icon: Rows3 },
 ] as const;
 
-type RowProps = { product: ProductSummary; picked: boolean; already: boolean; alreadyText: string; onToggle: (product: ProductSummary) => void };
+/** off says why it cannot be ticked: there already, or made for the other side. */
+type RowProps = { product: ProductSummary; picked: boolean; already: boolean; off?: string; onToggle: (product: ProductSummary) => void };
 
-const Row = memo(function Row({ product, picked, already, alreadyText, onToggle }: RowProps) {
+const Row = memo(function Row({ product, picked, already, off, onToggle }: RowProps) {
   const id = `add-${product.id}`;
   return (
     <li className="flex min-h-14 items-center gap-3 border-b border-border px-4 py-2 last:border-b-0 sm:px-5">
-      <Checkbox id={id} checked={picked || already} disabled={already} onCheckedChange={() => onToggle(product)} />
-      <label htmlFor={id} className={cn("flex min-w-0 flex-1 cursor-pointer items-center gap-3", already && "cursor-not-allowed opacity-60")}>
+      <Checkbox id={id} checked={picked || already} disabled={!!off} onCheckedChange={() => onToggle(product)} />
+      <label htmlFor={id} className={cn("flex min-w-0 flex-1 cursor-pointer items-center gap-3", off && "cursor-not-allowed opacity-60")}>
         <ProductThumb url={product.image_url} />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium text-foreground">{product.name}</span>
-          <span className="block truncate text-xs text-muted-foreground">{already ? alreadyText : product.slug}</span>
+          <span className="block truncate text-xs text-muted-foreground">{off ?? product.slug}</span>
         </span>
         <StockBadge state={product.stock_state} />
       </label>
@@ -61,14 +64,16 @@ type Props = {
   max?: number;
   /** Offers a switch between the products in no category and all of them, starting on this one. */
   scope?: Scope;
+  /** For a list on one side of the store: a piece made for the other side is greyed, with why. */
+  side?: Side | "both";
 };
 
 /** Said when more are ticked than fit; the limit counts what is there already. */
 export const roomText = (room: number) => (room <= 0 ? "It is full. Remove one first." : room === 1 ? "Only 1 more fits here." : `Only ${room} more fit here.`);
 
-type BodyProps = Required<Pick<Props, "exclude" | "onPick" | "alreadyText" | "max">> & { onClose: () => void; scope?: Scope };
+type BodyProps = Required<Pick<Props, "exclude" | "onPick" | "alreadyText" | "max">> & { onClose: () => void; scope?: Scope; side: Side | "both" };
 
-function Body({ exclude, onPick, onClose, alreadyText, max, scope: startScope }: BodyProps) {
+function Body({ exclude, onPick, onClose, alreadyText, max, scope: startScope, side }: BodyProps) {
   const [scope, setScope] = useState(startScope);
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
@@ -104,7 +109,7 @@ function Body({ exclude, onPick, onClose, alreadyText, max, scope: startScope }:
         ) : data ? (
           <ul aria-label="Products" aria-busy={list.isFetching} className={cn(list.isFetching && "opacity-60 transition-opacity")}>
             {data.items.map((p) => (
-              <Row key={p.id} product={p} picked={picked.some((x) => x.id === p.id)} already={have.has(p.id)} alreadyText={alreadyText} onToggle={toggle} />
+              <Row key={p.id} product={p} picked={picked.some((x) => x.id === p.id)} already={have.has(p.id)} off={have.has(p.id) ? alreadyText : fitsSide(p.made_for, side) ? undefined : `${madeForText(p.made_for)}. Change that on its page to add it.`} onToggle={toggle} />
             ))}
           </ul>
         ) : null}
@@ -138,6 +143,7 @@ export function AddProductsDialog({
   alreadyText = "Already in this collection",
   max = MAX_PRODUCTS_IN_COLLECTION,
   scope,
+  side = "both",
 }: Props) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -149,7 +155,7 @@ export function AddProductsDialog({
           <DialogTitle className="font-display text-lg leading-snug">{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </header>
-        {open ? <Body exclude={exclude} onPick={onPick} alreadyText={alreadyText} max={max} scope={scope} onClose={() => onOpenChange(false)} /> : null}
+        {open ? <Body exclude={exclude} onPick={onPick} alreadyText={alreadyText} max={max} scope={scope} side={side} onClose={() => onOpenChange(false)} /> : null}
       </DialogContent>
     </Dialog>
   );

@@ -1,7 +1,7 @@
 /** How a product is sold (S7e): the three choices, one plain hint each, and the words the screens use. */
 
 export const SELL_STATES = [
-  { value: "notify", label: "Notify me", description: "Shoppers leave their number or email to hear when it opens. They cannot buy yet." },
+  { value: "notify", label: "Notify me", description: "Shoppers leave their number or email to hear when it opens. They cannot buy yet. With no price set, the store says Coming soon." },
   { value: "preorder", label: "Pre-order", description: "Shoppers reserve pieces of an open batch. With no batch open, they leave their details for the next one." },
   { value: "ready", label: "Ready to ship", description: "Shoppers can add it to the bag and buy it now." },
 ] as const;

@@ -47,7 +47,11 @@ var kinds = []kind{
 		rows, err := q.NewsTicketsOpened(ctx, dbq.NewsTicketsOpenedParams{Since: a.since, WithTest: a.withTest, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))
 		for _, r := range rows {
-			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: "Help asked, " + r.Number + " on " + r.OrderNumber, At: r.At})
+			line := "Help asked, " + r.Number + " on " + r.OrderNumber
+			if r.OrderNumber == "" {
+				line = "Question asked, " + r.Number
+			}
+			out = append(out, Item{Key: r.ItemKey, Row: r.RowID, Line: line, At: r.At})
 		}
 		return out, err
 	}},
@@ -309,6 +313,9 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// G5: a piece or size can be bought, and people who left only a number still wait to be told. Owners and admins, who
+	// can read the numbers and mark the list told; loud, as nobody else will tell them. Worked out on read.
+	{name: "waiting_by_phone", perm: auth.PermPeopleManage, tab: "/lists", part: "phone", loud: true, read: waitingByPhone},
 	{name: "share_opened", perm: auth.PermCatalogManage, tab: "/share-links", part: "openings", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
 		rows, err := q.NewsShareOpened(ctx, dbq.NewsShareOpenedParams{Since: a.since, StaffID: a.staffID})
 		out := make([]Item, 0, len(rows))
@@ -375,6 +382,27 @@ var kinds = []kind{
 		}
 		return out, err
 	}},
+	// W2: the season's look turned on or off, or its dates moved, in a published site. Every role, on the Season part.
+	{name: "season_look", perm: auth.PermContentView, tab: "/site", part: "season", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsSeasonLook(ctx, dbq.NewsSeasonLookParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: "season", Line: seasonLookLine(r.Look, r.OnlyDates, r.FullName), At: r.At})
+		}
+		return out, err
+	}},
+	// H2: the women's side opened, closed or put on for the team in a published site. Every role, on its part of the site.
+	{name: "womens_side", perm: auth.PermContentView, tab: "/site", part: "women", read: func(ctx context.Context, q *dbq.Queries, a ask) ([]Item, error) {
+		rows, err := q.NewsWomensSide(ctx, dbq.NewsWomensSideParams{Since: a.since, StaffID: a.staffID})
+		out := make([]Item, 0, len(rows))
+		for _, r := range rows {
+			out = append(out, Item{Key: r.ItemKey, Row: "women", Line: womensSideLine(r.State, r.FullName), At: r.At})
+		}
+		return out, err
+	}},
+	// W6: a look put on by hand is still on past its time. Owners and admins, who take it down; loud, as every shopper
+	// sees Christmas in January until someone does. Worked out on read; by its dates a look leaves by itself.
+	{name: "season_stays", perm: auth.PermStoreDesign, tab: "/site", part: "season", loud: true, read: seasonStays},
 	// E1d: a link on the live site leads to a page no longer on the store. Owners, admins and editors, who can fix it;
 	// loud, as shoppers land on a missing page until it is fixed. Worked out on read.
 	{name: "site_link_broken", perm: auth.PermContentEdit, tab: "/site", part: "links", loud: true, read: siteLinkBroken},
@@ -398,6 +426,34 @@ func storeDesignLine(design, who string) string {
 	what := map[string]string{"team": "Team devices now see the new store", "everyone": "Everyone now sees the new store"}[design]
 	if what == "" {
 		what = "Everyone sees today's store again"
+	}
+	if who == "" {
+		return what
+	}
+	return what + ", published by " + who
+}
+
+// womensSideLine says who now sees the women's side and who published it.
+func womensSideLine(state, who string) string {
+	what := map[string]string{"team": "Team devices now see the women's side", "everyone": "The women's side is open to everyone"}[state]
+	if what == "" {
+		what = "The women's side is closed"
+	}
+	if who == "" {
+		return what
+	}
+	return what + ", published by " + who
+}
+
+// seasonLookLine says what the season now does on the store and who published it.
+func seasonLookLine(look string, onlyDates bool, who string) string {
+	what := map[string]string{"christmas": "The Christmas look is switched on", "new_year": "The New Year look is switched on",
+		"dates": "The store's Christmas and New Year looks now follow their dates"}[look]
+	switch {
+	case onlyDates:
+		what = "The season's dates moved"
+	case what == "":
+		what = "The season's look is off and the everyday store is back"
 	}
 	if who == "" {
 		return what

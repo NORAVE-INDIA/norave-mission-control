@@ -225,9 +225,10 @@ func footerFlat(f Footer, out map[string]any) {
 type pages struct {
 	q       *dbq.Queries
 	contact bool            // the contact page has something to show
-	officer bool            // and it shows the grievance officer, so a link to #grievance-officer lands
 	slugs   map[string]bool // content pages (/pages/<slug>) that are on the store: present and not hidden
-	journal bool            // at least one story is on the store, so /journal is there
+	journal bool            // /journal has a story to show
+	// women says whether the women's side is there for whoever follows the link, and womenJournal whether it has a story.
+	women, womenJournal bool
 	// product says whether a product is on the store. Left nil, the database answers.
 	product func(ctx context.Context, slug string) (bool, error)
 	// collection says whether a category is on the store, and anyCollection whether there is any. Left nil, the
@@ -244,10 +245,7 @@ func (p pages) live(ctx context.Context, href string) (bool, error) {
 	if !strings.HasPrefix(href, "/") {
 		return true, nil
 	}
-	path, fragment := href, ""
-	if i := strings.Index(path, "#"); i >= 0 {
-		path, fragment = path[:i], path[i+1:]
-	}
+	path, _, _ := strings.Cut(href, "#")
 	if i := strings.Index(path, "?"); i >= 0 {
 		path = path[:i]
 	}
@@ -269,12 +267,14 @@ func (p pages) live(ctx context.Context, href string) (bool, error) {
 			return p.collection(ctx, colSlug)
 		}
 		return p.q.CollectionOnStore(ctx, colSlug)
-	case path == "/contact" && fragment == "grievance-officer":
-		return p.officer, nil
 	case path == "/contact":
 		return p.contact, nil
 	case path == "/journal":
 		return p.journal, nil
+	case path == "/women", path == "/women/shop", path == "/women/lookbook":
+		return p.women, nil
+	case path == "/women/journal":
+		return p.women && p.womenJournal, nil
 	case isPage && !strings.Contains(pageSlug, "/"):
 		return p.slugs[pageSlug], nil
 	case isProduct && slug != "" && !strings.Contains(slug, "/"):

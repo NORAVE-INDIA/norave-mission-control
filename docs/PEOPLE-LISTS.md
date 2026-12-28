@@ -1,6 +1,6 @@
 # People lists: Every new batch
 
-People, Lists shows one list per piece or collection with a Notify me, and one list above them all: **Every new batch**. This note is about that list.
+People, Lists shows one list per piece, collection or sold out size with a Notify me, and one list above them all: **Every new batch**. This note is about that list.
 
 ## Who is on it
 
@@ -33,12 +33,19 @@ Other lists are marked as told once a batch opens for them. Every new batch is t
 
 Same as the other lists. Roles with `people.view` see it and its counts. Downloading needs `people.manage` (owners and admins) plus the fresh security check the other downloads ask for. The server checks both on the route, not only the screen.
 
+## Sold out sizes (G3)
+
+On a Ready to ship piece, a sold out size can be tapped and asks "Tell me when it is back". That wait is a list of its own: kind `variant`, the size's id. It is named as the piece, its size and its colour, everywhere a list is named. A piece's own page counts each person once, whether they wait for the piece, one of its sizes or both. Two helpful emails read these lists: Back in stock and Back for your size (`docs/CAMPAIGNS.md`, Journeys).
+
+Someone who left only a number gets no email. Once their piece or size can be bought, the list's row says how many "left only a number", and owners and admins get news (`waiting_by_phone`) until it is marked told (G5).
+
 ## Releasing
 
 Run the store migrations on a database before Mission Control reaches it:
 
 - **00016** (`signup_page`) and **00017** (`signup_at`) add columns Mission Control reads. Without them its People and Lists screens fail.
 - **00018** changes how the store saves the account box. Without it nothing fails, but shoppers who tick the box are quietly left off Every new batch. Unticking would also stop the emails of products they joined as a guest.
+- **00061** lets the store save a wait for a size and a no to the birthday note. Mission Control may go first: its screens and emails read these lists, and find none until the store saves one.
 
 ## Unticking keeps the product lists
 

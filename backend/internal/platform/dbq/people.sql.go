@@ -12,6 +12,64 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const listsByPhone = `-- name: ListsByPhone :many
+SELECT j.list_kind::text AS kind, j.list_id::text AS id, concat_ws(', ', p.name, NULLIF(v.size, ''), NULLIF(v.colour, ''))::text AS name,
+       count(DISTINCT j.id)::int AS people, greatest(max(j.joined_at), max(came.at), max(b.opened_at))::timestamptz AS since
+FROM commerce.list_joins j
+JOIN commerce.customers c ON c.id = j.customer_id AND c.anonymised_at IS NULL
+LEFT JOIN catalog.variants v ON j.list_kind = 'variant' AND v.id = j.list_id
+JOIN catalog.products p ON p.id = CASE j.list_kind WHEN 'product' THEN j.list_id WHEN 'variant' THEN v.product_id END
+LEFT JOIN catalog.batches b ON p.sell_state = 'preorder' AND b.product_id = p.id AND b.state = 'open'
+LEFT JOIN LATERAL (
+  SELECT max(m.created_at) AS at FROM catalog.stock_movements m JOIN catalog.variants mv ON mv.id = m.variant_id
+  WHERE mv.product_id = p.id AND (v.id IS NULL OR mv.id = v.id) AND m.delta > 0
+) came ON p.sell_state = 'ready'
+WHERE j.told_at IS NULL AND c.email IS NULL AND c.phone IS NOT NULL AND (c.contact_ok OR j.told_ok)
+  -- variants_v3 holds only sizes on sale of a live product.
+  AND EXISTS (SELECT 1 FROM catalog_public.variants_v3 a WHERE a.product_id = p.id AND (v.id IS NULL OR a.id = v.id)
+                AND ((p.sell_state = 'ready' AND a.available > 0) OR b.id IS NOT NULL))
+GROUP BY j.list_kind, j.list_id, p.name, v.size, v.colour
+ORDER BY since DESC, name
+LIMIT 100
+`
+
+type ListsByPhoneRow struct {
+	Kind   string    `json:"kind"`
+	ID     string    `json:"id"`
+	Name   string    `json:"name"`
+	People int32     `json:"people"`
+	Since  time.Time `json:"since"`
+}
+
+// G5: lists of a product or a sold out size that can be bought now (ready stock, or an open batch) and still hold people
+// who agreed to be told but left only a number, so no email reaches them. since is when it last came in, or when the
+// last of them joined if that is later. shortcut: collections have no single moment of coming in, so they are left out.
+func (q *Queries) ListsByPhone(ctx context.Context) ([]ListsByPhoneRow, error) {
+	rows, err := q.db.Query(ctx, listsByPhone)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListsByPhoneRow{}
+	for rows.Next() {
+		var i ListsByPhoneRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.ID,
+			&i.Name,
+			&i.People,
+			&i.Since,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const peopleAccountCounts = `-- name: PeopleAccountCounts :one
 SELECT count(*)::int AS total,
        count(*) FILTER (WHERE c.signed_up_at >= $1::timestamptz)::int AS today
@@ -290,9 +348,10 @@ func (q *Queries) PeopleByVisits(ctx context.Context, ids []string) ([]PeopleByV
 
 const peopleChoices = `-- name: PeopleChoices :many
 SELECT k.id::text AS id, k.channel::text AS channel, k.yes::boolean AS yes, k.place::text AS place, k.words::text AS words, k.at,
-       COALESCE(p.name, cl.name, '')::text AS list_name
+       concat_ws(', ', COALESCE(p.name, cl.name), NULLIF(v.size, ''), NULLIF(v.colour, ''))::text AS list_name
 FROM commerce.consents k
-LEFT JOIN catalog.products p ON k.list_kind = 'product' AND p.id = k.list_id
+LEFT JOIN catalog.variants v ON k.list_kind = 'variant' AND v.id = k.list_id
+LEFT JOIN catalog.products p ON p.id = CASE k.list_kind WHEN 'product' THEN k.list_id WHEN 'variant' THEN v.product_id END
 LEFT JOIN catalog.collections cl ON k.list_kind = 'collection' AND cl.id = k.list_id
 WHERE k.customer_id = $1::uuid
 ORDER BY k.at DESC, k.id DESC
@@ -310,7 +369,7 @@ type PeopleChoicesRow struct {
 }
 
 // Phase 6a: a person's choice record, newest first: each yes and no with the words shown, where and when, and the
-// product or collection a Notify me yes was for.
+// product, collection or size a Notify me yes was for.
 func (q *Queries) PeopleChoices(ctx context.Context, id string) ([]PeopleChoicesRow, error) {
 	rows, err := q.db.Query(ctx, peopleChoices, id)
 	if err != nil {
@@ -491,10 +550,11 @@ func (q *Queries) PeopleGet(ctx context.Context, id string) (PeopleGetRow, error
 
 const peopleJoins = `-- name: PeopleJoins :many
 SELECT j.customer_id::text AS customer_id, j.list_kind::text AS list_kind, j.list_id::text AS list_id,
-       COALESCE(p.name, cl.name, '')::text AS name, COALESCE(p.slug, cl.slug, '')::text AS slug,
+       concat_ws(', ', COALESCE(p.name, cl.name), NULLIF(v.size, ''), NULLIF(v.colour, ''))::text AS name, COALESCE(p.slug, cl.slug, '')::text AS slug,
        j.joined_at, j.told_at
 FROM commerce.list_joins j
-LEFT JOIN catalog.products p ON j.list_kind = 'product' AND p.id = j.list_id
+LEFT JOIN catalog.variants v ON j.list_kind = 'variant' AND v.id = j.list_id
+LEFT JOIN catalog.products p ON p.id = CASE j.list_kind WHEN 'product' THEN j.list_id WHEN 'variant' THEN v.product_id END
 LEFT JOIN catalog.collections cl ON j.list_kind = 'collection' AND cl.id = j.list_id
 WHERE j.customer_id = ANY($1::uuid[])
 ORDER BY j.joined_at DESC, j.id DESC
@@ -510,7 +570,8 @@ type PeopleJoinsRow struct {
 	ToldAt     pgtype.Timestamptz `json:"told_at"`
 }
 
-// The lists of some people, newest first, with the name and address word of the product or collection.
+// The lists of some people, newest first, with the name and address word of the product or collection; a wait for a
+// sold out size (G3) is named as the piece and its size.
 func (q *Queries) PeopleJoins(ctx context.Context, ids []string) ([]PeopleJoinsRow, error) {
 	rows, err := q.db.Query(ctx, peopleJoins, ids)
 	if err != nil {
@@ -759,9 +820,10 @@ func (q *Queries) PeopleListExport(ctx context.Context, arg PeopleListExportPara
 }
 
 const peopleListName = `-- name: PeopleListName :one
-SELECT COALESCE(p.name, cl.name)::text AS name
+SELECT concat_ws(', ', COALESCE(p.name, cl.name), NULLIF(v.size, ''), NULLIF(v.colour, ''))::text AS name
 FROM (SELECT 1) one
-LEFT JOIN catalog.products p ON $1::text = 'product' AND p.id = $2::uuid
+LEFT JOIN catalog.variants v ON $1::text = 'variant' AND v.id = $2::uuid
+LEFT JOIN catalog.products p ON p.id = CASE $1::text WHEN 'product' THEN $2::uuid WHEN 'variant' THEN v.product_id END
 LEFT JOIN catalog.collections cl ON $1::text = 'collection' AND cl.id = $2::uuid
 WHERE p.id IS NOT NULL OR cl.id IS NOT NULL
 `
@@ -771,7 +833,7 @@ type PeopleListNameParams struct {
 	ID   string `json:"id"`
 }
 
-// The name of a product or collection, whether it still has people on it or not. No row means it does not exist.
+// The name of a product, collection or size, whether it still has people on it or not. No row means it does not exist.
 func (q *Queries) PeopleListName(ctx context.Context, arg PeopleListNameParams) (string, error) {
 	row := q.db.QueryRow(ctx, peopleListName, arg.Kind, arg.ID)
 	var name string
@@ -793,10 +855,11 @@ WITH j AS (
   JOIN commerce.customers c ON c.id = j.customer_id AND c.anonymised_at IS NULL
   GROUP BY j.list_kind, j.list_id
 )
-SELECT j.list_kind::text AS kind, j.list_id::text AS id, COALESCE(p.name, cl.name, '')::text AS name, COALESCE(p.slug, cl.slug, '')::text AS slug,
+SELECT j.list_kind::text AS kind, j.list_id::text AS id, concat_ws(', ', COALESCE(p.name, cl.name), NULLIF(v.size, ''), NULLIF(v.colour, ''))::text AS name, COALESCE(p.slug, cl.slug, '')::text AS slug,
        j.people, j.agreed, j.today, j.week, j.untold, j.last_told_at AS last_told_at
 FROM j
-LEFT JOIN catalog.products p ON j.list_kind = 'product' AND p.id = j.list_id
+LEFT JOIN catalog.variants v ON j.list_kind = 'variant' AND v.id = j.list_id
+LEFT JOIN catalog.products p ON p.id = CASE j.list_kind WHEN 'product' THEN j.list_id WHEN 'variant' THEN v.product_id END
 LEFT JOIN catalog.collections cl ON j.list_kind = 'collection' AND cl.id = j.list_id
 ORDER BY j.today DESC, j.week DESC, j.people DESC, 3
 `
@@ -819,7 +882,7 @@ type PeopleListsRow struct {
 	LastToldAt interface{} `json:"last_told_at"`
 }
 
-// One row per product or collection that has people on it.
+// One row per product, collection or sold out size that has people on it.
 func (q *Queries) PeopleLists(ctx context.Context, arg PeopleListsParams) ([]PeopleListsRow, error) {
 	rows, err := q.db.Query(ctx, peopleLists, arg.TodayFrom, arg.WeekFrom)
 	if err != nil {
@@ -1096,11 +1159,12 @@ func (q *Queries) PeopleSetSignInBlocked(ctx context.Context, arg PeopleSetSignI
 }
 
 const peopleTickets = `-- name: PeopleTickets :many
-SELECT t.id::text AS id, t.number, t.topic, t.state, t.opened_at, o.number AS order_number
+SELECT t.id::text AS id, t.number, t.topic, t.state, t.opened_at, COALESCE(o.number, '')::text AS order_number
 FROM commerce.order_tickets t
-JOIN commerce.orders o ON o.id = t.order_id
+LEFT JOIN commerce.orders o ON o.id = t.order_id
 JOIN commerce.customers c ON c.id = $1::uuid
 WHERE o.customer_id = c.id OR (o.customer_id IS NULL AND c.email IS NOT NULL AND o.email = c.email)
+   OR (t.order_id IS NULL AND c.email = (to_jsonb(t)->>'email')::public.citext)
 ORDER BY t.opened_at DESC, t.id DESC
 LIMIT 20
 `
@@ -1111,11 +1175,12 @@ type PeopleTicketsRow struct {
 	Topic       *string            `json:"topic"`
 	State       *string            `json:"state"`
 	OpenedAt    pgtype.Timestamptz `json:"opened_at"`
-	OrderNumber *string            `json:"order_number"`
+	OrderNumber string             `json:"order_number"`
 }
 
 // Phase 6c: a person's complaints (Help with an order), newest first, on the orders that are theirs as on Orders: on
-// their account, or a guest order with the same email. Only for a role that may look at complaints.
+// their account, or a guest order with the same email; and the questions asked from the contact page with their email
+// (no order). Only for a role that may look at complaints.
 func (q *Queries) PeopleTickets(ctx context.Context, id string) ([]PeopleTicketsRow, error) {
 	rows, err := q.db.Query(ctx, peopleTickets, id)
 	if err != nil {
