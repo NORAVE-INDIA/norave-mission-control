@@ -16,10 +16,10 @@ import { FRAME_KEYS, frameMax, isSentence, letters, type BrandErrors } from "../
 type Key = (typeof FRAME_KEYS)[number];
 
 const LABELS: Record<Key, { label: string; hint: string }> = {
-  dock_home: { label: "Home button", hint: "Read aloud for the house icon in the dock on phones." },
-  dock_offers: { label: "Deals button", hint: "Read aloud for the tag icon in the dock, which opens the pieces on sale." },
-  dock_bag: { label: "Bag button", hint: "Read aloud for the bag icon, followed by how many pieces are in it." },
-  search_label: { label: "Search button", hint: "Read aloud for the search icon, in the dock and the top bar." },
+  dock_home: { label: "Home button", hint: "Shown on the house button in the dock on phones while it is open, and read aloud. One short word fits best." },
+  dock_offers: { label: "Deals button", hint: "Shown on the tag button in the dock while it is open, and read aloud. It opens the pieces on sale." },
+  dock_bag: { label: "Bag button", hint: "Shown on the bag button in the dock while it is open, and read aloud with how many pieces are in it." },
+  search_label: { label: "Search button", hint: "Shown on the search button in the dock while it is open, and read aloud there and in the top bar." },
   search_placeholder: { label: "Search bar", hint: "The faint words inside the search bar before a shopper types." },
   promise_1: { label: "First promise", hint: "The first promise, on each piece and in the bag." },
   promise_2: { label: "Second promise", hint: "About the size exchange. Shown only where a piece comes in more than one size." },
