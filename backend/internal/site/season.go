@@ -107,7 +107,7 @@ var seasonWords = SeasonWordSet{
 	NewYear:   SeasonWords{Headline: "A New Year, a New *House*", Line: "Happy New Year from NORAVÉ. The doors are open.", Button: "See the first piece", Closing: "Here is to a good year.", Ribbon: "Happy New Year / Welcome, 2027"},
 }
 var seasonWordsWomen = SeasonWordSet{
-	Christmas: SeasonWords{Headline: "The Night Wears *Pearls*", Line: "Boots, hats and a little sparkle, open through the holidays.", Button: "Step inside", Closing: "Keep a little of it for January.", Ribbon: "Merry Christmas / Happy New Year"},
+	Christmas: SeasonWords{Headline: "The Night Wears *Pearls*", Line: "Fine leather and a little sparkle, open through the holidays.", Button: "Step inside", Closing: "Keep a little of it for January.", Ribbon: "Merry Christmas / Happy New Year"},
 	NewYear:   SeasonWords{Headline: "First Look of *2027*", Line: "Happy New Year from NORAVÉ. Begin it beautifully dressed.", Button: "See the first piece", Closing: "Here is to everything ahead.", Ribbon: "Happy New Year / Welcome, 2027"},
 }
 

@@ -51,7 +51,7 @@ var codeShape = shape{"code_ideas", map[string]any{
 	"additionalProperties": false,
 }, `two keys: "ideas", a list of objects with string keys "code" and "why", and "name", a string`}
 
-const codeRules = `You suggest discount codes for NORAVÉ, a quietly luxurious western wear house (hats, belts, boots, wallets).
+const codeRules = `You suggest discount codes for NORAVÉ, the House of Western Couture, quietly luxurious leather and accessories.
 Rules, all of them, always:
 - A code is capital letters A to Z and digits only, at most {max} letters, no spaces, no accents and no other signs. It starts and ends with a letter or a digit.
 - Short, easy to say and to type on a phone, and clearly about what the person said it is for: a name, an occasion, a season.

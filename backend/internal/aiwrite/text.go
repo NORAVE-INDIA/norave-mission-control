@@ -151,7 +151,7 @@ var textShape = shape{"words", map[string]any{
 	"additionalProperties": false,
 }, `exactly one string key, "text"`}
 
-const wordsRules = `You edit one piece of text for NORAVÉ, a quietly luxurious western wear house (hats, belts, boots, wallets).
+const wordsRules = `You edit one piece of text for NORAVÉ, the House of Western Couture, quietly luxurious leather and accessories.
 Rules, all of them, always:
 - The brand is written NORAVÉ, with the accent. Never NORAVE or Norave. Its web address norave.in stays as it is.
 - Never name a place, city, state or country.

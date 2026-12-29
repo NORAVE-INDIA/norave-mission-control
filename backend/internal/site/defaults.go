@@ -62,7 +62,7 @@ type Defaults struct {
 // SiteDefaults are the words Restore default puts back.
 var SiteDefaults = Defaults{
 	Mode: map[string]ModeWords{
-		modeComingSoon:  {Title: "Something is being made.", Body: "Cowboy hats, leather belts, boots and wallets, made in small numbered batches. The store opens soon."},
+		modeComingSoon:  {Title: "Something is being made.", Body: "Luxurious leather and accessories, made in small numbered batches. The store opens soon."},
 		modeMaintenance: {Title: "Back shortly.", Body: "We are making a few quiet changes to the store. Please return in a little while."},
 	},
 	Brand:        Brand{Name: "NORAVÉ", Tagline: "ESTD 2026"},
@@ -121,13 +121,13 @@ var SiteDefaults = Defaults{
 	Women:       womenWords,
 	Home: HomeWords{
 		Eyebrow:  "ESTD 2026",
-		Headline: "Western wear, quietly made.",
-		Body:     "Cowboy hats, leather belts, boots and wallets, made in small numbered batches and finished by hand.",
+		Headline: "The House of Western Couture",
+		Body:     "Luxurious leather and accessories, made and chosen with care.",
 	},
-	Footer: FooterWords{Note: "Western wear, made slowly and finished by hand."},
+	Footer: FooterWords{Note: "The House of Western Couture. Made with care."},
 	SEO: SEOWords{
-		Title:         "NORAVÉ",
+		Title:         "NORAVÉ | The House of Western Couture",
 		TitleTemplate: "%s | NORAVÉ",
-		Description:   "Cowboy hats, leather belts, boots and wallets, made in small numbered batches and finished by hand.",
+		Description:   "NORAVÉ is the House of Western Couture: luxurious leather and accessories for men and women, made and chosen with care.",
 	},
 }

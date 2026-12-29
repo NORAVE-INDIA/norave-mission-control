@@ -59,8 +59,8 @@ var womenWords = WomenWords{
 		{Label: "Lookbook", Href: "/women/lookbook", On: true},
 		{Label: "Journal", Href: "/women/journal", On: true},
 	},
-	Title:       "Cowboy boots, hats and belts for women",
-	Description: "Western boots, hats, belts and wallets for women, made in small numbered batches and finished by hand.",
+	Title:       "Western couture for women",
+	Description: "Luxurious leather and accessories for women, made and chosen with care at NORAVÉ, the House of Western Couture.",
 }
 
 func defaultWomen() Women {
