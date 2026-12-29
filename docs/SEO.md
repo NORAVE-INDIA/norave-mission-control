@@ -4,10 +4,11 @@ What Mission Control asks of a product so Google can show it. The plan behind it
 
 ## Made for (R4)
 
-- **Where:** the product editor, Basics: Men, Women or Everyone. Every product starts as Men (the owner's decision 5). It is never empty.
+- **Where (H9, 29 Dec 2026):** a new product asks it as step 2 of 4, with nothing chosen beforehand. After that it is at the top of the product page, in "Where it shows", with a line for each store: shown or not, its trending rail, and See this store. Men, Women or Everyone, never empty. A product made without it (an agent that leaves it out) starts as Men.
+- **Different sizes for men and women:** "Make a women's version" (or men's) on the same card makes a new draft for that store with the photos, words, colours and categories, and none of the sizes, size chart, fit note, picks or search words. The same sizes for both is one piece for Everyone, with one price and one stock.
 - **How it is kept:** `catalog.products.made_for` (migration `00116_made_for.sql`), on the product row like the fit note, so a working copy, a publish, the history ("Made for"), a restore and a duplicate carry it. A version from before R4 has no Made for; restoring it keeps today's choice.
 - **Who:** `catalog.manage` (owners, admins, editors). The others see the choice switched off, under the editor's "Your role can look at products but not change them."
-- **MCP:** `update_product` takes `made_for`.
+- **MCP:** `create_product` starts as Men and tells the agent to ask, `update_product` takes `made_for`; `duplicate_product` with `for_side` makes the other store's version.
 - **The store reads** `catalog_public.product_audience_v1`. **Release Mission Control first:** the store's product page asks for that view and fails without it.
 
 ## The small photo reminder (R4)

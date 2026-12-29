@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { addColumn, addRow, BLANK_CHART, CHART_LIMITS, removeColumn, removeRow, setCell, STARTING_CHARTS } from "./size-chart";
+import { addColumn, addRow, BLANK_CHART, CHART_LIMITS, removeColumn, removeRow, setCell, STARTING_CHARTS, withChartSizes, WOMENS_STARTING_CHARTS } from "./size-chart";
 
 describe("size chart editing", () => {
   it("adds and removes a column in every row", () => {
@@ -29,10 +29,24 @@ describe("size chart editing", () => {
   });
 
   it("starting tables fit the limits and every row matches its columns", () => {
-    for (const c of Object.values(STARTING_CHARTS)) {
+    for (const c of [...Object.values(STARTING_CHARTS), ...Object.values(WOMENS_STARTING_CHARTS)]) {
       expect(c.rows.every((r) => r.length === c.columns.length)).toBe(true);
       expect(c.note.length).toBeLessThanOrEqual(CHART_LIMITS.note);
       expect(c.note).not.toMatch(/—|--/);
     }
+  });
+});
+
+describe("sizes from a chart", () => {
+  const rules = { max: 12, maxLength: 30 };
+  it("a piece for everyone takes his sizes and then hers, each once and smallest first", () => {
+    const his = withChartSizes([], STARTING_CHARTS.boots, rules).values;
+    expect(withChartSizes(his, WOMENS_STARTING_CHARTS.boots, rules).values).toEqual(["3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]);
+  });
+
+  it("orders hat sizes by their fraction, keeps letters as the chart has them, and says what did not fit", () => {
+    expect(withChartSizes(["7 1/2"], STARTING_CHARTS.hats, rules).values.slice(0, 4)).toEqual(["6 3/4", "6 7/8", "7", "7 1/8"]);
+    expect(withChartSizes([], STARTING_CHARTS.vests, rules).values).toEqual(["S", "M", "L", "XL"]);
+    expect(withChartSizes([], STARTING_CHARTS.belts, { ...rules, max: 5 }).overLimit).toEqual(["42", "44"]);
   });
 });

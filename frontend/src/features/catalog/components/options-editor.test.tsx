@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -25,9 +25,27 @@ describe("OptionsEditor", () => {
     const create = screen.getByRole("button", { name: "Create variant" });
     expect(create).toBeEnabled();
     await user.click(create);
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toContain("/variants/generate");
+    const sent = () => (fetchMock.mock.calls as unknown as [string, RequestInit][]).find(([url]) => url.includes("/variants/generate"));
+    await waitFor(() => expect(sent()).toBeDefined());
+    const [, init] = sent() as [string, RequestInit];
     expect(JSON.parse(String(init.body))).toMatchObject({ sizes: ["M"], colours: ["Tan"], skus: {} });
+  });
+});
+
+describe("Fill from a size chart", () => {
+  it("offers a women's piece her boots and not his, and fills the sizes from the one picked", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }))));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <OptionsEditor product={product({ made_for: "women", uses_colour: false, options: { sizes: [], colours: [] }, variants: [] })} disabled={false} onDone={() => {}} />
+      </QueryClientProvider>,
+    );
+    await user.click(screen.getByRole("button", { name: "Fill from a size chart" }));
+    const panel = await screen.findByRole("dialog", { name: "Sizes from a chart" });
+    expect(within(panel).queryByRole("button", { name: /^Boots by UK size/ })).not.toBeInTheDocument();
+    await user.click(within(panel).getByRole("button", { name: /^Women's boots by UK size/ }));
+    expect(await screen.findByRole("button", { name: "Remove size 3" })).toBeInTheDocument();
+    expect(screen.getByText("6 variants will be created")).toBeInTheDocument();
   });
 });

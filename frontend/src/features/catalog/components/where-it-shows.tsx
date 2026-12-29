@@ -17,9 +17,11 @@ import { useProductCategories, useSetProductCategory } from "../api/collection-h
 import type { ProductCategory } from "../api/collection-schemas";
 import { useProductLooks } from "../api/looks";
 import type { Product } from "../api/schemas";
+import type { MadeFor } from "../lib/made-for";
 import { jumpToSection } from "../lib/use-active-section";
 import { CategoryAddList } from "./category-add-list";
 import { MainCard } from "./main-card";
+import { StoreSides } from "./store-sides";
 
 const LABEL = "tracking-label text-[0.65rem] uppercase text-muted-foreground";
 /** Past this many chips the row stops moving each one (no per item motion in long lists). */
@@ -69,12 +71,20 @@ function PanelSkeleton() {
   );
 }
 
+type Props = {
+  product: Product;
+  /** Who it is for on the page right now, and how to change it; without it the choice is only shown. */
+  madeFor?: string;
+  onMadeFor?: (next: MadeFor) => void;
+  dirty?: boolean;
+};
+
 /**
- * Where the piece shows on the store, under its facts: the categories it is in (add and take out right here; a live
+ * Where the piece shows on the store, under its facts: who it is for and what each store does with it, the categories it is in (add and take out right here; a live
  * category keeps the change until it is published), a warning when a live piece is in no category on the store, and
  * the looks it is in, and whether it is the home page's main card. Trending is the star in the header.
  */
-export function WhereItShows({ product }: { product: Product }) {
+export function WhereItShows({ product, madeFor = product.made_for, onMadeFor, dirty = false }: Props) {
   const { can } = useSession();
   const cats = useProductCategories(product.id);
   const looks = useProductLooks(product.id);
@@ -112,6 +122,8 @@ export function WhereItShows({ product }: { product: Product }) {
           </AnimatePresence>
         </button>
       </div>
+      <StoreSides product={product} madeFor={madeFor} onMadeFor={onMadeFor} dirty={dirty} categories={cats.data ? inNow.map((c) => c.id) : undefined} />
+      <h3 className={cn(LABEL, "border-t border-border pt-3")}>Categories</h3>
       {/* Loading, a problem and the list cross fade, so the chips arrive rather than appear. */}
       <AnimatePresence mode="wait" initial={false}>
       {cats.isPending ? (
@@ -176,7 +188,7 @@ export function WhereItShows({ product }: { product: Product }) {
           {problem}
         </p>
       </Reveal>
-      {!can("catalog.manage") ? <p className="text-xs text-muted-foreground">Only owners, admins and editors change categories.</p> : null}
+      {!can("catalog.manage") ? <p className="text-xs text-muted-foreground">Only owners, admins and editors change where it shows.</p> : null}
       <MainCard product={product} />
     </section>
   );

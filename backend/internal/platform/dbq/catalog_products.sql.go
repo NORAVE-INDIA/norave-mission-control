@@ -14,16 +14,18 @@ import (
 
 const copyProductOptions = `-- name: CopyProductOptions :exec
 INSERT INTO catalog.product_options (product_id, kind, value, position)
-SELECT $1, o.kind, o.value, o.position FROM catalog.product_options o WHERE o.product_id = $2
+SELECT $1, o.kind, o.value, o.position FROM catalog.product_options o WHERE o.product_id = $2 AND (o.kind <> 'size' OR NOT $3::boolean)
 `
 
 type CopyProductOptionsParams struct {
 	NewID    string `json:"new_id"`
 	SourceID string `json:"source_id"`
+	NoSizes  bool   `json:"no_sizes"`
 }
 
+// Colours only (no_sizes) for a version for the other side of the store, which has its own sizes.
 func (q *Queries) CopyProductOptions(ctx context.Context, arg CopyProductOptionsParams) error {
-	_, err := q.db.Exec(ctx, copyProductOptions, arg.NewID, arg.SourceID)
+	_, err := q.db.Exec(ctx, copyProductOptions, arg.NewID, arg.SourceID, arg.NoSizes)
 	return err
 }
 
@@ -146,10 +148,13 @@ INSERT INTO catalog.products (
   name, slug, description, sub_brand_id, uses_size, uses_colour, seo_title, seo_description, hsn_code, gst_rate_bp,
   gst_over_rate_bp, gst_band_limit_paise, country_of_origin, maker_kind, maker_name, maker_address,
   net_quantity_count, net_quantity_unit, made_on, made_kind, care_name, care_phone, care_email, details, questions, size_chart_id, fit_note, pairs, made_for)
-SELECT $1, $2, s.description, $3::uuid, s.uses_size, s.uses_colour, s.seo_title, s.seo_description,
+SELECT $1, $2, s.description, $3::uuid, s.uses_size, s.uses_colour,
+  CASE WHEN $4::text = '' THEN s.seo_title END, CASE WHEN $4::text = '' THEN s.seo_description END,
   s.hsn_code, s.gst_rate_bp, s.gst_over_rate_bp, s.gst_band_limit_paise, s.country_of_origin, s.maker_kind, s.maker_name, s.maker_address,
-  s.net_quantity_count, s.net_quantity_unit, s.made_on, s.made_kind, s.care_name, s.care_phone, s.care_email, s.details, s.questions, s.size_chart_id, s.fit_note, s.pairs, s.made_for
-FROM catalog.products s WHERE s.id = $4
+  s.net_quantity_count, s.net_quantity_unit, s.made_on, s.made_kind, s.care_name, s.care_phone, s.care_email, s.details, s.questions,
+  CASE WHEN $4::text = '' THEN s.size_chart_id END, CASE WHEN $4::text = '' THEN s.fit_note ELSE '' END,
+  CASE WHEN $4::text = '' THEN s.pairs ELSE '{}'::uuid[] END, COALESCE(NULLIF($4::text, ''), s.made_for)
+FROM catalog.products s WHERE s.id = $5
 RETURNING id
 `
 
@@ -157,15 +162,18 @@ type DuplicateProductParams struct {
 	Name       string  `json:"name"`
 	Slug       string  `json:"slug"`
 	SubBrandID *string `json:"sub_brand_id"`
+	ForSide    string  `json:"for_side"`
 	SourceID   string  `json:"source_id"`
 }
 
 // Same text, tax, legal and SEO fields, details and questions, size chart, fit note, Wear it with picks and Made for (the sub brand is passed in, the service drops one that was deleted). No prefix, ASIN, variants, prices or stock.
+// A version for the other side of the store (for_side) keeps no search words, size chart, fit note or picks: those were about the first one.
 func (q *Queries) DuplicateProduct(ctx context.Context, arg DuplicateProductParams) (string, error) {
 	row := q.db.QueryRow(ctx, duplicateProduct,
 		arg.Name,
 		arg.Slug,
 		arg.SubBrandID,
+		arg.ForSide,
 		arg.SourceID,
 	)
 	var id string

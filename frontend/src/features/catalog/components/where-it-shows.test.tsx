@@ -9,6 +9,7 @@ import { product, sessionFor } from "../test/fixtures";
 import { WhereItShows } from "./where-it-shows";
 
 let granted: string[] = [];
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/features/auth/components/session-provider", () => ({ useSession: () => sessionFor(...granted) }));
 
 const cat = (id: string, name: string, more: Partial<{ status: string; in: boolean; on_store: boolean; waiting: boolean }> = {}) => ({ id, name, status: "active", in: false, on_store: false, waiting: false, ...more });
@@ -61,7 +62,7 @@ describe("WhereItShows", () => {
     expect(await screen.findByText(/in no category there/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Take it out/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add to a category" })).not.toBeInTheDocument();
-    expect(screen.getByText("Only owners, admins and editors change categories.")).toBeInTheDocument();
+    expect(screen.getByText("Only owners, admins and editors change where it shows.")).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "In no look" })).toBeInTheDocument();
   });
 

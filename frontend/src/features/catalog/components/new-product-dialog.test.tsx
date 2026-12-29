@@ -40,6 +40,13 @@ async function walk(user: ReturnType<typeof userEvent.setup>) {
   expect(await screen.findByText("Give the product a name.")).toBeInTheDocument();
   await user.type(screen.getByLabelText("Name"), "Black Croc Leather Belt");
   await user.click(screen.getByRole("button", { name: "Next" }));
+  // Nobody is chosen for you: going on without a choice asks for one.
+  expect(await screen.findByRole("radio", { name: /^Women/ })).not.toBeChecked();
+  expect(screen.getByRole("radio", { name: /^Men/ })).not.toBeChecked();
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  expect(await screen.findByText("Choose who it is for.")).toBeInTheDocument();
+  await user.click(screen.getByRole("radio", { name: /^Women/ }));
+  await user.click(screen.getByRole("button", { name: "Next" }));
   const list = await screen.findByRole("list", { name: "Categories" });
   // Archived categories are never offered.
   expect(within(list).queryByRole("button", { name: /Old/ })).not.toBeInTheDocument();
@@ -60,7 +67,7 @@ describe("NewProductDialog", () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith("/products/new1"));
     const sent = calls.filter((c) => c.init.method && c.init.method !== "GET").map((c) => `${c.init.method} ${c.url.replace(/.*\/v1/, "")}`);
     expect(sent).toEqual(["POST /products", "PUT /products/new1/categories/c1", "PUT /products/new1/categories/c2", "PATCH /products/new1"]);
-    expect(JSON.parse(String(calls.find((c) => c.init.method === "PATCH")?.init.body))).toEqual({ version: 1, sell_state: "preorder" });
+    expect(JSON.parse(String(calls.find((c) => c.init.method === "PATCH")?.init.body))).toEqual({ version: 1, sell_state: "preorder", made_for: "women" });
   });
 
   it("goes back a step without losing what was chosen", async () => {
@@ -69,9 +76,15 @@ describe("NewProductDialog", () => {
     show();
     await user.type(screen.getByLabelText("Name"), "Belt");
     await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(await screen.findByRole("radio", { name: /^Everyone/ }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(within(await screen.findByRole("list", { name: "Categories" })).getByRole("button", { name: /Belts/ }));
     await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByRole("radio", { name: /^Everyone/ })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Back" }));
     expect(await screen.findByLabelText("Name")).toHaveValue("Belt");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("radio", { name: /^Everyone/ });
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(within(await screen.findByRole("list", { name: "Categories" })).getByRole("button", { name: /Belts/ })).toHaveAttribute("aria-pressed", "true");
   });

@@ -167,9 +167,15 @@ func (h *handler) duplicateProduct(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// ?for=women makes the women's own version of it; nothing sent is a plain copy.
+	forSide := r.URL.Query().Get("for")
+	if forSide != "" && forSide != SideMen && forSide != SideWomen {
+		httpapi.Fail(w, r, fieldProblem("for", "Choose Men or Women."))
+		return
+	}
 	ctx, cancel := deadline(r)
 	defer cancel()
-	p, err := h.s.DuplicateProduct(ctx, actorOf(r), id)
+	p, err := h.s.DuplicateProduct(ctx, actorOf(r), id, forSide)
 	if err != nil {
 		httpapi.Fail(w, r, err)
 		return
