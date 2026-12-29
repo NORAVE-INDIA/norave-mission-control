@@ -97,7 +97,7 @@ var pairShape = shape{"wear_with_ideas", map[string]any{
 }, `one key "picks": a list of objects with an integer "number" and a string "why"`}
 
 // pickRules are the fixed rules of both bots; the editable words in Settings come after them.
-const pickRules = `You choose pieces from NORAVÉ, a quietly luxurious western wear house (hats, belts, boots, wallets).
+const pickRules = `You choose pieces from NORAVÉ, the House of Western Couture, quietly luxurious leather and accessories.
 Rules, all of them, always:
 - Choose only from the numbered list, by its number. Never a piece that is not on it, never one number twice.
 - "why" is one short plain line for the team on why the piece belongs, at most 80 letters, no exclamation marks, no emoji, never a long dash or a double dash, and without the brand name.

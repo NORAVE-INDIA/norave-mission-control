@@ -51,7 +51,7 @@ export function SeoFields({ values, errors, disabled, onChange, defaults, canRes
             <Input {...fieldProps(ids.template, errors["seo.title_template"], true)} value={values.template} disabled={disabled} placeholder="%s | NORAVÉ" onChange={(e) => onChange({ ...values, template: e.target.value })} autoComplete="off" className={INPUT} />
           </FormField>
           <FormField id={ids.description} restore={r("description")} ai={a("description", "site.seo.description")} label="Description" error={errors["seo.description"]} hint={<>Shown under the title in search results and link previews. Plain words, no formatting. <LetterCount n={letters(values.description)} max={BRAND_MAX.seoDescription} /></>}>
-            <Textarea {...fieldProps(ids.description, errors["seo.description"], true)} value={values.description} disabled={disabled} rows={3} placeholder="Cowboy hats, leather belts, boots and wallets, made with care." onChange={(e) => onChange({ ...values, description: e.target.value.replace(/\s*\n\s*/g, " ") })} className="min-h-24 text-base sm:text-sm" />
+            <Textarea {...fieldProps(ids.description, errors["seo.description"], true)} value={values.description} disabled={disabled} rows={3} placeholder="Luxurious leather and accessories, made and chosen with care." onChange={(e) => onChange({ ...values, description: e.target.value.replace(/\s*\n\s*/g, " ") })} className="min-h-24 text-base sm:text-sm" />
           </FormField>
           <div className="grid gap-1.5">
             <div className="flex items-center gap-3">
