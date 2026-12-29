@@ -52,7 +52,7 @@ type Writer struct {
 	Groq      Groq
 }
 
-const houseRules = `You write the search result title and description for one product or one collection of NORAVÉ, a quietly luxurious western wear house (hats, belts, boots, wallets).
+const houseRules = `You write the search result title and description for one product or one collection of NORAVÉ, the House of Western Couture, quietly luxurious leather and accessories.
 Rules, all of them, always:
 - The brand is written NORAVÉ, with the accent. Never NORAVE or Norave.
 - Never name a place, city, state or country.
