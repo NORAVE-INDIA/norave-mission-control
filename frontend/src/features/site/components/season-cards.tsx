@@ -47,9 +47,9 @@ const SIDES = [
 ] as const;
 
 const PLACES = [
-  { key: "home", label: "Home page", text: "The lit window at the top, when the home page opens with the hat. Strands of pearls and lamps at the top of the women's page." },
+  { key: "home", label: "Home page", text: "The lit window at the top, when the home page opens with the hat. On the women's page, strands of pearls and lamps at the top, and pearls and small bows on the first Lookbook photo." },
   { key: "rail", label: "Trending rail", text: "Fairy lights wound round the rail that sway as it turns, with fir at Christmas. Pearls on the women's side." },
-  { key: "product", label: "Product page", text: "Light behind the photos, and behind each piece and collection in the shop." },
+  { key: "product", label: "Products", text: "Light behind the photos, and behind each piece and collection in the shop. Small charms hang from a few pieces on the women's side." },
   { key: "buttons", label: "Buttons", text: "A warm edge on the main buttons and the phone dock, and a light that travels to the bag." },
   { key: "header", label: "Header and ribbon", text: "The ribbon and its bow across the top corner of every page, and a thin line that grows as people read." },
 ] as const satisfies readonly { key: keyof Season["where"]; label: string; text: string }[];
