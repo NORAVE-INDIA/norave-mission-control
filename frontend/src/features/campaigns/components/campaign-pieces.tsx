@@ -41,7 +41,7 @@ export function CampaignPieces({ pieces, disabled, error, onChange }: { pieces: 
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-muted-foreground">No pieces yet. Add the hats, belts or boots this campaign is about.</p>
+        <p className="text-sm text-muted-foreground">No pieces yet. Add the pieces this campaign is about.</p>
       )}
       {disabled ? null : (
         <Button type="button" variant="outline" className="h-11 w-fit gap-2 px-3 sm:h-9" disabled={pieces.length >= MAX_PIECES} onClick={() => setAdding(true)}>

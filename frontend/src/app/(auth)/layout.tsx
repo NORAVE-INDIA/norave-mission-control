@@ -14,7 +14,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         photos={HOUSE_PHOTOS}
         eyebrow="Mission Control"
         title="The house of NORAVÉ, run from one quiet room."
-        subtitle="Hats, belts, boots and wallets, and everything behind them."
+        subtitle="Luxurious leather and accessories, and everything behind them."
         className="h-72 sm:h-80 lg:sticky lg:top-0 lg:h-dvh"
         priority
         mark="none"

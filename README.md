@@ -48,7 +48,7 @@
 
 ## ◆ What it is
 
-NORAVE sells western wear (cowboy hats, leather belts, cowboy and Chelsea boots, leather wallets). Mission Control is the back office for all of it. It is private and only the NORAVE team can open it.
+NORAVÉ is the House of Western Couture: luxurious leather and accessories. Mission Control is the back office for all of it. It is private and only the NORAVE team can open it.
 
 - **One rule shapes it.** The online store has no hardcoded content. Every product, price, image, word and link the store shows is edited here, so changing the store never needs a developer.
 - **It is also the business desk.** Orders, GST invoices, expenses, the Vault for secret keys, dashboards, the Amazon connection and a server that lets a coding agent do chores by chat.

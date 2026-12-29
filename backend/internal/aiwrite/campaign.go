@@ -34,7 +34,7 @@ type CampaignFacts struct {
 // MaxIdea is the most letters a person's own idea may have.
 const MaxIdea = 300
 
-const imageRules = `You write one prompt for an image generator: an ultra realistic photo for a campaign of NORAVÉ, a quietly luxurious western wear house (cowboy hats, leather belts, cowboy and Chelsea boots, leather wallets).
+const imageRules = `You write one prompt for an image generator: an ultra realistic photo for a campaign of NORAVÉ, the House of Western Couture, quietly luxurious leather and accessories with a western soul.
 The photo, always:
 - Ultra realistic, landscape 16:9, indistinguishable from a real editorial photograph, never an illustration or a render.
 - A close shot that fills the frame: the one the person's idea asks for, otherwise the shot named in the direction (a close up of a piece, a face, hands or a detail).

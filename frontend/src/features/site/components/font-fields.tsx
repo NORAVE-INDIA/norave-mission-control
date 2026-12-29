@@ -20,7 +20,7 @@ const headingSample = (f: FontOption) => (
 
 const bodySample = (f: FontOption) => (
   <span aria-hidden className="text-sm leading-relaxed text-pretty text-foreground" style={{ fontFamily: f.display }}>
-    Hats, belts, boots and wallets. Made with care, built to last. From ₹1,499.
+    Luxurious leather and accessories. Made with care, built to last. From ₹1,499.
   </span>
 );
 
