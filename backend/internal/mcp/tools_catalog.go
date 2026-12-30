@@ -200,7 +200,7 @@ var createProductCard = Card{
 	When:    "Use it for a product that does not exist yet; duplicate_product copies one that does. Then fill it with update_product and make its sizes with update_sizes.",
 	Returns: "the new product with its id and version.",
 	Rules:   "Run check_words on the name first.",
-	Next:    "Offer to fill in its details, sizes and prices.",
+	Next:    "Ask who it is for (men, women or everyone; it starts as men) and save it as made_for with update_product, then offer to fill in its details, sizes and prices.",
 	Screen:  "Products, New product.",
 	Input: object([]string{"name", "sku_prefix"}, map[string]any{
 		"name":         text("The product's name as shoppers read it.", 120),
@@ -311,19 +311,26 @@ var draftSEOCard = Card{
 
 var duplicateProductCard = Card{
 	Name: "duplicate_product", Title: "Copy a product", Part: "Catalog", Kind: Draft, Perm: auth.PermCatalogManage,
-	Does:    "Makes a draft copy of a product, with its fields and sizes, to start a similar one.",
-	When:    "Use it when the person wants a new product like an existing one; create_product starts from nothing.",
+	Does:    "Makes a draft copy of a product, with its fields and sizes, to start a similar one. With for_side it is the women's or men's own version, with its sizes, size chart, fit note, picks and search words still to choose.",
+	When:    "Use it when the person wants a new product like an existing one; create_product starts from nothing. Use for_side when a piece comes in different sizes for men and women. One piece with the same sizes for both is not copied: set its made_for to everyone.",
 	Returns: "the new draft product with its id.",
 	Next:    "Offer to change the copy's name, address and SKUs with update_product.",
 	Screen:  "Products, open the product, Duplicate.",
-	Input:   object([]string{"id"}, map[string]any{"id": productIDInput}),
-	Covers:  []string{"POST /products/{id}/duplicate"},
+	Input: object([]string{"id"}, map[string]any{
+		"id":       productIDInput,
+		"for_side": map[string]any{"type": "string", "enum": []string{"men", "women"}, "description": "Make the version for this side of the store. Leave it out for a plain copy."},
+	}),
+	Covers: []string{"POST /products/{id}/duplicate"},
 	Run: func(ctx context.Context, s *Server, args map[string]any) (any, error) {
 		id, err := idArg(args, "id", "product")
 		if err != nil {
 			return nil, err
 		}
-		return s.call(ctx, http.MethodPost, "/products/"+id+"/duplicate", nil, nil)
+		q := url.Values{}
+		if side := argString(args, "for_side"); side != "" {
+			q.Set("for", side)
+		}
+		return s.call(ctx, http.MethodPost, "/products/"+id+"/duplicate", q, nil)
 	},
 }
 

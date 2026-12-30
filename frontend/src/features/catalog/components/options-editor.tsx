@@ -12,6 +12,7 @@ import { useGenerateVariants } from "../api/variant-hooks";
 import type { Product } from "../api/schemas";
 import { combinations, comboKey, skuProblem, suggestSku } from "../lib/sku";
 import { FieldGroup } from "./field-group";
+import { SizesFromChart } from "./sizes-from-chart";
 import { VariantPreview, type PreviewRowData } from "./variant-preview";
 
 const RULES = { max: 12, maxLength: 30 };
@@ -81,7 +82,13 @@ export function OptionsEditor({ product, disabled, onDone }: Props) {
             <Checkbox id={`${sizeId}-on`} checked={sizeOn} onCheckedChange={(c) => setSizeOn(c === true)} />
             <Label htmlFor={`${sizeId}-on`}>Has sizes</Label>
           </div>
-          {sizeOn ? <TagInput id={sizeId} noun="size" values={sizes} onChange={setSizes} rules={RULES} placeholder="Type a size, press Enter" /> : null}
+          {sizeOn ? (
+            <>
+              <TagInput id={sizeId} noun="size" values={sizes} onChange={setSizes} rules={RULES} placeholder="Type a size, press Enter" />
+              <SizesFromChart madeFor={product.made_for} sizes={sizes} rules={RULES} disabled={disabled || generate.isPending} onSizes={setSizes} />
+              {product.made_for === "everyone" ? <p className="text-xs text-pretty text-muted-foreground">Men and women choose from this one list, so put both of their sizes in it.</p> : null}
+            </>
+          ) : null}
         </div>
         <div className="flex flex-col gap-2">
           <div className="flex min-h-11 items-center gap-2 sm:min-h-9">

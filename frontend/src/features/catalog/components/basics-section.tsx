@@ -15,7 +15,6 @@ import { AddSubBrandDialog } from "./add-sub-brand-dialog";
 import { EditorSection } from "./editor-section";
 import { FieldGroup } from "./field-group";
 import { TextAreaField, TextField } from "./form-fields";
-import { MadeForChoice } from "./made-for-choice";
 import { SellStateChoice } from "./sell-state-choice";
 import { SubBrandField } from "./sub-brand-field";
 
@@ -30,7 +29,6 @@ export const BasicsSection = memo(function BasicsSection({ product, disabled }: 
   const hasVariants = product.variants.length > 0;
   const slugChanged = slug !== product.slug;
   const sellId = useId();
-  const madeForId = useId();
 
   return (
     <EditorSection id="basics" title="Basics" description="What the product is called and where it lives on the store.">
@@ -52,15 +50,6 @@ export const BasicsSection = memo(function BasicsSection({ product, disabled }: 
           render={({ field, fieldState }) => (
             <FormField id={sellId} label="How it is sold" error={fieldState.error?.message}>
               <SellStateChoice value={field.value} onChange={field.onChange} disabled={disabled} />
-            </FormField>
-          )}
-        />
-        <Controller
-          control={control}
-          name="made_for"
-          render={({ field, fieldState }) => (
-            <FormField id={madeForId} label="Made for" error={fieldState.error?.message} hint="The side of the store it shows on, and the shoppers Google shows it to.">
-              <MadeForChoice value={field.value} onChange={field.onChange} disabled={disabled} describedBy={`${madeForId}-hint`} />
             </FormField>
           )}
         />

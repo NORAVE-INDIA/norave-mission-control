@@ -192,7 +192,7 @@ export function ProductEditorBody({ product }: { product: Product }) {
           onSellState={editable ? (v) => !update.isPending && form.setValue("sell_state", v, { shouldDirty: true }) : undefined}
         />
         <NewsPart row={product.id} part="categories">
-          <WhereItShows product={product} />
+          <WhereItShows product={product} madeFor={now.made_for} dirty={dirty} onMadeFor={editable ? (v) => !update.isPending && form.setValue("made_for", v, { shouldDirty: true }) : undefined} />
         </NewsPart>
         {reason && product.status !== "archived" ? (
           <div role="status" className="flex flex-wrap items-center justify-between gap-3 border border-border bg-surface px-4 py-3 text-sm text-foreground">
