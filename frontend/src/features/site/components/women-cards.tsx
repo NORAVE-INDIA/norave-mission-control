@@ -1,6 +1,6 @@
 "use client";
 
-import { Aperture, BookOpen, ChevronRight, DoorOpen, EyeOff, FileText, Globe, Menu, Package, Search, Star, Users, Venus, Waves, Pause, type LucideIcon } from "lucide-react";
+import { Aperture, BookOpen, ChevronRight, DoorOpen, EyeOff, FileText, Footprints, Globe, Menu, Package, Search, Star, Users, Venus, Waves, Pause, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useId } from "react";
 
@@ -50,6 +50,7 @@ const PLACES: { href: string; icon: LucideIcon; title: string; text: string }[] 
   { href: "/looks?side=women", icon: Aperture, title: "Women's Lookbook", text: "The looks, their pins and closer photos" },
   { href: "/pages", icon: BookOpen, title: "Women's Journal", text: "Every story says whose Journal it is in" },
   { href: "/pages/home", icon: DoorOpen, title: "The door on the home page", text: "The photo and words that lead across" },
+  { href: "/visitors?side=women#visits", icon: Footprints, title: "Visits to the women's side", text: "Who opened it in the last 7 days, and what they did" },
 ];
 
 type Props = {

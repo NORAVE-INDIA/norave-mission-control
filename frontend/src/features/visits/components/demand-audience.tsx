@@ -21,7 +21,7 @@ function rowLabel(by: AudienceBy, r: AudienceRow): string {
   return r.label || "Not known";
 }
 
-const HEADERS: Record<AudienceBy, string> = { source: "Source", campaign: "Campaign", city: "City", device: "Device", hour: "Hour", weekday: "Day" };
+const HEADERS: Record<AudienceBy, string> = { source: "Source", campaign: "Campaign", city: "City", device: "Device", side: "Side", hour: "Hour", weekday: "Day" };
 
 export function AudiencePanel({ range, threshold }: { range: Range; threshold: number }) {
   const [by, setBy] = useState<AudienceBy>("source");

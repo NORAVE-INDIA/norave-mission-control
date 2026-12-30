@@ -24,6 +24,14 @@ export const DEVICES = [
   { value: "computer", label: "Computer" },
 ] as const;
 
+/** Which side of the store a visit opened (H7b). A visit to both is on the men's list and the women's list. */
+export const SIDES = [
+  { value: "men", label: "Men's side" },
+  { value: "women", label: "Women's side" },
+  { value: "both", label: "Both sides" },
+  { value: "none", label: "Neither side" },
+] as const;
+
 /** What a visit did in the season (W6), as the server names it. */
 export const DEEDS = [
   { value: "midnight_seen", label: "Saw midnight through" },
@@ -42,6 +50,16 @@ export function sourceLabel(source: string): string {
 export function deviceLabel(device: string): string {
   if (!device) return "Not known";
   return DEVICES.find((d) => d.value === device.toLowerCase())?.label ?? title(device);
+}
+
+/** The side a visit opened in words; the server sends "" for neither. */
+export function sideLabel(side: string): string {
+  return SIDES.find((s) => s.value === (side || "none"))?.label ?? "Not known";
+}
+
+/** The visitors list of one side for the days, opened at the list itself. */
+export function sideHref(range: Range, side: string): string {
+  return `/visitors?${new URLSearchParams({ from: range.from, to: range.to, side })}#visits`;
 }
 
 /** "Mumbai, Maharashtra" style place, or a plain note when nothing is known. */
@@ -166,10 +184,11 @@ export function pickOf(value: string | null, allowed: readonly { value: string }
 }
 
 /** The query string for the visits list. */
-export function visitsQuery(f: { from: string; to: string; source: string; device: string; did?: string; page: number; size: number }): string {
+export function visitsQuery(f: { from: string; to: string; source: string; device: string; side?: string; did?: string; page: number; size: number }): string {
   const q = new URLSearchParams({ from: f.from, to: f.to, page: String(f.page), size: String(f.size) });
   if (f.source) q.set("source", f.source);
   if (f.device) q.set("device", f.device);
+  if (f.side) q.set("side", f.side);
   if (f.did) q.set("did", f.did);
   return q.toString();
 }

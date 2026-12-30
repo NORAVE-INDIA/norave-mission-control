@@ -20,6 +20,8 @@ export const visitSchema = z.object({
   // The server sends whether the shopper allowed their device to be remembered, as true or false.
   consent: z.boolean().default(false),
   seconds: z.number().default(0),
+  // Which side of the store it opened (H7b): men, women, both, or "" for neither.
+  side: text,
 });
 export type Visit = z.infer<typeof visitSchema>;
 
@@ -87,7 +89,7 @@ export const minutesSchema = z.object({
 export type MinutePoint = z.infer<typeof minutesSchema>["minutes"][number];
 
 export const daysSchema = z.object({
-  days: z.array(z.object({ day: z.string(), visits: count, product_visits: count, joins: count })).nullish().transform((v) => v ?? []),
+  days: z.array(z.object({ day: z.string(), visits: count, product_visits: count, joins: count, men: count, women: count })).nullish().transform((v) => v ?? []),
 });
 export type DayPoint = z.infer<typeof daysSchema>["days"][number];
 

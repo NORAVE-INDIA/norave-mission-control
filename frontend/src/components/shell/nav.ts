@@ -93,7 +93,7 @@ export const NAV: NavGroup[] = [
           { title: "Needs you", id: "needs-you", keywords: ["to do", "waiting", "late"] },
           { title: "Sales", id: "sales", keywords: ["money", "orders", "margin", "average order"], permission: "orders.view" },
           { title: "Store", id: "store", keywords: ["live", "visits", "funnel", "list joins", "accounts"], permission: "analytics.view" },
-          { title: "Visits", id: "visits", keywords: ["hours", "sources", "busiest"], permission: "analytics.view" },
+          { title: "Visits", id: "visits", keywords: ["hours", "sources", "busiest", "men and women", "sides"], permission: "analytics.view" },
           { title: "Stock and batches", id: "stock-and-batches", keywords: ["batches", "running low", "purchase orders", "barcodes"], permission: "batches.view" },
           { title: "Helpful emails", id: "helpful-emails", keywords: ["journeys", "automatic emails", "switched off"], permission: "campaigns.view" },
           { title: "System", id: "system", keywords: ["health", "jobs", "backups", "services"] },
@@ -182,8 +182,8 @@ export const NAV: NavGroup[] = [
     label: "Visits",
     items: [
       { title: "Live", icon: Radio, href: "/live", permission: "analytics.view" },
-      { title: "Visitors", icon: Footprints, href: "/visitors", permission: "analytics.view" },
-      { title: "Funnel", icon: Filter, href: "/funnel", permission: "analytics.view" },
+      { title: "Visitors", icon: Footprints, href: "/visitors", permission: "analytics.view", keywords: ["men and women", "women's side", "men's side"] },
+      { title: "Funnel", icon: Filter, href: "/funnel", permission: "analytics.view", keywords: ["men and women", "women's side", "men's side"] },
       { title: "Demand", icon: TrendingUp, href: "/demand", permission: "analytics.view" },
       { title: "Bags left", icon: ShoppingBasket, href: "/bags-left", permission: "analytics.view" },
       // What Google Search Console says about the store (R8b): clicks, times shown, the searches typed and the pages shown.

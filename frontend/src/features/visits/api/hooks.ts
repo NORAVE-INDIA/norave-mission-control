@@ -14,7 +14,7 @@ export const visitKeys = {
   details: () => [...visitKeys.all, "detail"] as const,
   detail: (id: string) => [...visitKeys.details(), id] as const,
   funnels: () => [...visitKeys.all, "funnel"] as const,
-  funnel: (from: string, to: string) => [...visitKeys.funnels(), from, to] as const,
+  funnel: (from: string, to: string, side: string) => [...visitKeys.funnels(), from, to, side] as const,
   demand: (from: string, to: string) => [...visitKeys.all, "demand", from, to] as const,
   audience: (from: string, to: string, by: string) => [...visitKeys.all, "audience", from, to, by] as const,
   today: () => [...visitKeys.all, "today"] as const,
@@ -53,10 +53,11 @@ export function useVisit(id: string | null) {
   });
 }
 
-export function useFunnel(from: string, to: string, enabled = true) {
+/** How far the visits of the days got: all of them, or those that opened one `side` of the store. */
+export function useFunnel(from: string, to: string, enabled = true, side = "") {
   return useQuery({
-    queryKey: visitKeys.funnel(from, to),
-    queryFn: ({ signal }) => apiGet(`/v1/analytics/funnel?${new URLSearchParams({ from, to })}`, funnelSchema, signal),
+    queryKey: visitKeys.funnel(from, to, side),
+    queryFn: ({ signal }) => apiGet(`/v1/analytics/funnel?${new URLSearchParams({ from, to, ...(side ? { side } : {}) })}`, funnelSchema, signal),
     enabled,
     placeholderData: (previous) => previous,
   });
@@ -71,7 +72,7 @@ export function useDemand(from: string, to: string) {
   });
 }
 
-/** The audience split (source, campaign, city, device, hour or weekday) for the days. */
+/** The audience split (source, campaign, city, device, side, hour or weekday) for the days. */
 export function useAudience(from: string, to: string, by: string) {
   return useQuery({
     queryKey: visitKeys.audience(from, to, by),
