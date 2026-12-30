@@ -15,7 +15,7 @@ import { deviceLabel, lengthText, nowText, pagesText, placeText } from "../lib/v
 import { LiveFeed, LiveFeedSkeleton } from "./live-feed";
 import { LiveMinutes } from "./live-minutes";
 import { TeamLinkCard } from "./team-link-card";
-import { SourceCell, VisitCard } from "./visit-parts";
+import { PageCell, SourceCell, VisitCard } from "./visit-parts";
 import { VisitSheet } from "./visit-sheet";
 
 /** The Live page: who is on the store now, what they just did, and the link that leaves a team device out. */
@@ -28,7 +28,7 @@ export function LiveView() {
       { id: "source", header: "Came from", cell: (v) => <SourceCell visit={v} /> },
       { id: "place", header: "Place", cell: (v) => <span className="text-sm">{placeText(v)}</span> },
       { id: "device", header: "Device", cell: (v) => <span className="text-sm">{deviceLabel(v.device)}</span> },
-      { id: "page", header: "Looking at", className: "max-w-[16rem]", cell: (v) => <span className="block truncate text-sm">{v.last_path || "/"}</span> },
+      { id: "page", header: "Looking at", className: "max-w-[16rem]", cell: (v) => <PageCell page={v.last_path} side={v.side} /> },
       { id: "pages", header: "Pages", className: "whitespace-nowrap tabular-nums", cell: (v) => <span className="text-sm">{v.pages}</span> },
       { id: "time", header: "On the store", className: "whitespace-nowrap tabular-nums", cell: (v) => <span className="text-sm">{lengthText(v.seconds)}</span> },
     ],

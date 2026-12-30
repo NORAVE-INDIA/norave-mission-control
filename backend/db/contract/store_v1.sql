@@ -55,7 +55,8 @@ CREATE TABLE analytics.visits (
   region text,
   returning_visitor boolean,
   consent boolean,
-  pages integer
+  pages integer,
+  side text
 );
 
 CREATE TABLE commerce.bag_lines (

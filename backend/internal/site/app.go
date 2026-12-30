@@ -30,14 +30,14 @@ var appWords = []appWord{
 	// The card and the footer link.
 	{"title", 40, "Keep NORAVÉ close"},
 	{"line_phone", 120, "Add the store to your Home Screen and open it in one tap."},
-	{"line_computer", 120, "Add the store to your computer and open it in one click."},
+	{"line_computer", 120, "Place the house on your desktop and step in with one click."},
 	{"show", 24, "Show me how"},
 	{"add", 24, "Add"},
 	{"later", 24, "Not now"},
 	{"added", 30, "I have added it"},
 	{"close", 24, "Close"},
 	{"link_phone", 40, "Add to your Home Screen"},
-	{"link_computer", 40, "Add to your computer"},
+	{"link_computer", 40, "Keep NORAVÉ on your desktop"},
 	// The steps on an iPhone or iPad. They name the phone's own buttons.
 	{"steps_phone", 50, "Add NORAVÉ in a few taps"},
 	{"recall_menu", 60, "Menu, Share, Add to Home Screen"},

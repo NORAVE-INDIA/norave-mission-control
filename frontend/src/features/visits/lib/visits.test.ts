@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import { ApiError } from "@/lib/api/client";
 
-import { addDays, funnelRows, isDay, lengthText, nowText, parseRange, pickOf, placeText, presetOf, presetRange, rangeError, sourceLabel, todayIst, visitsQuery, DEVICES, SOURCES } from "./visits";
+import { addDays, funnelRows, isDay, lengthText, nowText, parseRange, pickOf, placeText, presetOf, presetRange, rangeError, sideHref, sideLabel, sourceLabel, todayIst, visitsQuery, DEVICES, SIDES, SOURCES } from "./visits";
 
 const NOON = new Date("2026-11-15T06:30:00Z");
 
 describe("words", () => {
   it("names sources and falls back to tidy words", () => {
+    expect(sideLabel("women")).toBe("Women's side");
+    expect(sideLabel("")).toBe("Neither side");
     expect(sourceLabel("instagram")).toBe("Instagram");
     expect(sourceLabel("direct")).toBe("Typed address");
     expect(sourceLabel("ai")).toBe("AI assistants");
@@ -98,6 +100,9 @@ describe("the query", () => {
   it("builds the visits address with filters only when set", () => {
     expect(visitsQuery({ from: "2026-11-01", to: "2026-11-15", source: "", device: "", page: 1, size: 20 })).toBe("from=2026-11-01&to=2026-11-15&page=1&size=20");
     expect(visitsQuery({ from: "2026-11-01", to: "2026-11-15", source: "google", device: "phone", page: 2, size: 50 })).toContain("source=google&device=phone");
+    expect(visitsQuery({ from: "2026-11-01", to: "2026-11-15", source: "", device: "", side: "none", page: 1, size: 20 })).toContain("side=none");
+    expect(pickOf("kids", SIDES)).toBe("");
+    expect(sideHref({ from: "2026-11-01", to: "2026-11-15" }, "women")).toBe("/visitors?from=2026-11-01&to=2026-11-15&side=women#visits");
   });
 });
 

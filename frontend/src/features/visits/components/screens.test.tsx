@@ -134,6 +134,35 @@ describe("Visitors", () => {
     expect(window.location.search).not.toContain("did=");
   });
 
+  it("counts the men's and the women's side, a visit to both in each, and every number opens its list", async () => {
+    query = "from=2026-12-28&to=2026-12-30";
+    const rows = [["men", 20], ["women", 34], ["both", 15], ["none", 3]].map(([key, visits]) => ({ key, label: key, visits, product_visits: 0, joins: 0, top_product: null }));
+    stubApi([
+      (url) => (url.includes("by=side") ? [200, { by: "side", threshold: 100, rows }] : undefined),
+      (url) => (url.includes("/v1/analytics/visits?") ? [200, { visits: [visit({ side: "both" })], total: 1 }] : undefined),
+    ]);
+    show(<VisitorsView />);
+    const his = await screen.findByRole("link", { name: /Men's side/ });
+    const hers = screen.getByRole("link", { name: /Women's side/ });
+    await waitFor(() => expect(his).toHaveTextContent("35"));
+    await waitFor(() => expect(hers).toHaveTextContent("49"));
+    expect(hers).toHaveAttribute("href", "/visitors?from=2026-12-28&to=2026-12-30&side=women#visits");
+    expect(await screen.findByRole("link", { name: /3 visits opened neither side/ })).toHaveAttribute("href", expect.stringContaining("side=none"));
+    expect(within(await screen.findByRole("table", { name: "Visits" })).getByText("Both sides")).toBeInTheDocument();
+  });
+
+  it("narrows the list to one side, and lets go of it", async () => {
+    query = "side=women";
+    const { calls } = stubApi([(url) => (url.includes("/v1/analytics/visits?") ? [200, { visits: [], total: 0 }] : undefined)]);
+    show(<VisitorsView />);
+    expect(await screen.findByText("No visit matches")).toBeInTheDocument();
+    expect(calls.find((c) => c.url.includes("/v1/analytics/visits?"))?.url).toContain("side=women");
+    expect(screen.getByRole("button", { name: "Women's side", pressed: true })).toBeInTheDocument();
+    window.history.replaceState(null, "", `/visitors?${query}`);
+    await userEvent.click(screen.getByRole("button", { name: "Show every visit" }));
+    expect(window.location.search).not.toContain("side=");
+  });
+
   it("keeps the season's filter out of the way, and ignores one it does not know", async () => {
     query = "did=nonsense";
     const { calls } = stubApi([(url) => (url.includes("/v1/analytics/visits?") ? [200, { visits: [visit()], total: 1 }] : undefined)]);
@@ -180,6 +209,25 @@ describe("Funnel", () => {
     expect(within(steps).getByText("20% carried on")).toBeInTheDocument();
     await waitFor(() => expect(within(steps).getByText("200")).toBeInTheDocument());
     expect(within(await screen.findByRole("table", { name: "Collections" })).getByText("Hats")).toBeInTheDocument();
+  });
+
+  it("sets the women's side beside the men's, each step as a share of its own visits", async () => {
+    query = "side=women";
+    const steps = (visits: number, product: number) => ({ steps: [{ key: "visits", label: "Visits", count: visits }, { key: "product", label: "Opened a product", count: product }], collections: [] });
+    const { calls } = stubApi([
+      (url) => (url.includes("side=men") ? [200, steps(200, 50)] : undefined),
+      (url) => (url.includes("side=women") ? [200, steps(40, 20)] : undefined),
+    ]);
+    show(<FunnelView />);
+    const list = await screen.findByRole("list", { name: "Men and women, step by step" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(list).getByText("25%")).toBeInTheDocument();
+    expect(within(list).getByText("50%")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Women, 40 visits" })).toHaveAttribute("href", expect.stringContaining("side=women#visits"));
+    expect(screen.getByText("Fewer than 100 visits. Too few to say yet.")).toBeInTheDocument();
+    // The page's own filter narrows the main funnel, and asks once for what the panel already has.
+    expect(screen.getByRole("button", { name: "Women's side", pressed: true })).toBeInTheDocument();
+    expect(calls.filter((c) => c.url.includes("/funnel") && c.url.includes("side=women"))).toHaveLength(1);
   });
 
   it("says the share of visits, not a share above 100%, when a step is bigger than the one before", async () => {

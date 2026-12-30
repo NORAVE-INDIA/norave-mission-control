@@ -134,7 +134,7 @@ var Fields = map[string]Field{
 	// Only the Home Screen app card's selling lines: its steps name the phone's own buttons, so a bot must not reword them.
 	"site.app.title":         {"the short title of a small card that offers to add the store to a phone's Home Screen or a computer", 40, false, false, auth.PermContentEdit},
 	"site.app.line_phone":    {"one calm sentence under that title, on a phone: add the store to the Home Screen and open it in one tap; never say download or free", 120, false, false, auth.PermContentEdit},
-	"site.app.line_computer": {"one calm sentence under that title, on a computer: add the store to the computer and open it in one click; never say download or free", 120, false, false, auth.PermContentEdit},
+	"site.app.line_computer": {"one calm sentence under that title, on a computer: keep the store on the desktop and open it in one click; never say computer, download or free", 120, false, false, auth.PermContentEdit},
 	"site.app.signin_line":   {"one calm sentence shown when the store is opened from its Home Screen icon and nobody is signed in: sign in once to see your orders", 120, false, false, auth.PermContentEdit},
 }
 

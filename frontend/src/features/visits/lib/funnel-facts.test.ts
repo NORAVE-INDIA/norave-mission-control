@@ -33,5 +33,7 @@ describe("funnelFacts", () => {
     const text = funnelFacts(RANGE, rows, []);
     expect(text).toContain("Joined a list: 20 (20% of visits)");
     expect(text).not.toContain("Collections");
+    expect(text).not.toContain("Only visits");
+    expect(funnelFacts(RANGE, rows, [], "Women's side").split("\n")[1]).toBe("Only visits that opened: Women's side");
   });
 });

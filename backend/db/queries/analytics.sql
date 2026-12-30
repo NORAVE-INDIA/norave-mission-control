@@ -9,7 +9,7 @@ SELECT id::text AS id, started_at, last_at, COALESCE(source, '')::text AS source
        COALESCE(city, '')::text AS city, COALESCE(region, '')::text AS region, COALESCE(device, '')::text AS device,
        COALESCE(landing_path, '')::text AS landing_path, COALESCE(last_path, '')::text AS last_path,
        COALESCE(pages, 0)::int AS pages, COALESCE(returning_visitor, false)::boolean AS returning_visitor,
-       COALESCE(consent, false)::boolean AS consent
+       COALESCE(consent, false)::boolean AS consent, COALESCE(side, '')::text AS side
 FROM analytics.visits
 WHERE last_at >= sqlc.arg(since)::timestamptz
 ORDER BY last_at DESC, id DESC
@@ -26,15 +26,17 @@ ORDER BY e.occurred_at DESC, e.id DESC
 LIMIT 50;
 
 -- name: AnalyticsListVisits :many
+-- sides (H7b): which of men, women, both and none a visit may be; left out it is every visit.
 SELECT id::text AS id, started_at, last_at, COALESCE(source, '')::text AS source, COALESCE(campaign, '')::text AS campaign,
        COALESCE(city, '')::text AS city, COALESCE(region, '')::text AS region, COALESCE(device, '')::text AS device,
        COALESCE(landing_path, '')::text AS landing_path, COALESCE(last_path, '')::text AS last_path,
        COALESCE(pages, 0)::int AS pages, COALESCE(returning_visitor, false)::boolean AS returning_visitor,
-       COALESCE(consent, false)::boolean AS consent
+       COALESCE(consent, false)::boolean AS consent, COALESCE(side, '')::text AS side
 FROM analytics.visits
 WHERE started_at >= sqlc.arg(from_at)::timestamptz AND started_at < sqlc.arg(to_at)::timestamptz
   AND (sqlc.narg(source)::text IS NULL OR lower(source) = lower(sqlc.narg(source)::text))
   AND (sqlc.narg(device)::text IS NULL OR device = sqlc.narg(device)::text)
+  AND (sqlc.narg(sides)::text[] IS NULL OR COALESCE(side, 'none') = ANY(sqlc.narg(sides)::text[]))
   -- Only the visits that did one thing of the season (W6).
   AND (sqlc.narg(did)::text IS NULL OR EXISTS (SELECT 1 FROM analytics.events e WHERE e.visit_id = visits.id
        AND e.name = sqlc.narg(did)::text AND e.props @> sqlc.arg(did_props)::jsonb))
@@ -46,6 +48,7 @@ SELECT count(*)::bigint FROM analytics.visits
 WHERE started_at >= sqlc.arg(from_at)::timestamptz AND started_at < sqlc.arg(to_at)::timestamptz
   AND (sqlc.narg(source)::text IS NULL OR lower(source) = lower(sqlc.narg(source)::text))
   AND (sqlc.narg(device)::text IS NULL OR device = sqlc.narg(device)::text)
+  AND (sqlc.narg(sides)::text[] IS NULL OR COALESCE(side, 'none') = ANY(sqlc.narg(sides)::text[]))
   AND (sqlc.narg(did)::text IS NULL OR EXISTS (SELECT 1 FROM analytics.events e WHERE e.visit_id = visits.id
        AND e.name = sqlc.narg(did)::text AND e.props @> sqlc.arg(did_props)::jsonb));
 
@@ -54,7 +57,7 @@ SELECT id::text AS id, started_at, last_at, COALESCE(source, '')::text AS source
        COALESCE(city, '')::text AS city, COALESCE(region, '')::text AS region, COALESCE(device, '')::text AS device,
        COALESCE(landing_path, '')::text AS landing_path, COALESCE(last_path, '')::text AS last_path,
        COALESCE(pages, 0)::int AS pages, COALESCE(returning_visitor, false)::boolean AS returning_visitor,
-       COALESCE(consent, false)::boolean AS consent
+       COALESCE(consent, false)::boolean AS consent, COALESCE(side, '')::text AS side
 FROM analytics.visits WHERE id = sqlc.arg(id)::uuid;
 
 -- name: AnalyticsVisitEvents :many
@@ -65,7 +68,8 @@ LIMIT 500;
 
 -- name: AnalyticsFunnel :one
 SELECT
-  (SELECT count(*) FROM analytics.visits WHERE started_at >= sqlc.arg(from_at)::timestamptz AND started_at < sqlc.arg(to_at)::timestamptz)::bigint AS visits,
+  (SELECT count(*) FROM analytics.visits v WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
+    AND (sqlc.narg(sides)::text[] IS NULL OR COALESCE(v.side, 'none') = ANY(sqlc.narg(sides)::text[])))::bigint AS visits,
   -- The browsing step: a collection or the shop page (S6j), which shares the collection list.
   count(DISTINCT e.visit_id) FILTER (WHERE e.name IN ('collection_view', 'shop_view'))::bigint AS collections,
   count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'product_view')::bigint AS products,
@@ -79,6 +83,7 @@ SELECT
 FROM analytics.events e
 JOIN analytics.visits v ON v.id = e.visit_id
 WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
+  AND (sqlc.narg(sides)::text[] IS NULL OR COALESCE(v.side, 'none') = ANY(sqlc.narg(sides)::text[]))
   AND e.name IN ('collection_view', 'shop_view', 'product_view', 'size_pick', 'list_join', 'bag_add', 'checkout_open', 'pay_start');
 
 -- name: AnalyticsFunnelCollections :many
@@ -88,6 +93,7 @@ WITH ev AS (
   FROM analytics.events e
   JOIN analytics.visits v ON v.id = e.visit_id
   WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
+    AND (sqlc.narg(sides)::text[] IS NULL OR COALESCE(v.side, 'none') = ANY(sqlc.narg(sides)::text[]))
     AND e.name IN ('collection_view', 'shop_view', 'product_view', 'size_pick')
 ), cv AS (
   SELECT DISTINCT visit_id, slug FROM ev WHERE name IN ('collection_view', 'shop_view') AND slug <> ''
