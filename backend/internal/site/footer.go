@@ -254,8 +254,9 @@ func (p pages) live(ctx context.Context, href string) (bool, error) {
 	pageSlug, isPage := strings.CutPrefix(path, "/pages/")
 	colSlug, isCollection := strings.CutPrefix(path, "/collections/")
 	switch {
-	case path == "", path == "/search", path == "/shop", path == "/track":
+	case path == "", path == "/search", path == "/shop", path == "/track", path == "/lookbook":
 		// Always there: search with or without a query, the shop with every live piece (or none yet), Track your order.
+		// The Lookbook too: the store leaves its link out of the menu and footer while it has no look.
 		return true, nil
 	case path == "/collections":
 		if p.anyCollection != nil {

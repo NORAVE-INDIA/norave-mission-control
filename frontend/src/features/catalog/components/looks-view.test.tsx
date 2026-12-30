@@ -3,7 +3,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { stubApi, type Reply } from "@/test/api-mock";
+import { error, stubApi, type Reply } from "@/test/api-mock";
 
 import { sessionFor } from "../test/fixtures";
 import { LooksView } from "./looks-view";
@@ -53,7 +53,7 @@ describe("LooksView", () => {
   it("lists the looks in order with their product counts", async () => {
     stubApi([() => page([look("a", "Summer ride"), look("b", "", { piece_count: 1 })])]);
     show();
-    const list = await screen.findByRole("list", { name: "Looks, in runway order" });
+    const list = await screen.findByRole("list", { name: "Men's looks, in order" });
     const rows = within(list).getAllByRole("listitem");
     expect(rows[0]).toHaveTextContent("Summer ride");
     expect(rows[0]).toHaveTextContent("2 products tagged");
@@ -103,7 +103,7 @@ describe("LooksView", () => {
     const looks = [look("a", "Runway"), look("b", "First Light", { side: "women", kind: "scene" }), look("c", "Shared", { side: "both" })];
     stubApi([() => page(looks)]);
     show();
-    const his = await screen.findByRole("list", { name: "Looks, in runway order" });
+    const his = await screen.findByRole("list", { name: "Men's looks, in order" });
     expect(within(his).getAllByRole("link").map((l) => l.getAttribute("href"))).toEqual(["/looks/a", "/looks/c"]);
     expect(within(his).getByText("Both sides")).toBeInTheDocument();
     cleanup();
@@ -135,5 +135,23 @@ describe("LooksView", () => {
     await user.click(await screen.findByRole("button", { name: "Pick the photo" }));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/looks/n"));
     expect(JSON.parse(String(calls.find((c) => c.init.method === "POST")?.init.body))).toEqual({ asset_id: "photo-1", side: "women", kind: "scene" });
+  });
+
+  it("on his side a photo with its background becomes a whole photo, with no second question", async () => {
+    const user = userEvent.setup();
+    const { calls } = stubApi([
+      (u, init) => {
+        if (!u.endsWith("/v1/looks") || init.method !== "POST") return undefined;
+        return JSON.parse(String(init.body)).kind === "scene" ? [201, look("n", "", { kind: "scene" })] : error(422, "LOOK_PHOTO_NOT_CUT_OUT", "This photo has a solid background.");
+      },
+      (u) => (u.endsWith("/v1/looks") ? page([look("a", "Runway")]) : undefined),
+    ]);
+    show();
+    await screen.findByRole("list", { name: "Men's looks, in order" });
+    await user.click(screen.getByRole("button", { name: /Add a look/ }));
+    await user.click(await screen.findByRole("button", { name: "Pick the photo" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/looks/n"));
+    expect(calls.filter((c) => c.init.method === "POST").map((c) => JSON.parse(String(c.init.body)))).toEqual([{ asset_id: "photo-1" }, { asset_id: "photo-1", side: "men", kind: "scene" }]);
+    expect(screen.queryByText(/The look was not added/)).not.toBeInTheDocument();
   });
 });
