@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
+import type { Side } from "@/components/shared/side-tabs";
 import { apiGet, apiSend, noContent } from "@/lib/api/client";
 
 import { toApiQuery, type ProductFilters } from "../lib/product-filters";
@@ -51,24 +52,25 @@ export function refreshProduct(qc: QueryClient, id: string) {
   return Promise.all([qc.invalidateQueries({ queryKey: productKeys.detail(id) }), qc.invalidateQueries({ queryKey: productKeys.lists() })]);
 }
 
-export type NewProduct = { name: string; sku_prefix?: string; sub_brand_id?: string; categories?: string[]; sell_state?: string };
+export type NewProduct = { name: string; sku_prefix?: string; sub_brand_id?: string; categories?: string[]; sell_state?: string; made_for?: string };
 
 /**
- * Makes a draft, then (E2e) puts it in the chosen categories and sets how it is sold. The product exists once the
+ * Makes a draft, then (E2e) puts it in the chosen categories and sets who it is for and how it is sold. The product exists once the
  * first call answers, so a later step that is refused is reported in `missed`, never thrown.
  */
 export function useCreateProduct() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ categories = [], sell_state, ...body }: NewProduct) => {
+    mutationFn: async ({ categories = [], sell_state, made_for, ...body }: NewProduct) => {
       let product = await apiSend("POST", "/v1/products", body, productSchema);
       const missed: string[] = [];
       for (const id of categories) {
         await apiSend("PUT", `/v1/products/${enc(product.id)}/categories/${enc(id)}`, undefined, productCategoriesSchema).catch(() => missed.push(id));
       }
-      if (sell_state && sell_state !== product.sell_state) {
-        product = await apiSend("PATCH", `/v1/products/${enc(product.id)}`, { version: product.version, sell_state }, productSchema).catch(() => {
-          missed.push("sell_state");
+      const facts = { ...(sell_state && sell_state !== product.sell_state ? { sell_state } : {}), ...(made_for && made_for !== product.made_for ? { made_for } : {}) };
+      if (Object.keys(facts).length > 0) {
+        product = await apiSend("PATCH", `/v1/products/${enc(product.id)}`, { version: product.version, ...facts }, productSchema).catch(() => {
+          missed.push(...Object.keys(facts));
           return product;
         });
       }
@@ -131,6 +133,26 @@ export function useDuplicateProduct() {
   return useMutation({
     mutationFn: (id: string) => apiSend("POST", `/v1/products/${enc(id)}/duplicate`, undefined, productSchema),
     onSuccess: (p) => storeProduct(qc, p),
+  });
+}
+
+/**
+ * The other store's own version of a piece that comes in different sizes there: a draft copy without sizes, put in the
+ * same categories. A category that refuses is counted in `missed`, never thrown, as the version exists by then.
+ */
+export function useMakeSideVersion() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, side, categories }: { id: string; side: Side; categories: string[] }) => {
+      const made = await apiSend("POST", `/v1/products/${enc(id)}/duplicate?for=${side}`, undefined, productSchema);
+      let missed = 0;
+      for (const c of categories) await apiSend("PUT", `/v1/products/${enc(made.id)}/categories/${enc(c)}`, undefined, productCategoriesSchema).catch(() => missed++);
+      return { product: made, missed };
+    },
+    onSuccess: ({ product }, { categories }) => {
+      if (categories.length) void qc.invalidateQueries({ queryKey: collectionKeys.all });
+      return storeProduct(qc, product);
+    },
   });
 }
 

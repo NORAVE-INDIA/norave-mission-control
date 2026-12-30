@@ -48,6 +48,20 @@ describe("StorySection", () => {
     expect(screen.getByLabelText("Detail 1")).toHaveValue("Leather");
   });
 
+  it("moves a detail up with its words, saves the new order, and takes out the row that was tapped", async () => {
+    const user = userEvent.setup();
+    const [care, sole, leather] = [{ label: "Care", value: "Wipe dry" }, { label: "Sole", value: "Rubber" }, { label: "Leather", value: "Suede" }];
+    const { calls } = stubApi([(_, init) => (init.method === "PATCH" ? [200, { ...product({ version: 5 }), details: [leather, sole] }] : undefined)]);
+    show(false, { details: [care, sole, leather] });
+    await user.click(screen.getByRole("button", { name: "Move Leather up" }));
+    await user.click(screen.getByRole("button", { name: "Move Leather up" }));
+    expect(screen.getByLabelText("Detail 1")).toHaveValue("Suede");
+    await user.click(screen.getByRole("button", { name: "Remove detail 2" }));
+    await user.click(screen.getByRole("button", { name: "Save details and questions" }));
+    await waitFor(() => expect(calls.some((c) => c.init.method === "PATCH")).toBe(true));
+    expect(JSON.parse(String(calls.find((c) => c.init.method === "PATCH")?.init.body)).details).toEqual([leather, sole]);
+  });
+
   it("shows the lists without a save for someone who may not edit", () => {
     show(true, { questions: [{ question: "Is it waterproof?", answer: "Not fully." }] });
     expect(screen.getByLabelText("Question 1")).toBeDisabled();

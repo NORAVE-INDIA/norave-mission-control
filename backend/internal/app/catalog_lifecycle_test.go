@@ -107,5 +107,15 @@ func (c *catEnv) testDuplicate(t *testing.T) {
 	if r2.str("slug") != c.name("copy-hat-copy-2") {
 		t.Errorf("second copy slug = %s", r2.str("slug"))
 	}
+	// The women's own version: named for her, with the colours but none of his sizes, search words or fit.
+	r3 := c.editor.b.post("/v1/products/"+id+"/duplicate?for=women", nil)
+	mustCode(t, "women's version", c.wrote("duplicate product", "product.duplicated", r3), 201, "")
+	opts = r3.json["options"].(map[string]any)
+	if r3.str("name") != c.name("copy hat")+" for women" || r3.str("slug") != c.name("copy-hat-women") || r3.str("made_for") != "women" ||
+		len(opts["sizes"].([]any)) != 0 || len(opts["colours"].([]any)) != 1 || r3.str("seo_description") != "" || r3.str("description") != "Soft felt." {
+		t.Errorf("women's version: %s", r3.body)
+	}
+	mustCode(t, "already hers", c.editor.b.post("/v1/products/"+r3.str("id")+"/duplicate?for=women", nil), 409, "WRONG_SIDE")
+	mustCode(t, "no such side", c.editor.b.post("/v1/products/"+id+"/duplicate?for=kids", nil), 400, "VALIDATION")
 	mustCode(t, "duplicate unknown", c.editor.b.post("/v1/products/00000000-0000-7000-8000-000000000001/duplicate", nil), 404, "NOT_FOUND")
 }
