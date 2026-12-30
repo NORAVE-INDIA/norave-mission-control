@@ -10,6 +10,7 @@ import { z } from "zod";
 
 import { FormField, fieldProps } from "@/components/shared/form-field";
 import { FormModal } from "@/components/shared/form-modal";
+import { Reveal } from "@/components/shared/reveal";
 import { Input } from "@/components/ui/input";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
 import { ApiError, errorMessage } from "@/lib/api/client";
@@ -19,8 +20,10 @@ import { cn } from "@/lib/utils";
 import { useCollections } from "../api/collection-hooks";
 import type { CollectionSummary } from "../api/collection-schemas";
 import { useCreateProduct } from "../api/hooks";
+import type { MadeFor } from "../lib/made-for";
 import type { SellState } from "../lib/sell-state";
 import { AddSubBrandDialog } from "./add-sub-brand-dialog";
+import { MadeForChoice } from "./made-for-choice";
 import { SellStateChoice } from "./sell-state-choice";
 import { SubBrandField } from "./sub-brand-field";
 
@@ -33,12 +36,13 @@ type Values = z.infer<typeof schema>;
 
 type Props = { open: boolean; onOpenChange: (open: boolean) => void };
 
-const STEPS = ["name", "category", "sold"] as const;
+const STEPS = ["name", "for", "category", "sold"] as const;
 type Step = (typeof STEPS)[number];
-const TITLES: Record<Step, string> = { name: "Name it", category: "Put it in a category", sold: "How it is sold" };
+const TITLES: Record<Step, string> = { name: "Name it", for: "Who it is for", category: "Put it in a category", sold: "How it is sold" };
 
 /**
- * A new product in three short steps (E2e): its name, the categories it sits in, and how it is sold. It lands in its
+ * A new product in four short steps (E2e, H9): its name, whose store it shows in, its categories, and how it is sold.
+ * Who it is for has no choice on at first, so a piece never lands in the men's store only because nobody was asked. It lands in its
  * categories at once and opens in the editor, where the tiles and Readiness say what is left (photos, sizes, prices).
  */
 export function NewProductDialog({ open, onOpenChange }: Props) {
@@ -49,11 +53,14 @@ function Body({ onOpenChange }: Omit<Props, "open">) {
   const router = useRouter();
   const nameId = useId();
   const prefixId = useId();
+  const forErrorId = useId();
   const create = useCreateProduct();
   const reduce = useReducedMotion();
   const [addingBrand, setAddingBrand] = useState(false);
   const [step, setStep] = useState<Step>("name");
   const [picked, setPicked] = useState<string[]>([]);
+  const [madeFor, setMadeFor] = useState<MadeFor | "">("");
+  const [unsaid, setUnsaid] = useState(false);
   const [sell, setSell] = useState<SellState>("notify");
   // Made, but a later part was refused: the next tap opens it to finish there.
   const [made, setMade] = useState<{ id: string; problem: string } | null>(null);
@@ -75,11 +82,11 @@ function Body({ onOpenChange }: Omit<Props, "open">) {
 
   const make = handleSubmit((v) =>
     create.mutate(
-      { name: v.name, ...(v.sku_prefix ? { sku_prefix: v.sku_prefix } : {}), ...(v.sub_brand_id ? { sub_brand_id: v.sub_brand_id } : {}), categories: picked, sell_state: sell },
+      { name: v.name, ...(v.sku_prefix ? { sku_prefix: v.sku_prefix } : {}), ...(v.sub_brand_id ? { sub_brand_id: v.sub_brand_id } : {}), categories: picked, sell_state: sell, made_for: madeFor },
       {
         onSuccess: ({ product, missed }) => {
           if (missed.length === 0) return open(product.id);
-          const names = missed.map((m) => (m === "sell_state" ? "how it is sold" : (usable.find((c) => c.id === m)?.name ?? "a category")));
+          const names = missed.map((m) => (m === "sell_state" ? "how it is sold" : m === "made_for" ? "who it is for" : (usable.find((c) => c.id === m)?.name ?? "a category")));
           setMade({ id: product.id, problem: `It was made, but ${names.join(" and ")} did not change. Open it to finish there.` });
         },
         onError: (e) => {
@@ -94,7 +101,8 @@ function Body({ onOpenChange }: Omit<Props, "open">) {
   );
   const next = () => {
     if (made) return open(made.id);
-    if (step === "name") return void handleSubmit(() => setStep("category"))();
+    if (step === "name") return void handleSubmit(() => setStep("for"))();
+    if (step === "for") return madeFor ? setStep("category") : setUnsaid(true);
     if (step === "category") return setStep("sold");
     void make();
   };
@@ -125,6 +133,24 @@ function Body({ onOpenChange }: Omit<Props, "open">) {
                   <Controller control={control} name="sku_prefix" render={({ field }) => <Input {...fieldProps(prefixId, errors.sku_prefix?.message, true)} ref={field.ref} value={field.value} onBlur={field.onBlur} onChange={(e) => field.onChange(e.target.value.toUpperCase())} autoComplete="off" className="h-11 text-base sm:h-9 sm:text-sm" />} />
                 </FormField>
                 <Controller control={control} name="sub_brand_id" render={({ field }) => <SubBrandField value={field.value} onChange={field.onChange} onAdd={() => setAddingBrand(true)} error={errors.sub_brand_id?.message} />} />
+              </>
+            ) : step === "for" ? (
+              <>
+                <MadeForChoice
+                  explain
+                  value={madeFor}
+                  describedBy={unsaid ? forErrorId : undefined}
+                  onChange={(v) => {
+                    setMadeFor(v);
+                    setUnsaid(false);
+                  }}
+                />
+                <Reveal show={unsaid}>
+                  <p id={forErrorId} role="alert" className="text-sm text-danger">
+                    Choose who it is for.
+                  </p>
+                </Reveal>
+                <p className="text-sm text-muted-foreground">Different sizes for men and women? Choose one now. Its page then makes the other one for you.</p>
               </>
             ) : step === "category" ? (
               <CategoryPick items={usable} loading={cats.isPending} failed={cats.isError} picked={picked} onToggle={toggle} />

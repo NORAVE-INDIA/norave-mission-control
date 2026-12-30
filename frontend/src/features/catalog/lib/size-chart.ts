@@ -1,3 +1,6 @@
+import type { Side } from "@/components/shared/side-tabs";
+import { addTags, type TagRules } from "@/lib/tags";
+
 import type { ChartKind, SizeChartInput } from "../api/size-charts";
 
 /** The server's limits (backend/internal/catalog/size_charts.go). */
@@ -68,7 +71,7 @@ export const STARTING_CHARTS: Record<Exclude<ChartKind, "other">, ChartDraft> = 
       ["42", "40", "102"],
       ["44", "42", "107"],
     ],
-    note: "Choose two sizes above your trouser waist, or measure where the belt sits.",
+    note: "Choose a belt two inches above your trouser waist, or measure where the belt sits.",
   },
   caps: {
     name: "Caps by head size",
@@ -133,11 +136,44 @@ export const STARTING_CHARTS: Record<Exclude<ChartKind, "other">, ChartDraft> = 
   },
 };
 
+/**
+ * The women's own starting tables, for the kinds whose sizes differ. UK sizes are one scale, so hers is the lower half of
+ * his with the same feet: https://www.asos.com/discover/size-charts/women/shoes. Belts are two inches above the trouser
+ * waist for both: https://www.hugoboss.com/us/size-charts/womenswear-belts/size-chart_BOSS_w4.html. Hats go by the head.
+ */
+export const WOMENS_STARTING_CHARTS: Record<"boots" | "belts", ChartDraft> = {
+  boots: {
+    ...STARTING_CHARTS.boots,
+    name: "Women's boots by UK size",
+    rows: [
+      ["3", "36", "22"],
+      ["4", "37", "22.9"],
+      ["5", "38", "23.7"],
+      ["6", "39", "24.5"],
+      ["7", "40.5", "25.4"],
+      ["8", "42", "26.2"],
+    ],
+  },
+  belts: {
+    ...STARTING_CHARTS.belts,
+    name: "Women's belts by waist",
+    rows: [
+      ["28", "26", "66"],
+      ["30", "28", "71"],
+      ["32", "30", "76"],
+      ["34", "32", "81"],
+      ["36", "34", "86"],
+      ["38", "36", "91"],
+    ],
+  },
+};
+
 export const BLANK_CHART: ChartDraft = { name: "", kind: "other", columns: ["Size", ""], rows: [["", ""]], note: "" };
 
 /** The tables a new chart starts from, the usual measurements first and a blank one last. */
-export const CHART_STARTS: readonly { label: string; draft: ChartDraft }[] = [
-  ...Object.values(STARTING_CHARTS).map((draft) => ({ label: draft.name, draft })),
+export const CHART_STARTS: readonly { label: string; draft: ChartDraft; /** Whose sizes they are, when the other side has its own table. */ side?: Side }[] = [
+  ...Object.values(STARTING_CHARTS).map((draft) => ({ label: draft.name, draft, side: draft.kind in WOMENS_STARTING_CHARTS ? ("men" as const) : undefined })),
+  ...Object.values(WOMENS_STARTING_CHARTS).map((draft) => ({ label: draft.name, draft, side: "women" as const })),
   { label: "A blank chart", draft: BLANK_CHART },
 ];
 
@@ -166,6 +202,19 @@ export function setColumn(d: ChartDraft, at: number, v: string): ChartDraft {
 
 export function setCell(d: ChartDraft, row: number, col: number, v: string): ChartDraft {
   return { ...d, rows: d.rows.map((r, i) => (i === row ? r.map((c, j) => (j === col ? v : c)) : r)) };
+}
+
+/** "7 1/8" as 7.125, or null for a size in letters. */
+function sizeNumber(size: string): number | null {
+  const m = /^(\d+(?:\.\d+)?)(?: (\d+)\/(\d+))?$/.exec(size.trim());
+  return m ? Number(m[1]) + (m[2] ? Number(m[2]) / Number(m[3]) : 0) : null;
+}
+
+/** The sizes with a chart's own (its first column) added, smallest first when they are all numbers. */
+export function withChartSizes(sizes: readonly string[], chart: Pick<ChartDraft, "rows">, rules: TagRules) {
+  const added = addTags(sizes, chart.rows.map((r) => r[0] ?? "").join("\n"), rules);
+  if (added.values.every((v) => sizeNumber(v) !== null)) added.values.sort((a, b) => (sizeNumber(a) ?? 0) - (sizeNumber(b) ?? 0));
+  return added;
 }
 
 export const sameChart = (a: ChartDraft, b: ChartDraft) => JSON.stringify(a) === JSON.stringify(b);

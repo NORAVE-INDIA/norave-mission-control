@@ -92,19 +92,24 @@ UPDATE catalog.products SET deleted_at = NULL, deleted_by = NULL, slug = sqlc.ar
 
 -- name: DuplicateProduct :one
 -- Same text, tax, legal and SEO fields, details and questions, size chart, fit note, Wear it with picks and Made for (the sub brand is passed in, the service drops one that was deleted). No prefix, ASIN, variants, prices or stock.
+-- A version for the other side of the store (for_side) keeps no search words, size chart, fit note or picks: those were about the first one.
 INSERT INTO catalog.products (
   name, slug, description, sub_brand_id, uses_size, uses_colour, seo_title, seo_description, hsn_code, gst_rate_bp,
   gst_over_rate_bp, gst_band_limit_paise, country_of_origin, maker_kind, maker_name, maker_address,
   net_quantity_count, net_quantity_unit, made_on, made_kind, care_name, care_phone, care_email, details, questions, size_chart_id, fit_note, pairs, made_for)
-SELECT sqlc.arg(name), sqlc.arg(slug), s.description, sqlc.narg(sub_brand_id)::uuid, s.uses_size, s.uses_colour, s.seo_title, s.seo_description,
+SELECT sqlc.arg(name), sqlc.arg(slug), s.description, sqlc.narg(sub_brand_id)::uuid, s.uses_size, s.uses_colour,
+  CASE WHEN sqlc.arg(for_side)::text = '' THEN s.seo_title END, CASE WHEN sqlc.arg(for_side)::text = '' THEN s.seo_description END,
   s.hsn_code, s.gst_rate_bp, s.gst_over_rate_bp, s.gst_band_limit_paise, s.country_of_origin, s.maker_kind, s.maker_name, s.maker_address,
-  s.net_quantity_count, s.net_quantity_unit, s.made_on, s.made_kind, s.care_name, s.care_phone, s.care_email, s.details, s.questions, s.size_chart_id, s.fit_note, s.pairs, s.made_for
+  s.net_quantity_count, s.net_quantity_unit, s.made_on, s.made_kind, s.care_name, s.care_phone, s.care_email, s.details, s.questions,
+  CASE WHEN sqlc.arg(for_side)::text = '' THEN s.size_chart_id END, CASE WHEN sqlc.arg(for_side)::text = '' THEN s.fit_note ELSE '' END,
+  CASE WHEN sqlc.arg(for_side)::text = '' THEN s.pairs ELSE '{}'::uuid[] END, COALESCE(NULLIF(sqlc.arg(for_side)::text, ''), s.made_for)
 FROM catalog.products s WHERE s.id = sqlc.arg(source_id)
 RETURNING id;
 
 -- name: CopyProductOptions :exec
+-- Colours only (no_sizes) for a version for the other side of the store, which has its own sizes.
 INSERT INTO catalog.product_options (product_id, kind, value, position)
-SELECT sqlc.arg(new_id), o.kind, o.value, o.position FROM catalog.product_options o WHERE o.product_id = sqlc.arg(source_id);
+SELECT sqlc.arg(new_id), o.kind, o.value, o.position FROM catalog.product_options o WHERE o.product_id = sqlc.arg(source_id) AND (o.kind <> 'size' OR NOT sqlc.arg(no_sizes)::boolean);
 
 -- name: CountProductVariants :one
 -- Every variant counts, archived ones too: the prefix stays once a SKU was made from it.

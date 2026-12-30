@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/audit"
 	"github.com/NORAVE-INDIA/norave-mission-control/backend/internal/media"
@@ -386,7 +387,9 @@ func restoreImages(ctx context.Context, q *dbq.Queries, productID, name string) 
 
 // DuplicateProduct makes a new draft from an existing product: same text, tax, legal and SEO fields, options
 // and pictures. It has no variants, prices, stock, SKU prefix or ASIN, so SKUs cannot repeat by accident.
-func (s *Service) DuplicateProduct(ctx context.Context, actor Actor, id string) (*Product, error) {
+// With forSide (men or women) it is that side's own version: named and addressed for it, and with its sizes, size chart,
+// fit note, picks and search words still to be chosen, as those are what differs.
+func (s *Service) DuplicateProduct(ctx context.Context, actor Actor, id, forSide string) (*Product, error) {
 	var newID string
 	err := s.inTx(ctx, func(q *dbq.Queries) error {
 		src, err := q.GetProduct(ctx, id)
@@ -396,15 +399,18 @@ func (s *Service) DuplicateProduct(ctx context.Context, actor Actor, id string) 
 		if err != nil {
 			return err
 		}
+		if forSide != "" && src.MadeFor == forSide {
+			return problem(http.StatusConflict, "WRONG_SIDE", fmt.Sprintf("%s is made for %s already.", src.Name, forSide))
+		}
+		name, wanted := copyNames(src.Name, src.Slug, forSide)
 		slugs := productSlugs(q)
 		if err := slugs.lock(ctx, q); err != nil {
 			return err
 		}
-		slug, err := slugs.unique(ctx, trimTo(src.Slug, MaxSlugLen-len("-copy"))+"-copy")
+		slug, err := slugs.unique(ctx, wanted)
 		if err != nil {
 			return err
 		}
-		name := trimTo(src.Name, 200-len(" (copy)")) + " (copy)"
 		// A sub brand that was deleted since is not copied.
 		var subBrand *string
 		if src.SubBrandID != nil {
@@ -414,24 +420,42 @@ func (s *Service) DuplicateProduct(ctx context.Context, actor Actor, id string) 
 				return err
 			}
 		}
-		newID, err = q.DuplicateProduct(ctx, dbq.DuplicateProductParams{Name: name, Slug: slug, SourceID: id, SubBrandID: subBrand})
+		newID, err = q.DuplicateProduct(ctx, dbq.DuplicateProductParams{Name: name, Slug: slug, SourceID: id, SubBrandID: subBrand, ForSide: forSide})
 		if err != nil {
 			return fmt.Errorf("duplicate product: %w", err)
 		}
-		if err := q.CopyProductOptions(ctx, dbq.CopyProductOptionsParams{NewID: newID, SourceID: id}); err != nil {
+		if err := q.CopyProductOptions(ctx, dbq.CopyProductOptionsParams{NewID: newID, SourceID: id, NoSizes: forSide != ""}); err != nil {
 			return err
 		}
 		if err := copyImages(ctx, q, id, newID, name); err != nil {
 			return err
 		}
 		return record(ctx, q, actor, audit.ActionProductDuplicated, audit.EntityProduct, newID, nil,
-			map[string]any{"from": id, "name": name, "slug": slug})
+			map[string]any{"from": id, "name": name, "slug": slug, "for": forSide})
 	})
 	if err != nil {
 		return nil, err
 	}
 	slog.InfoContext(ctx, fmt.Sprintf("Product duplicated by %s: %s", actor.Name, id))
 	return s.GetProduct(ctx, newID)
+}
+
+// copyNames is what a copy is called and the address it asks for: "(copy)", or the side it is for, in place of the
+// first one's own ("Ranch Boot for men" becomes "Ranch Boot for women").
+func copyNames(name, slug, forSide string) (newName, newSlug string) {
+	nameEnd, slugEnd := " (copy)", "-copy"
+	if forSide != "" {
+		nameEnd, slugEnd = " for "+forSide, "-"+forSide
+		other := SideMen
+		if forSide == SideMen {
+			other = SideWomen
+		}
+		if end := " for " + other; len(name) > len(end) && strings.EqualFold(name[len(name)-len(end):], end) {
+			name = name[:len(name)-len(end)]
+		}
+		slug = strings.TrimSuffix(strings.TrimSuffix(slug, "-"+other), "-for")
+	}
+	return trimTo(name, 200-len(nameEnd)) + nameEnd, strings.TrimRight(trimTo(slug, MaxSlugLen-len(slugEnd)), "-") + slugEnd
 }
 
 // copyImages gives the new product the pictures of the source that are still usable.
