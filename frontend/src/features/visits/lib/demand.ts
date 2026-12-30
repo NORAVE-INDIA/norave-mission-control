@@ -140,6 +140,7 @@ export const AUDIENCE_BY = [
   { value: "campaign", label: "Campaign" },
   { value: "city", label: "City" },
   { value: "device", label: "Device" },
+  { value: "side", label: "Side" },
   { value: "hour", label: "Hour" },
   { value: "weekday", label: "Day" },
 ] as const;

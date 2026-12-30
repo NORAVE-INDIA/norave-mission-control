@@ -30,6 +30,9 @@ type DayPoint struct {
 	Visits        int    `json:"visits"`
 	ProductVisits int    `json:"product_visits"`
 	Joins         int    `json:"joins"`
+	// Men and Women are the visits that opened each side of the store (H7b); a visit to both counts in each.
+	Men   int `json:"men"`
+	Women int `json:"women"`
 }
 
 // Days is the answer of GET /analytics/days.
@@ -96,7 +99,7 @@ func fillDays(from, to time.Time, rows []dbq.ChartDaysRow) []DayPoint {
 	for d := from.In(ist); d.Before(to); d = d.AddDate(0, 0, 1) {
 		key := d.Format("2006-01-02")
 		r := byDay[key]
-		out = append(out, DayPoint{Day: key, Visits: int(r.Visits), ProductVisits: int(r.ProductVisits), Joins: int(r.Joins)})
+		out = append(out, DayPoint{Day: key, Visits: int(r.Visits), ProductVisits: int(r.ProductVisits), Joins: int(r.Joins), Men: int(r.Men), Women: int(r.Women)})
 	}
 	return out
 }

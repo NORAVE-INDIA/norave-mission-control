@@ -128,6 +128,9 @@ func (n Names) action(e Event) (string, bool) {
 	case "collection_view":
 		return "opened the " + n.collection(str(p["slug"])) + " collection", true
 	case "shop_view":
+		if strings.HasPrefix(e.Path, "/women/") {
+			return "opened " + n.page(e.Path), true
+		}
 		return "opened the shop page", true
 	case "tile_open":
 		return "opened the " + n.collection(str(p["slug"])) + " collection from the category tiles", true
@@ -325,6 +328,8 @@ func (n Names) listing(e Event) string {
 	switch strings.TrimRight(strings.SplitN(e.Path, "?", 2)[0], "/") {
 	case "/shop":
 		return "the shop page"
+	case "/women/shop":
+		return "the women's shop"
 	case "/search":
 		return "the search results"
 	}
@@ -364,6 +369,14 @@ func (n Names) page(path string) string {
 		return "search"
 	case "/shop":
 		return "the shop page"
+	case "/women":
+		return "the women's front page"
+	case "/women/shop":
+		return "the women's shop"
+	case "/women/lookbook":
+		return "the women's Lookbook"
+	case "/women/journal":
+		return "the women's Journal"
 	case "/contact":
 		return "the contact page"
 	case "/journal":

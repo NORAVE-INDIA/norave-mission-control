@@ -44,17 +44,17 @@ func TestVisitSeconds(t *testing.T) {
 func TestFunnelRangeLimit(t *testing.T) {
 	now := time.Date(2026, 11, 15, 20, 0, 0, 0, time.UTC)
 	s := &Service{now: func() time.Time { return now }}
-	_, err := s.Funnel(context.Background(), "2026-05-01", "2026-11-15") // 199 days
+	_, err := s.Funnel(context.Background(), "2026-05-01", "2026-11-15", "") // 199 days
 	var p *httpapi.Problem
 	if !errors.As(err, &p) || p.Status != http.StatusBadRequest || p.Fields["to"] != tooLong {
 		t.Fatalf("a range over six months should be refused: %v", err)
 	}
 	// Over a year it still says six months, the screen's own limit, not the year every other list allows.
-	if _, err = s.Funnel(context.Background(), "2024-01-01", "2026-11-15"); !errors.As(err, &p) || p.Fields["to"] != tooLong {
+	if _, err = s.Funnel(context.Background(), "2024-01-01", "2026-11-15", ""); !errors.As(err, &p) || p.Fields["to"] != tooLong {
 		t.Fatalf("a range over a year should be refused as over six months: %v", err)
 	}
 	// 187 days is refused too; 186 days passes the check (it then needs the database, which is not set up here).
-	if _, err = s.Funnel(context.Background(), "2026-05-12", "2026-11-14"); err == nil || !errors.As(err, &p) {
+	if _, err = s.Funnel(context.Background(), "2026-05-12", "2026-11-14", ""); err == nil || !errors.As(err, &p) {
 		t.Fatalf("187 days should be refused: %v", err)
 	}
 }
@@ -65,5 +65,25 @@ func TestListRefusesAnUnknownDeed(t *testing.T) {
 	var p *httpapi.Problem
 	if !errors.As(err, &p) || p.Fields["did"] == "" {
 		t.Fatalf("an unknown deed should be refused: %v", err)
+	}
+}
+
+func TestAnUnknownSideIsRefused(t *testing.T) {
+	s := &Service{now: time.Now}
+	_, list := s.List(context.Background(), Filter{Side: "kids"})
+	_, funnel := s.Funnel(context.Background(), "", "", "kids")
+	for name, err := range map[string]error{"visits": list, "funnel": funnel} {
+		var p *httpapi.Problem
+		if !errors.As(err, &p) || p.Fields["side"] != badSide {
+			t.Errorf("%s: an unknown side should be refused: %v", name, err)
+		}
+	}
+}
+
+func TestAudienceNamesTheSides(t *testing.T) {
+	for key, want := range map[string]string{"men": "Men only", "women": "Women only", "both": "Both sides", "none": "Neither side"} {
+		if got := audienceLabel("side", key); got != want {
+			t.Errorf("%s = %q, want %q", key, got, want)
+		}
 	}
 }

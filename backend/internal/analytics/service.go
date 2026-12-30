@@ -95,6 +95,8 @@ type Visit struct {
 	ReturningVisitor bool      `json:"returning_visitor"`
 	Consent          bool      `json:"consent"`
 	Seconds          int       `json:"seconds"`
+	// Side is which side of the store it opened (H7b): men, women, both, or "" for neither.
+	Side string `json:"side"`
 }
 
 // Feed is one line of the live feed.
@@ -158,6 +160,7 @@ type Filter struct {
 	Source   string
 	Device   string
 	Did      string // one thing of the season (deeds), "" for every visit
+	Side     string // men, women, both or none (sides), "" for every visit
 	Page     int
 	Size     int
 }
@@ -167,6 +170,17 @@ var deeds = map[string]struct{ name, props string }{
 	"midnight_seen":    {"midnight", `{"step": "seen"}`},
 	"midnight_skipped": {"midnight", `{"step": "skipped"}`},
 }
+
+// sides are what visits can be narrowed to by the side of the store they opened (H7b). A visit that opened both is on
+// the men's list and the women's list, as it counts in both numbers.
+var sides = map[string][]string{
+	"men":   {"men", "both"},
+	"women": {"women", "both"},
+	"both":  {"both"},
+	"none":  {"none"},
+}
+
+const badSide = "Use men, women, both or none."
 
 func invalid(fields map[string]string) *httpapi.Problem {
 	return &httpapi.Problem{Status: http.StatusBadRequest, Code: "VALIDATION", Message: "Please check the filters.", Fields: fields}
@@ -215,6 +229,7 @@ type visitRow struct {
 	LandingPath, LastPath                  string
 	Pages                                  int32
 	ReturningVisitor, Consent              bool
+	Side                                   string
 }
 
 func visitOf(r visitRow) Visit {
@@ -225,7 +240,7 @@ func visitOf(r visitRow) Visit {
 	return Visit{
 		ID: r.ID, StartedAt: tm(r.StartedAt), LastAt: tm(r.LastAt), Source: r.Source, Campaign: r.Campaign, City: r.City,
 		Region: r.Region, Device: r.Device, LandingPath: r.LandingPath, LastPath: r.LastPath, Pages: int(r.Pages),
-		ReturningVisitor: r.ReturningVisitor, Consent: r.Consent, Seconds: secs,
+		ReturningVisitor: r.ReturningVisitor, Consent: r.Consent, Seconds: secs, Side: r.Side,
 	}
 }
 
@@ -340,6 +355,9 @@ func (s *Service) List(ctx context.Context, f Filter) (VisitList, error) {
 	if f.Did != "" && !known {
 		bad["did"] = "Use midnight_seen or midnight_skipped."
 	}
+	if f.Side != "" && sides[f.Side] == nil {
+		bad["side"] = badSide
+	}
 	if len(bad) > 0 {
 		return VisitList{}, invalid(bad)
 	}
@@ -354,12 +372,12 @@ func (s *Service) List(ctx context.Context, f Filter) (VisitList, error) {
 	if known {
 		did, didProps = &deed.name, []byte(deed.props)
 	}
-	total, err := s.q.AnalyticsCountVisits(ctx, dbq.AnalyticsCountVisitsParams{FromAt: from, ToAt: to, Source: source, Device: device, Did: did, DidProps: didProps})
+	total, err := s.q.AnalyticsCountVisits(ctx, dbq.AnalyticsCountVisitsParams{FromAt: from, ToAt: to, Source: source, Device: device, Sides: sides[f.Side], Did: did, DidProps: didProps})
 	if err != nil {
 		return VisitList{}, fmt.Errorf("count visits: %w", err)
 	}
 	rows, err := s.q.AnalyticsListVisits(ctx, dbq.AnalyticsListVisitsParams{
-		FromAt: from, ToAt: to, Source: source, Device: device, Did: did, DidProps: didProps, PageSize: int32(f.Size), PageOffset: int32((f.Page - 1) * f.Size), //nolint:gosec // checked by the handler
+		FromAt: from, ToAt: to, Source: source, Device: device, Sides: sides[f.Side], Did: did, DidProps: didProps, PageSize: int32(f.Size), PageOffset: int32((f.Page - 1) * f.Size), //nolint:gosec // checked by the handler
 	})
 	if err != nil {
 		return VisitList{}, fmt.Errorf("read visits: %w", err)
@@ -408,17 +426,21 @@ func (s *Service) Get(ctx context.Context, id string) (VisitDetail, error) {
 	return out, nil
 }
 
-// Funnel counts the visits that reached each step in a range of days, overall and per collection.
-func (s *Service) Funnel(ctx context.Context, from, to string) (Funnel, error) {
+// Funnel counts the visits that reached each step in a range of days, overall and per collection: every visit, or
+// only those of one side of the store.
+func (s *Service) Funnel(ctx context.Context, from, to, side string) (Funnel, error) {
+	if side != "" && sides[side] == nil {
+		return Funnel{}, invalid(map[string]string{"side": badSide})
+	}
 	f, t, err := s.demandRange(from, to)
 	if err != nil {
 		return Funnel{}, err
 	}
-	row, err := s.q.AnalyticsFunnel(ctx, dbq.AnalyticsFunnelParams{FromAt: f, ToAt: t})
+	row, err := s.q.AnalyticsFunnel(ctx, dbq.AnalyticsFunnelParams{FromAt: f, ToAt: t, Sides: sides[side]})
 	if err != nil {
 		return Funnel{}, fmt.Errorf("count the funnel: %w", err)
 	}
-	cols, err := s.q.AnalyticsFunnelCollections(ctx, dbq.AnalyticsFunnelCollectionsParams{FromAt: f, ToAt: t})
+	cols, err := s.q.AnalyticsFunnelCollections(ctx, dbq.AnalyticsFunnelCollectionsParams{FromAt: f, ToAt: t, Sides: sides[side]})
 	if err != nil {
 		return Funnel{}, fmt.Errorf("count the funnel by collection: %w", err)
 	}

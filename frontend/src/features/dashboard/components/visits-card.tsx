@@ -1,6 +1,6 @@
 "use client";
 
-import { ChartColumn, Clock, Compass } from "lucide-react";
+import { ChartColumn, Clock, Compass, Users } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 
 import { Section } from "./section";
 
-type View = "days" | "hours" | "sources";
+type View = "days" | "hours" | "sources" | "sides";
 
 /** The earlier days' numbers stay while new ones load, so they dim like the Sales card's. */
 const DIM = "opacity-80 transition-opacity";
@@ -26,11 +26,12 @@ const VIEWS = [
   { value: "days", label: "Days", icon: ChartColumn },
   { value: "hours", label: "Hours", icon: Clock },
   { value: "sources", label: "Sources", icon: Compass },
+  { value: "sides", label: "Sides", icon: Users },
 ] as const;
 
 /**
  * Visits (D4): the range's visits and list joins by day, when in the week people come (the parts of the day, after
- * Corbel's "Visits by time"), and where they come from. Only for people who may look at visits.
+ * Corbel's "Visits by time"), where they come from, and which side of the store they open (H7b). Only for people who may look at visits.
  */
 export function VisitsCard({ from, to }: { from: string; to: string }) {
   const { can } = useSession();
@@ -39,9 +40,9 @@ export function VisitsCard({ from, to }: { from: string; to: string }) {
   return (
     <Section
       title="Visits"
-      action={<ChoiceToggle label="Visits to show" options={VIEWS} value={view} onChange={setView} className="grid-cols-3" itemClassName="min-h-9 px-3 py-1.5" />}
+      action={<ChoiceToggle label="Visits to show" options={VIEWS} value={view} onChange={setView} className="grid-cols-2 sm:grid-cols-4" itemClassName="min-h-9 px-3 py-1.5" />}
     >
-      {view === "days" ? <Days from={from} to={to} /> : view === "hours" ? <Hours from={from} to={to} /> : <Sources from={from} to={to} />}
+      {view === "days" ? <Days from={from} to={to} /> : view === "hours" ? <Hours from={from} to={to} /> : view === "sources" ? <Sources from={from} to={to} /> : <Days from={from} to={to} sides />}
       <Link href="/visitors" className="justify-self-start text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
         Open Visitors
       </Link>
@@ -49,10 +50,10 @@ export function VisitsCard({ from, to }: { from: string; to: string }) {
   );
 }
 
-function Days({ from, to }: { from: string; to: string }) {
+function Days({ from, to, sides = false }: { from: string; to: string; sides?: boolean }) {
   const days = useDays(from, to);
   if (days.error && !days.data) return <p className="text-sm text-danger">Visits could not load just now.</p>;
-  return <DaysChart days={days.data?.days} series={["visits", "joins"]} label="Visits and list joins per day" className={cn(days.isPlaceholderData && DIM)} />;
+  return <DaysChart days={days.data?.days} series={sides ? ["men", "women"] : ["visits", "joins"]} label={sides ? "Visits to the men's and the women's side per day" : "Visits and list joins per day"} className={cn(days.isPlaceholderData && DIM)} />;
 }
 
 function Hours({ from, to }: { from: string; to: string }) {

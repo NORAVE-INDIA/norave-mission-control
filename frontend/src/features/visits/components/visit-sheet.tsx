@@ -17,7 +17,7 @@ import { usePersonOfVisit } from "@/features/people/api/hooks";
 
 import { useVisit } from "../api/hooks";
 import type { Visit, VisitEvent } from "../api/schemas";
-import { deviceLabel, lengthText, pagesText, placeText, sourceLabel } from "../lib/visits";
+import { deviceLabel, lengthText, pagesText, placeText, sideLabel, sourceLabel } from "../lib/visits";
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (
@@ -81,6 +81,7 @@ function Summary({ visit }: { visit: Visit }) {
       <Fact label="Came from" value={visit.campaign ? `${sourceLabel(visit.source)}, ${visit.campaign}` : sourceLabel(visit.source)} />
       <Fact label="Place" value={placeText(visit)} />
       <Fact label="Device" value={deviceLabel(visit.device)} />
+      <Fact label="Opened" value={sideLabel(visit.side)} />
       <Fact label="Pages" value={pagesText(visit.pages)} />
       <Fact label="Time on the store" value={lengthText(visit.seconds)} />
       <Fact label="Visitor" value={visit.returning_visitor ? "Been here before" : "First time seen"} />

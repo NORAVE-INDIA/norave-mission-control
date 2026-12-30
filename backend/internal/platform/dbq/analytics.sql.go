@@ -46,8 +46,9 @@ SELECT count(*)::bigint FROM analytics.visits
 WHERE started_at >= $1::timestamptz AND started_at < $2::timestamptz
   AND ($3::text IS NULL OR lower(source) = lower($3::text))
   AND ($4::text IS NULL OR device = $4::text)
-  AND ($5::text IS NULL OR EXISTS (SELECT 1 FROM analytics.events e WHERE e.visit_id = visits.id
-       AND e.name = $5::text AND e.props @> $6::jsonb))
+  AND ($5::text[] IS NULL OR COALESCE(side, 'none') = ANY($5::text[]))
+  AND ($6::text IS NULL OR EXISTS (SELECT 1 FROM analytics.events e WHERE e.visit_id = visits.id
+       AND e.name = $6::text AND e.props @> $7::jsonb))
 `
 
 type AnalyticsCountVisitsParams struct {
@@ -55,6 +56,7 @@ type AnalyticsCountVisitsParams struct {
 	ToAt     time.Time `json:"to_at"`
 	Source   *string   `json:"source"`
 	Device   *string   `json:"device"`
+	Sides    []string  `json:"sides"`
 	Did      *string   `json:"did"`
 	DidProps []byte    `json:"did_props"`
 }
@@ -65,6 +67,7 @@ func (q *Queries) AnalyticsCountVisits(ctx context.Context, arg AnalyticsCountVi
 		arg.ToAt,
 		arg.Source,
 		arg.Device,
+		arg.Sides,
 		arg.Did,
 		arg.DidProps,
 	)
@@ -75,7 +78,8 @@ func (q *Queries) AnalyticsCountVisits(ctx context.Context, arg AnalyticsCountVi
 
 const analyticsFunnel = `-- name: AnalyticsFunnel :one
 SELECT
-  (SELECT count(*) FROM analytics.visits WHERE started_at >= $1::timestamptz AND started_at < $2::timestamptz)::bigint AS visits,
+  (SELECT count(*) FROM analytics.visits v WHERE v.started_at >= $1::timestamptz AND v.started_at < $2::timestamptz
+    AND ($3::text[] IS NULL OR COALESCE(v.side, 'none') = ANY($3::text[])))::bigint AS visits,
   -- The browsing step: a collection or the shop page (S6j), which shares the collection list.
   count(DISTINCT e.visit_id) FILTER (WHERE e.name IN ('collection_view', 'shop_view'))::bigint AS collections,
   count(DISTINCT e.visit_id) FILTER (WHERE e.name = 'product_view')::bigint AS products,
@@ -89,12 +93,14 @@ SELECT
 FROM analytics.events e
 JOIN analytics.visits v ON v.id = e.visit_id
 WHERE v.started_at >= $1::timestamptz AND v.started_at < $2::timestamptz
+  AND ($3::text[] IS NULL OR COALESCE(v.side, 'none') = ANY($3::text[]))
   AND e.name IN ('collection_view', 'shop_view', 'product_view', 'size_pick', 'list_join', 'bag_add', 'checkout_open', 'pay_start')
 `
 
 type AnalyticsFunnelParams struct {
 	FromAt time.Time `json:"from_at"`
 	ToAt   time.Time `json:"to_at"`
+	Sides  []string  `json:"sides"`
 }
 
 type AnalyticsFunnelRow struct {
@@ -108,7 +114,7 @@ type AnalyticsFunnelRow struct {
 }
 
 func (q *Queries) AnalyticsFunnel(ctx context.Context, arg AnalyticsFunnelParams) (AnalyticsFunnelRow, error) {
-	row := q.db.QueryRow(ctx, analyticsFunnel, arg.FromAt, arg.ToAt)
+	row := q.db.QueryRow(ctx, analyticsFunnel, arg.FromAt, arg.ToAt, arg.Sides)
 	var i AnalyticsFunnelRow
 	err := row.Scan(
 		&i.Visits,
@@ -128,6 +134,7 @@ WITH ev AS (
   FROM analytics.events e
   JOIN analytics.visits v ON v.id = e.visit_id
   WHERE v.started_at >= $1::timestamptz AND v.started_at < $2::timestamptz
+    AND ($3::text[] IS NULL OR COALESCE(v.side, 'none') = ANY($3::text[]))
     AND e.name IN ('collection_view', 'shop_view', 'product_view', 'size_pick')
 ), cv AS (
   SELECT DISTINCT visit_id, slug FROM ev WHERE name IN ('collection_view', 'shop_view') AND slug <> ''
@@ -148,6 +155,7 @@ ORDER BY count(*) DESC, cv.slug
 type AnalyticsFunnelCollectionsParams struct {
 	FromAt time.Time `json:"from_at"`
 	ToAt   time.Time `json:"to_at"`
+	Sides  []string  `json:"sides"`
 }
 
 type AnalyticsFunnelCollectionsRow struct {
@@ -159,7 +167,7 @@ type AnalyticsFunnelCollectionsRow struct {
 
 // One row per collection, and one for the shop page under the address "/shop" (never a collection's word).
 func (q *Queries) AnalyticsFunnelCollections(ctx context.Context, arg AnalyticsFunnelCollectionsParams) ([]AnalyticsFunnelCollectionsRow, error) {
-	rows, err := q.db.Query(ctx, analyticsFunnelCollections, arg.FromAt, arg.ToAt)
+	rows, err := q.db.Query(ctx, analyticsFunnelCollections, arg.FromAt, arg.ToAt, arg.Sides)
 	if err != nil {
 		return nil, err
 	}
@@ -188,7 +196,7 @@ SELECT id::text AS id, started_at, last_at, COALESCE(source, '')::text AS source
        COALESCE(city, '')::text AS city, COALESCE(region, '')::text AS region, COALESCE(device, '')::text AS device,
        COALESCE(landing_path, '')::text AS landing_path, COALESCE(last_path, '')::text AS last_path,
        COALESCE(pages, 0)::int AS pages, COALESCE(returning_visitor, false)::boolean AS returning_visitor,
-       COALESCE(consent, false)::boolean AS consent
+       COALESCE(consent, false)::boolean AS consent, COALESCE(side, '')::text AS side
 FROM analytics.visits WHERE id = $1::uuid
 `
 
@@ -206,6 +214,7 @@ type AnalyticsGetVisitRow struct {
 	Pages            int32              `json:"pages"`
 	ReturningVisitor bool               `json:"returning_visitor"`
 	Consent          bool               `json:"consent"`
+	Side             string             `json:"side"`
 }
 
 func (q *Queries) AnalyticsGetVisit(ctx context.Context, id string) (AnalyticsGetVisitRow, error) {
@@ -225,6 +234,7 @@ func (q *Queries) AnalyticsGetVisit(ctx context.Context, id string) (AnalyticsGe
 		&i.Pages,
 		&i.ReturningVisitor,
 		&i.Consent,
+		&i.Side,
 	)
 	return i, err
 }
@@ -262,16 +272,17 @@ SELECT id::text AS id, started_at, last_at, COALESCE(source, '')::text AS source
        COALESCE(city, '')::text AS city, COALESCE(region, '')::text AS region, COALESCE(device, '')::text AS device,
        COALESCE(landing_path, '')::text AS landing_path, COALESCE(last_path, '')::text AS last_path,
        COALESCE(pages, 0)::int AS pages, COALESCE(returning_visitor, false)::boolean AS returning_visitor,
-       COALESCE(consent, false)::boolean AS consent
+       COALESCE(consent, false)::boolean AS consent, COALESCE(side, '')::text AS side
 FROM analytics.visits
 WHERE started_at >= $1::timestamptz AND started_at < $2::timestamptz
   AND ($3::text IS NULL OR lower(source) = lower($3::text))
   AND ($4::text IS NULL OR device = $4::text)
+  AND ($5::text[] IS NULL OR COALESCE(side, 'none') = ANY($5::text[]))
   -- Only the visits that did one thing of the season (W6).
-  AND ($5::text IS NULL OR EXISTS (SELECT 1 FROM analytics.events e WHERE e.visit_id = visits.id
-       AND e.name = $5::text AND e.props @> $6::jsonb))
+  AND ($6::text IS NULL OR EXISTS (SELECT 1 FROM analytics.events e WHERE e.visit_id = visits.id
+       AND e.name = $6::text AND e.props @> $7::jsonb))
 ORDER BY started_at DESC, id DESC
-LIMIT $8::int OFFSET $7::int
+LIMIT $9::int OFFSET $8::int
 `
 
 type AnalyticsListVisitsParams struct {
@@ -279,6 +290,7 @@ type AnalyticsListVisitsParams struct {
 	ToAt       time.Time `json:"to_at"`
 	Source     *string   `json:"source"`
 	Device     *string   `json:"device"`
+	Sides      []string  `json:"sides"`
 	Did        *string   `json:"did"`
 	DidProps   []byte    `json:"did_props"`
 	PageOffset int32     `json:"page_offset"`
@@ -299,14 +311,17 @@ type AnalyticsListVisitsRow struct {
 	Pages            int32              `json:"pages"`
 	ReturningVisitor bool               `json:"returning_visitor"`
 	Consent          bool               `json:"consent"`
+	Side             string             `json:"side"`
 }
 
+// sides (H7b): which of men, women, both and none a visit may be; left out it is every visit.
 func (q *Queries) AnalyticsListVisits(ctx context.Context, arg AnalyticsListVisitsParams) ([]AnalyticsListVisitsRow, error) {
 	rows, err := q.db.Query(ctx, analyticsListVisits,
 		arg.FromAt,
 		arg.ToAt,
 		arg.Source,
 		arg.Device,
+		arg.Sides,
 		arg.Did,
 		arg.DidProps,
 		arg.PageOffset,
@@ -333,6 +348,7 @@ func (q *Queries) AnalyticsListVisits(ctx context.Context, arg AnalyticsListVisi
 			&i.Pages,
 			&i.ReturningVisitor,
 			&i.Consent,
+			&i.Side,
 		); err != nil {
 			return nil, err
 		}
@@ -519,7 +535,7 @@ SELECT id::text AS id, started_at, last_at, COALESCE(source, '')::text AS source
        COALESCE(city, '')::text AS city, COALESCE(region, '')::text AS region, COALESCE(device, '')::text AS device,
        COALESCE(landing_path, '')::text AS landing_path, COALESCE(last_path, '')::text AS last_path,
        COALESCE(pages, 0)::int AS pages, COALESCE(returning_visitor, false)::boolean AS returning_visitor,
-       COALESCE(consent, false)::boolean AS consent
+       COALESCE(consent, false)::boolean AS consent, COALESCE(side, '')::text AS side
 FROM analytics.visits
 WHERE last_at >= $1::timestamptz
 ORDER BY last_at DESC, id DESC
@@ -540,6 +556,7 @@ type AnalyticsLiveVisitsRow struct {
 	Pages            int32              `json:"pages"`
 	ReturningVisitor bool               `json:"returning_visitor"`
 	Consent          bool               `json:"consent"`
+	Side             string             `json:"side"`
 }
 
 func (q *Queries) AnalyticsLiveVisits(ctx context.Context, since time.Time) ([]AnalyticsLiveVisitsRow, error) {
@@ -565,6 +582,7 @@ func (q *Queries) AnalyticsLiveVisits(ctx context.Context, since time.Time) ([]A
 			&i.Pages,
 			&i.ReturningVisitor,
 			&i.Consent,
+			&i.Side,
 		); err != nil {
 			return nil, err
 		}
