@@ -138,7 +138,7 @@ ORDER BY 4 DESC, slug, kind, value
 LIMIT 100;
 
 -- name: DemandAudience :many
--- The visits of a range split by one thing about them (by: source, campaign, city, device, hour or weekday, the
+-- The visits of a range split by one thing about them (by: source, campaign, city, device, side, hour or weekday, the
 -- last two in IST), with how many opened a product and how many joined a list.
 WITH vs AS (
   SELECT v.id,
@@ -147,6 +147,7 @@ WITH vs AS (
             WHEN 'campaign' THEN COALESCE(v.campaign, '')
             WHEN 'city' THEN COALESCE(v.city, '')
             WHEN 'device' THEN COALESCE(v.device, '')
+            WHEN 'side' THEN COALESCE(v.side, 'none')
             WHEN 'hour' THEN extract(hour FROM v.started_at AT TIME ZONE 'Asia/Kolkata')::int::text
             ELSE extract(isodow FROM v.started_at AT TIME ZONE 'Asia/Kolkata')::int::text
           END)::text AS key
@@ -176,6 +177,7 @@ WITH vs AS (
             WHEN 'campaign' THEN COALESCE(v.campaign, '')
             WHEN 'city' THEN COALESCE(v.city, '')
             WHEN 'device' THEN COALESCE(v.device, '')
+            WHEN 'side' THEN COALESCE(v.side, 'none')
             WHEN 'hour' THEN extract(hour FROM v.started_at AT TIME ZONE 'Asia/Kolkata')::int::text
             ELSE extract(isodow FROM v.started_at AT TIME ZONE 'Asia/Kolkata')::int::text
           END)::text AS key
@@ -213,23 +215,26 @@ GROUP BY 1
 ORDER BY 1;
 
 -- name: ChartDays :many
--- Visits per IST day of a range, with those that opened a product and those that joined a list. Days with none are
+-- Visits per IST day of a range, with those that opened a product, joined a list, and opened each
+-- side of the store (a visit to both counts in each). Days with none are
 -- filled in Go. Product opens and joins come from raw events, which are kept six months.
 WITH vs AS (
-  SELECT v.id, (v.started_at AT TIME ZONE 'Asia/Kolkata')::date AS day
+  SELECT v.id, v.side, (v.started_at AT TIME ZONE 'Asia/Kolkata')::date AS day
   FROM analytics.visits v
   WHERE v.started_at >= sqlc.arg(from_at)::timestamptz AND v.started_at < sqlc.arg(to_at)::timestamptz
 ), per AS (
-  SELECT vs.day, vs.id,
+  SELECT vs.day, vs.id, vs.side,
          COALESCE(bool_or(e.name = 'product_view'), false) AS opened,
          COALESCE(bool_or(e.name = 'list_join'), false) AS joined
   FROM vs
   LEFT JOIN analytics.events e ON e.visit_id = vs.id AND e.name IN ('product_view', 'list_join')
-  GROUP BY vs.day, vs.id
+  GROUP BY vs.day, vs.id, vs.side
 )
 SELECT to_char(day, 'YYYY-MM-DD')::text AS day, count(*)::bigint AS visits,
        count(*) FILTER (WHERE opened)::bigint AS product_visits,
-       count(*) FILTER (WHERE joined)::bigint AS joins
+       count(*) FILTER (WHERE joined)::bigint AS joins,
+       count(*) FILTER (WHERE side IN ('men', 'both'))::bigint AS men,
+       count(*) FILTER (WHERE side IN ('women', 'both'))::bigint AS women
 FROM per
 GROUP BY day
 ORDER BY day;

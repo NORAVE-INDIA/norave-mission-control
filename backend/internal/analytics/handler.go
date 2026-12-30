@@ -36,7 +36,7 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		q := r.URL.Query()
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
-		out, err := s.List(ctx, Filter{From: q.Get("from"), To: q.Get("to"), Source: q.Get("source"), Device: q.Get("device"), Did: q.Get("did"), Page: page, Size: size})
+		out, err := s.List(ctx, Filter{From: q.Get("from"), To: q.Get("to"), Source: q.Get("source"), Device: q.Get("device"), Did: q.Get("did"), Side: q.Get("side"), Page: page, Size: size})
 		reply(w, r, out, err)
 	})
 	view.Get("/analytics/visits/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -49,7 +49,7 @@ func Routes(r chi.Router, s *Service, stepUp func(http.Handler) http.Handler) {
 		q := r.URL.Query()
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
-		out, err := s.Funnel(ctx, q.Get("from"), q.Get("to"))
+		out, err := s.Funnel(ctx, q.Get("from"), q.Get("to"), q.Get("side"))
 		reply(w, r, out, err)
 	})
 	view.Get("/analytics/demand", func(w http.ResponseWriter, r *http.Request) {

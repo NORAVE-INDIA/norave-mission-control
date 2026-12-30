@@ -7,6 +7,7 @@ import { memo, useMemo } from "react";
 import { AiReading } from "@/components/shared/ai-reading";
 import { EmptyState } from "@/components/shared/empty-state";
 import { EntityTable, EntityTableSkeleton, type Column } from "@/components/shared/entity-table";
+import { FilterChips } from "@/components/shared/filter-chips";
 import { PageHeader } from "@/components/shared/page-header";
 import { Panel } from "@/components/shared/panel";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
@@ -16,12 +17,14 @@ import { ease } from "@/lib/motion";
 import { useFunnel } from "../api/hooks";
 import type { CollectionRow } from "../api/schemas";
 import { funnelFacts } from "../lib/funnel-facts";
-import { funnelRows, parseRange, type FunnelRow } from "../lib/visits";
+import { funnelRows, parseRange, pickOf, sideLabel, SIDES, type FunnelRow } from "../lib/visits";
 import { FunnelShape } from "./charts/funnel-shape";
 import { RankBars } from "./charts/rank-bars";
 import { CountUp } from "./count-up";
 import { DateRangeField } from "./date-range-field";
 import { RangeFailed } from "./range-failed";
+import { SideSteps } from "./side-steps";
+import { SIDE_CHIPS } from "./visit-parts";
 
 const Step = memo(function Step({ row, index }: { row: FunnelRow; index: number }) {
   const reduce = useReducedMotion();
@@ -66,7 +69,8 @@ function FunnelSkeleton() {
 export function FunnelView() {
   const { params, go } = useListParams();
   const range = parseRange(params);
-  const funnel = useFunnel(range.from, range.to);
+  const side = pickOf(params.get("side"), SIDES);
+  const funnel = useFunnel(range.from, range.to, true, side);
   const rows = useMemo(() => funnelRows(funnel.data?.steps ?? []), [funnel.data]);
 
   const columns = useMemo<Column<CollectionRow>[]>(
@@ -84,8 +88,9 @@ export function FunnelView() {
   return (
     <>
       <PageHeader title="Funnel" description="How far people get, from opening the store to adding something to the bag, opening checkout and paying. Pick up to 6 months." />
-      <div className="mb-6">
+      <div className="mb-6 grid min-w-0 gap-4">
         <DateRangeField value={range} onChange={(r) => go({ from: r.from, to: r.to })} />
+        <FilterChips label="Which side they opened" allLabel="Any side" options={SIDE_CHIPS} value={side} onChange={(v) => go({ side: v })} />
       </div>
       {funnel.error && !funnel.data ? (
         <RangeFailed icon={Filter} title="The funnel did not load" error={funnel.error} onRetry={() => void funnel.refetch()} onReset={() => go({ from: "", to: "" })} />
@@ -95,7 +100,7 @@ export function FunnelView() {
             {!funnel.data ? (
               <FunnelSkeleton />
             ) : empty ? (
-              <EmptyState icon={Filter} title="No visits in these days" text="Pick other days to see how far people got." />
+              <EmptyState icon={Filter} title="No visits in these days" text={side ? "No visit matches this side. Pick other days, or any side." : "Pick other days to see how far people got."} />
             ) : (
               <div className="grid gap-8">
                 <FunnelShape steps={funnel.data.steps} />
@@ -108,7 +113,7 @@ export function FunnelView() {
                 <div className="border-t border-border pt-6">
                   <AiReading
                     field="funnel.read"
-                    facts={funnel.isPlaceholderData ? "" : funnelFacts(range, rows, collections)}
+                    facts={funnel.isPlaceholderData ? "" : funnelFacts(range, rows, collections, side && sideLabel(side))}
                     from="the numbers above"
                     intro="AI can say where people stop and which step is most worth a look, from these numbers only."
                   />
@@ -116,6 +121,7 @@ export function FunnelView() {
               </div>
             )}
           </Panel>
+          <SideSteps range={range} />
           <Panel title="Collections that pulled people in" icon={LayoutGrid} description="Visits that opened each collection or the shop page, most first.">
             <RankBars
               rows={funnel.data ? collections.map((c) => ({ key: c.slug, label: c.name, value: c.visits })) : undefined}

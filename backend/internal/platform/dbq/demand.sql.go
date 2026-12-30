@@ -12,20 +12,22 @@ import (
 
 const chartDays = `-- name: ChartDays :many
 WITH vs AS (
-  SELECT v.id, (v.started_at AT TIME ZONE 'Asia/Kolkata')::date AS day
+  SELECT v.id, v.side, (v.started_at AT TIME ZONE 'Asia/Kolkata')::date AS day
   FROM analytics.visits v
   WHERE v.started_at >= $1::timestamptz AND v.started_at < $2::timestamptz
 ), per AS (
-  SELECT vs.day, vs.id,
+  SELECT vs.day, vs.id, vs.side,
          COALESCE(bool_or(e.name = 'product_view'), false) AS opened,
          COALESCE(bool_or(e.name = 'list_join'), false) AS joined
   FROM vs
   LEFT JOIN analytics.events e ON e.visit_id = vs.id AND e.name IN ('product_view', 'list_join')
-  GROUP BY vs.day, vs.id
+  GROUP BY vs.day, vs.id, vs.side
 )
 SELECT to_char(day, 'YYYY-MM-DD')::text AS day, count(*)::bigint AS visits,
        count(*) FILTER (WHERE opened)::bigint AS product_visits,
-       count(*) FILTER (WHERE joined)::bigint AS joins
+       count(*) FILTER (WHERE joined)::bigint AS joins,
+       count(*) FILTER (WHERE side IN ('men', 'both'))::bigint AS men,
+       count(*) FILTER (WHERE side IN ('women', 'both'))::bigint AS women
 FROM per
 GROUP BY day
 ORDER BY day
@@ -41,9 +43,12 @@ type ChartDaysRow struct {
 	Visits        int64  `json:"visits"`
 	ProductVisits int64  `json:"product_visits"`
 	Joins         int64  `json:"joins"`
+	Men           int64  `json:"men"`
+	Women         int64  `json:"women"`
 }
 
-// Visits per IST day of a range, with those that opened a product and those that joined a list. Days with none are
+// Visits per IST day of a range, with those that opened a product, joined a list, and opened each
+// side of the store (a visit to both counts in each). Days with none are
 // filled in Go. Product opens and joins come from raw events, which are kept six months.
 func (q *Queries) ChartDays(ctx context.Context, arg ChartDaysParams) ([]ChartDaysRow, error) {
 	rows, err := q.db.Query(ctx, chartDays, arg.FromAt, arg.ToAt)
@@ -59,6 +64,8 @@ func (q *Queries) ChartDays(ctx context.Context, arg ChartDaysParams) ([]ChartDa
 			&i.Visits,
 			&i.ProductVisits,
 			&i.Joins,
+			&i.Men,
+			&i.Women,
 		); err != nil {
 			return nil, err
 		}
@@ -154,6 +161,7 @@ WITH vs AS (
             WHEN 'campaign' THEN COALESCE(v.campaign, '')
             WHEN 'city' THEN COALESCE(v.city, '')
             WHEN 'device' THEN COALESCE(v.device, '')
+            WHEN 'side' THEN COALESCE(v.side, 'none')
             WHEN 'hour' THEN extract(hour FROM v.started_at AT TIME ZONE 'Asia/Kolkata')::int::text
             ELSE extract(isodow FROM v.started_at AT TIME ZONE 'Asia/Kolkata')::int::text
           END)::text AS key
@@ -188,7 +196,7 @@ type DemandAudienceRow struct {
 	Joins         int64  `json:"joins"`
 }
 
-// The visits of a range split by one thing about them (by: source, campaign, city, device, hour or weekday, the
+// The visits of a range split by one thing about them (by: source, campaign, city, device, side, hour or weekday, the
 // last two in IST), with how many opened a product and how many joined a list.
 func (q *Queries) DemandAudience(ctx context.Context, arg DemandAudienceParams) ([]DemandAudienceRow, error) {
 	rows, err := q.db.Query(ctx, demandAudience, arg.By, arg.FromAt, arg.ToAt)
@@ -223,6 +231,7 @@ WITH vs AS (
             WHEN 'campaign' THEN COALESCE(v.campaign, '')
             WHEN 'city' THEN COALESCE(v.city, '')
             WHEN 'device' THEN COALESCE(v.device, '')
+            WHEN 'side' THEN COALESCE(v.side, 'none')
             WHEN 'hour' THEN extract(hour FROM v.started_at AT TIME ZONE 'Asia/Kolkata')::int::text
             ELSE extract(isodow FROM v.started_at AT TIME ZONE 'Asia/Kolkata')::int::text
           END)::text AS key

@@ -133,7 +133,7 @@ type Today struct {
 }
 
 // audienceBy is every way the audience can be split.
-var audienceBy = map[string]bool{"source": true, "campaign": true, "city": true, "device": true, "hour": true, "weekday": true}
+var audienceBy = map[string]bool{"source": true, "campaign": true, "city": true, "device": true, "side": true, "hour": true, "weekday": true}
 
 // demandRange is the range of Demand and the Funnel: whole IST days, at most six months because raw events are kept that long.
 func (s *Service) demandRange(from, to string) (time.Time, time.Time, error) {
@@ -225,7 +225,7 @@ func (s *Service) Demand(ctx context.Context, from, to string) (Demand, error) {
 // opens and joins in each group only reach back six months, as raw events do).
 func (s *Service) Audience(ctx context.Context, from, to, by string) (Audience, error) {
 	if !audienceBy[by] {
-		return Audience{}, invalid(map[string]string{"by": "Use source, campaign, city, device, hour or weekday."})
+		return Audience{}, invalid(map[string]string{"by": "Use source, campaign, city, device, side, hour or weekday."})
 	}
 	f, t, err := s.dayRange(from, to)
 	if err != nil {
@@ -287,6 +287,9 @@ func audienceRows(by string, rows []dbq.DemandAudienceRow, tops []dbq.DemandAudi
 
 var weekdays = [...]string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
 
+// sideWords name the four ways a visit can stand between the two sides of the store. Each visit is in one.
+var sideWords = map[string]string{"men": "Men only", "women": "Women only", "both": "Both sides", "none": "Neither side"}
+
 // audienceLabel says a group's key in plain words: "Instagram", "Not tagged", "7 PM", "Saturday".
 func audienceLabel(by, key string) string {
 	switch by {
@@ -303,6 +306,10 @@ func audienceLabel(by, key string) string {
 			return upperFirst(key)
 		}
 		return key
+	case "side":
+		if w := sideWords[key]; w != "" {
+			return w
+		}
 	case "hour":
 		h, err := strconv.Atoi(key)
 		if err != nil || h < 0 || h > 23 {

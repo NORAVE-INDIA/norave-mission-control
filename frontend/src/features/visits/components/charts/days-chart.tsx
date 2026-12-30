@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { dayDate, dayLabel } from "../../lib/charts";
 
 /** The numbers a day chart can draw: the first is the soft area, the rest are lines over it. */
-export type DaySeries = "visits" | "product_visits" | "joins" | "shown" | "clicks" | "ai_shown";
+export type DaySeries = "visits" | "product_visits" | "joins" | "men" | "women" | "shown" | "clicks" | "ai_shown";
 
 /** One day with the numbers its chart draws; one left out draws as zero. */
 type ChartDay = { day: string } & Partial<Record<DaySeries, number | null>>;
@@ -22,6 +22,8 @@ const LOOK: Record<DaySeries, { label: string; color: string; swatch: string }> 
   visits: { label: "Visits", color: "var(--chart-1)", swatch: "bg-chart-1" },
   product_visits: { label: "Opened a product", color: "var(--chart-2)", swatch: "bg-chart-2" },
   joins: { label: "Joined a list", color: "var(--chart-3)", swatch: "bg-chart-3" },
+  men: { label: "Men's side", color: "var(--chart-1)", swatch: "bg-chart-1" },
+  women: { label: "Women's side", color: "var(--chart-2)", swatch: "bg-chart-2" },
   shown: { label: "Times shown", color: "var(--chart-1)", swatch: "bg-chart-1" },
   clicks: { label: "Clicks", color: "var(--chart-2)", swatch: "bg-chart-2" },
   ai_shown: { label: "Shown in AI answers", color: "var(--chart-3)", swatch: "bg-chart-3" },

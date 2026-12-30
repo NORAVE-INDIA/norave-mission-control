@@ -16,10 +16,10 @@ import { formatClock, formatDateIst } from "@/lib/format";
 
 import { useVisits } from "../api/hooks";
 import type { Visit } from "../api/schemas";
-import { DEEDS, DEVICES, lengthText, parseRange, pickOf, placeText, SOURCES, visitsQuery } from "../lib/visits";
+import { DEEDS, DEVICES, lengthText, parseRange, pickOf, placeText, SIDES, SOURCES, visitsQuery } from "../lib/visits";
 import { DateRangeField } from "./date-range-field";
 import { RangeFailed } from "./range-failed";
-import { DEVICE_ICONS, DeviceMark, PlaceMark, ReturningMark, SourceCell, sourceIcon, VisitCard } from "./visit-parts";
+import { DEVICE_ICONS, DeviceMark, PageCell, PlaceMark, ReturningMark, SIDE_CHIPS, SourceCell, sourceIcon, VisitCard } from "./visit-parts";
 import { VisitSheet } from "./visit-sheet";
 import { VisitorsCharts } from "./visitors-charts";
 
@@ -33,7 +33,7 @@ function When({ visit }: { visit: Visit }) {
   );
 }
 
-/** The Visitors page: every visit in the days chosen, filtered by where from and which device. */
+/** The Visitors page: every visit in the days chosen, filtered by where from, which device and which side of the store. */
 const SOURCE_CHIPS = SOURCES.map((o) => ({ ...o, icon: sourceIcon(o.value) }));
 const DEVICE_CHIPS = DEVICES.map((o) => ({ ...o, icon: DEVICE_ICONS[o.value] }));
 
@@ -45,8 +45,9 @@ export function VisitorsView() {
   const range = parseRange(params);
   const source = pickOf(params.get("source"), SOURCES);
   const device = pickOf(params.get("device"), DEVICES);
+  const side = pickOf(params.get("side"), SIDES);
   const did = pickOf(params.get("did"), DEEDS);
-  const list = useVisits(visitsQuery({ ...range, source, device, did, page, size }));
+  const list = useVisits(visitsQuery({ ...range, source, device, side, did, page, size }));
   const [open, setOpen] = useState<string | null>(null);
 
   const columns = useMemo<Column<Visit>[]>(
@@ -61,17 +62,17 @@ export function VisitorsView() {
           </span>
         ),
       },
-      { id: "source", header: "Came from", cell: (v) => <SourceCell visit={v} /> },
+      { id: "source", header: "Came from", className: "min-w-44", cell: (v) => <SourceCell visit={v} /> },
       { id: "place", header: "Place", cell: (v) => <PlaceMark place={placeText(v)} className="text-sm" /> },
       { id: "device", header: "Device", cell: (v) => <DeviceMark device={v.device} className="text-sm" /> },
-      { id: "first", header: "First page", className: "max-w-[14rem]", cell: (v) => <span className="block truncate text-sm">{v.landing_path || "/"}</span> },
+      { id: "first", header: "First page", className: "max-w-[14rem]", cell: (v) => <PageCell page={v.landing_path} side={v.side} /> },
       { id: "pages", header: "Pages", className: "tabular-nums", cell: (v) => <span className="text-sm">{v.pages}</span> },
       { id: "length", header: "Length", className: "whitespace-nowrap tabular-nums", cell: (v) => <span className="text-sm">{lengthText(v.seconds)}</span> },
     ],
     [],
   );
 
-  const filtered = Boolean(source || device || did);
+  const filtered = Boolean(source || device || side || did);
   return (
     <>
       <PageHeader title="Visitors" description="Every visit to the store. Open one to see what the person did." />
@@ -79,7 +80,7 @@ export function VisitorsView() {
         <DateRangeField value={range} onChange={(r) => go({ from: r.from, to: r.to, page: "" })} />
       </div>
       <VisitorsCharts range={range} />
-      <div className="mb-4 grid min-w-0 gap-4">
+      <div id="visits" className="mb-4 grid min-w-0 scroll-mt-20 gap-4">
         <FilterChips label="Where they came from" allLabel="Any source" options={SOURCE_CHIPS} value={source} onChange={(v) => go({ source: v, page: "" })} />
         <Reveal show={source === "google"}>
           <Link href={`/google-search?from=${range.from}&to=${range.to}`} className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline sm:min-h-0">
@@ -88,6 +89,7 @@ export function VisitorsView() {
           </Link>
         </Reveal>
         <FilterChips label="Which device" allLabel="Any device" allIcon={MonitorSmartphone} options={DEVICE_CHIPS} value={device} onChange={(v) => go({ device: v, page: "" })} />
+        <FilterChips label="Which side they opened" allLabel="Any side" options={SIDE_CHIPS} value={side} onChange={(v) => go({ side: v, page: "" })} />
         {/* Only while the season's result has narrowed the list, so it is not in the way the rest of the year. */}
         <Reveal show={did !== ""}>
           <FilterChips label="What they did" allLabel="Anything" options={DEED_CHIPS} value={did} onChange={(v) => go({ did: v, page: "" })} />
@@ -104,10 +106,10 @@ export function VisitorsView() {
           <EmptyState
             icon={Users}
             title={filtered ? "No visit matches" : "No visits in these days"}
-            text={filtered ? did ? "Nobody did this in these days. Try other days, or every visit." : "Try another source or device, or other days." : "Pick other days, or share the store and check back."}
+            text={filtered ? did ? "Nobody did this in these days. Try other days, or every visit." : "Try another source, device or side, or other days." : "Pick other days, or share the store and check back."}
             action={
               filtered ? (
-                <Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => go({ source: "", device: "", did: "", page: "" })}>
+                <Button variant="outline" className="h-11 px-4 sm:h-9" onClick={() => go({ source: "", device: "", side: "", did: "", page: "" })}>
                   Show every visit
                 </Button>
               ) : undefined
