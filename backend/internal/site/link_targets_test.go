@@ -67,7 +67,7 @@ func TestLinkTargetsLeaveOutPagesThatAreNotThere(t *testing.T) {
 			t.Errorf("%s is offered but is not on the store", href)
 		}
 	}
-	for _, href := range []string{"/", "/shop", "/search", "/track"} {
+	for _, href := range []string{"/", "/shop", "/search", "/track", "/lookbook"} {
 		if _, ok := by[href]; !ok {
 			t.Errorf("%s is missing", href)
 		}

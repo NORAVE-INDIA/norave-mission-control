@@ -373,6 +373,8 @@ func (n Names) page(path string) string {
 		return "the women's front page"
 	case "/women/shop":
 		return "the women's shop"
+	case "/lookbook":
+		return "the men's Lookbook"
 	case "/women/lookbook":
 		return "the women's Lookbook"
 	case "/women/journal":

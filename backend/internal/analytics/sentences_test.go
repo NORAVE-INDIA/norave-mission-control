@@ -47,6 +47,7 @@ func TestFeedSentences(t *testing.T) {
 		{"women's shop page view", jaipur, ev("page_view", "/women/shop", nil), "A visitor from Jaipur, from Instagram, opened the women's shop", true},
 		{"women's shop sorted", jaipur, ev("sort", "/women/shop?sort=price_asc", map[string]any{"slug": "shop", "sort": "price_asc"}), "A visitor from Jaipur, from Instagram, sorted the women's shop by price, low to high", true},
 		{"women's front page", jaipur, ev("page_view", "/women", nil), "A visitor from Jaipur, from Instagram, opened the women's front page", true},
+		{"men's Lookbook", jaipur, ev("page_view", "/lookbook", nil), "A visitor from Jaipur, from Instagram, opened the men's Lookbook", true},
 		{"women's Lookbook", jaipur, ev("page_view", "/women/lookbook", nil), "A visitor from Jaipur, from Instagram, opened the women's Lookbook", true},
 		{"women's Journal", jaipur, ev("page_view", "/women/journal", nil), "A visitor from Jaipur, from Instagram, opened the women's Journal", true},
 		{"sort on the shop page", jaipur, ev("sort", "/shop", map[string]any{"slug": "shop", "sort": "price_asc"}), "A visitor from Jaipur, from Instagram, sorted the shop page by price, low to high", true},

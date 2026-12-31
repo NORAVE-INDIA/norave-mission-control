@@ -63,10 +63,10 @@ func scenePhotoProblem(field string, a dbq.ListImageAssetsRow, minSide int) *htt
 	return nil
 }
 
-// sceneSide keeps a scene in the women's Lookbook: the men's runway and the clothing rail take cut-outs only.
+// sceneSide keeps a scene in one Lookbook, as each side dresses its photos its own way.
 func sceneSide(kind, side string) error {
-	if kind == LookScene && side != SideWomen {
-		return fieldProblem("side", "A whole scene belongs to the women's Lookbook. The men's takes cut-outs.")
+	if kind == LookScene && side == SideBoth {
+		return fieldProblem("side", "A whole photo belongs to one Lookbook. Choose Men or Women.")
 	}
 	return nil
 }
