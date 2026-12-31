@@ -29,7 +29,7 @@ A passkey is a sign in kept on the person's phone or computer and unlocked with 
 | Sign in page | A "Sign in with Face ID" button under Sign in (Touch ID on a Mac, "a passkey" elsewhere), only where the browser can use passkeys. |
 | Account settings | New panel "Face ID and passkeys": list (name, added, last used), Add, Remove with confirm. Skeleton while loading. |
 | Confirm it is you dialog, Connect and Approve pages | A "Use Face ID" button above the code boxes or password, only when the person has a passkey and the browser can use it. |
-| Sessions | A passkey sign in opens a normal 12 hour session (30 minutes idle), listed under "Where you are signed in". |
+| Sessions | A passkey sign in opens a normal 12 hour session (2 hours idle), listed under "Where you are signed in". |
 | Audit log | `auth.passkey_added`, `auth.passkey_removed`; sign in and step up rows say `method: passkey`. |
 | Team | Deleting a member deletes their passkeys (database cascade). Disabled members cannot sign in by passkey. The owner's sign in reset (a lost or stolen phone) removes every passkey of that person, so the old phone's Face ID stays out after they join again. |
 | MCP | Nothing for apps: sign in security never passes through an app. The new routes join the `own_account` how to entry. Face ID can approve app steps on the Approve page. |

@@ -170,7 +170,7 @@ type SessionResult struct {
 }
 
 // Lookup finds the person behind a raw session token. It returns nil, nil for
-// a token that is unknown, revoked, past its 12 hours, idle for 30 minutes, or
+// a token that is unknown, revoked, past its 12 hours, idle for 2 hours, or
 // belongs to someone no longer active.
 func (s *Service) Lookup(ctx context.Context, token string) (*Principal, error) {
 	row, err := s.q.GetSessionByHash(ctx, HashToken(token))
