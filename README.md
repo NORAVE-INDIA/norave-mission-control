@@ -212,7 +212,7 @@ Mission Control holds money, tax records and customer data, so the rules are str
 | 🚪 | Cloudflare Access in front of the staging Worker | **Built** |
 | 🔒 | Origin lock: no secret header means 403 on the website and the API, and the deploy fails if a direct `run.app` address answers | **Built** |
 | 🛡️ | Security headers, CORS allow list, 1 MB body limit, request timeout, rate limit, secrets scrubbed from logs | **Built** |
-| 🔑 | Own sign in: Argon2id passwords, required 2FA, 30 minute idle and 12 hour sessions, CSRF, lockout | Planned, **S3** |
+| 🔑 | Own sign in: Argon2id passwords, required 2FA, 2 hour idle and 12 hour sessions, CSRF, lockout | Planned, **S3** |
 | 🧾 | Roles (owner, admin, editor, operations, finance, viewer), default deny, audit row for every write | Planned, **S3** |
 | 🗝️ | Vault: AES-256-GCM, owner only, shown only after a fresh 2FA code | Planned, **S4b** |
 | 🤖 | MCP: personal tokens, scoped and expiring, never refunds or the Vault | Planned, **S12f** |

@@ -21,7 +21,7 @@ const (
 	// SessionMaxAge is the absolute session length.
 	SessionMaxAge = 12 * time.Hour
 	// SessionIdleTimeout ends a session nobody has used for this long.
-	SessionIdleTimeout = 30 * time.Minute
+	SessionIdleTimeout = 2 * time.Hour
 	// mfaCookieMaxAge is the browser side life of a sign in challenge.
 	mfaCookieMaxAge = 5 * time.Minute
 )
