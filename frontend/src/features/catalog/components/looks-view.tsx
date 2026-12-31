@@ -37,9 +37,9 @@ const HREFS = { men: "/looks", women: "/looks?side=women" };
 /** What each side's Lookbook is made of. */
 const ABOUT = {
   men: {
-    text: "Photos of the pieces worn together: the model cut out on a see-through background, full length, in a tall portrait. Tag each product on the photo and shoppers can tap a pin to open it. Looks show on any page with a Lookbook section and on the page of every tagged product.",
-    empty: "Add a photo, then tag the products worn in it.",
-    list: "Looks, in runway order",
+    text: "Whole photos of the pieces worn in a real place, or a model cut out on a see-through background. Tag each product on the photo, give it a title and one line, and add closer photos of the pieces. Looks show in the men's Lookbook, on any page with a Lookbook section and on the page of every tagged product.",
+    empty: "Add a photo of the pieces worn in a real place, then tag them on it.",
+    list: "Men's looks, in order",
   },
   women: {
     text: "Whole photos of the pieces worn in a real place. Tag each product on the photo, give it a title and one line, and add closer photos of the pieces. Looks show in the women's Lookbook, on her front page and on the page of every tagged product.",
@@ -177,15 +177,21 @@ export function LooksView() {
     (ids: string[]) => {
       setProblem(null);
       const id = ids[0];
+      const onSuccess = (look: Look) => router.push(`/looks/${look.id}`);
+      const refused = (e: Error) => setProblem(`The look was not added. ${errorMessage(e)}`);
+      const addScene = () => create.mutate({ asset_id: id, side, kind: "scene" }, { onSuccess, onError: refused });
+      if (side === "women") return addScene();
       create.mutate(
-        side === "women" ? { asset_id: id, side, kind: "scene" } : { asset_id: id },
+        { asset_id: id },
         {
-          onSuccess: (look) => router.push(`/looks/${look.id}`),
-          // A cut-out that is off the look frame is placed on it, never refused.
-          onError: (e) =>
-            side === "men" && e instanceof ApiError && FITTABLE_CODES.has(e.code)
-              ? setFitting({ id, reason: e.message })
-              : setProblem(`The look was not added. ${errorMessage(e)}`),
+          onSuccess,
+          onError: (e) => {
+            const code = e instanceof ApiError ? e.code : "";
+            // His Lookbook takes both: a photo with its background is a whole photo, a cut-out off the look frame is placed on it.
+            if (code === "LOOK_PHOTO_NOT_CUT_OUT") addScene();
+            else if (FITTABLE_CODES.has(code)) setFitting({ id, reason: (e as Error).message });
+            else refused(e);
+          },
         },
       );
     },

@@ -14,11 +14,13 @@ Each pin has a place on the photo, written as two numbers from 0 to 1. `x` runs 
 
 **The photo.** Use a see-through PNG of the model on the locked look canvas: 1600 by 2400 pixels, the top of the hat at 4% from the top, the soles at 4% from the bottom, the body centred. Every look on the same canvas keeps the runway level on the store and puts the pins in about the same place each time (hat on the crown, belt on the buckle, boots on the shaft). The prompts and the script that locks the canvas are in the norave-post-maker skill (Lookbook look).
 
-**Mission Control checks the photo when you add a look**, and says plainly what is wrong:
+**A whole photo works too, for men and women.** A photograph with its background is added as a whole photo: it is told in that side's Lookbook (`/lookbook` or `/women/lookbook`) with its name, one line, its pins and up to four closer photos. On the men's side Mission Control first looks for a cut-out, and a photo that is not one is added as a whole photo by itself. A whole photo stays in the Lookbook it was added to and never joins the runway, so it cannot be set to both sides.
+
+**Mission Control checks a cut-out when you add it**, and says plainly what is wrong:
 
 | It refuses | Because |
 |---|---|
-| A solid background | the photo has no see-through pixels, so the model was not cut out |
+| A solid background | the model was not cut out, so the photo is added as a whole photo instead (see above) |
 | Not two wide by three tall | every look shares one shape, so the runway stays level |
 | Too small (under 1200 pixels tall) | it would look soft on large screens |
 | The model not full length in the middle | the figure must fill at least 80% of the height, stop short of the top and bottom edges, and stand within 12% of the middle |
