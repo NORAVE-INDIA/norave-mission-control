@@ -30,7 +30,7 @@ Each pin has a place on the photo, written as two numbers from 0 to 1. `x` runs 
 
 It reads the pixels once, when the photo is uploaded, and keeps the answer with the photo (`clear_corners` and `subject_box` on `catalog.media_assets`, migration `00028_media_cutout.sql`). It cannot tell who the model is (man or woman) or what they wear; that stays your eye. Looks added before the check are left as they are.
 
-Product photos: the media library also keeps a 2560 pixel wide copy of any photo uploaded that large, for the store's loupe. Upscale small product photos with a free AI upscaler (Upscayl, Real-ESRGAN, 2x) before upload so the loupe has real leather detail.
+Product photos: the media library also keeps a 2560 pixel wide copy of any photo uploaded that large. Store pages use up to 1920, so there is no need to upscale a photo before upload (the loupe that needed it went on 1 Jan 2027).
 
 ### Tag the products
 
