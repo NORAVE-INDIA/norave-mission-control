@@ -343,7 +343,7 @@ var getLooksCard = Card{
 var saveLookCard = Card{
 	Name: "save_look", Title: "Add or change a look", Part: "Catalog", Kind: Confirm, Perm: auth.PermContentEdit,
 	Does:    "Adds a look to the lookbook from a photo in the media library, or changes a look's title, line, side, the point of its photo that stays in view, or whether shoppers see it.",
-	When:    "New: send asset_id (and a title). kind cut_out (the usual one) must be the model cut out on a see-through background (PNG), a tall portrait two wide by three tall; kind scene is a whole photograph, as the women's side uses. A change: send id with any of title, line, side, focus_x, focus_y and visible. A look shows only once a product is tagged on it with set_look_pins; a scene takes closer photos with set_look_photos.",
+	When:    "New: send asset_id (and a title). kind cut_out (the usual one) must be the model cut out on a see-through background (PNG), a tall portrait two wide by three tall; kind scene is a whole photograph, for the men's or the women's Lookbook, never both. A change: send id with any of title, line, side, focus_x, focus_y and visible. A look shows only once a product is tagged on it with set_look_pins; a scene takes closer photos with set_look_photos.",
 	Returns: "the look as it now stands, with why the store may hide it.",
 	Rules:   "Run check_words on the title and the line first. A look for women takes only pieces for women or everyone.",
 	Screen:  "Lookbook, Add a look, or open the look.",

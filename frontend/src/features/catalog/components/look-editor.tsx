@@ -109,14 +109,14 @@ function LookDetails({ look, canEdit, onProblem }: { look: Look; canEdit: boolea
   return (
     <div className="flex flex-col gap-5">
       <LookText key={`title ${look.title}`} label="Title" hint="Shown with the look on the store. You can leave it empty." value={look.title} max={MAX_TITLE} disabled={!canEdit} onSave={(title, failed) => update.mutate({ title }, { onError: (e) => failed(errorMessage(e)) })} />
-      <Reveal show={look.side !== "men"} className="-mx-1 px-1">
-        <LookText key={`line ${look.line}`} label="A line under the title" hint="One short thought about the moment, on the women's side. You can leave it empty." value={look.line} max={MAX_LINE} disabled={!canEdit} onSave={(line, failed) => update.mutate({ line }, { onError: (e) => failed(errorMessage(e)) })} />
+      <Reveal show={scene || look.side !== "men"} className="-mx-1 px-1">
+        <LookText key={`line ${look.line}`} label="A line under the title" hint="One short thought about the moment. You can leave it empty." value={look.line} max={MAX_LINE} disabled={!canEdit} onSave={(line, failed) => update.mutate({ line }, { onError: (e) => failed(errorMessage(e)) })} />
       </Reveal>
       <div className="grid gap-1.5">
         <span className="text-sm font-medium text-foreground">Whose Lookbook</span>
         {scene ? null : <WhichSide label="Whose Lookbook the look is in" value={look.side} disabled={!canEdit || update.isPending} describedBy={sideId} onChange={saveSide} />}
         <p id={sideId} className={cn("text-xs text-pretty", sideError ? "text-danger" : "text-muted-foreground")}>
-          {sideError ?? (scene ? "The women's. A whole scene shows only there, the men's takes models cut out for the runway." : "Every piece tagged must be made for that side. Until the women's side is open, the store shows the men's.")}
+          {sideError ?? (scene ? `The ${look.side}'s. A whole photo stays in the Lookbook it was added to.` : "Every piece tagged must be made for that side. Until the women's side is open, the store shows the men's.")}
         </p>
       </div>
       <div className="flex flex-col gap-1.5">

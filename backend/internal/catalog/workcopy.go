@@ -142,7 +142,7 @@ func mergeInto[T any](live T, wc workCopy, keys map[string]bool) T {
 		}
 	}
 	raw, _ = json.Marshal(m)
-	out := live
+	var out T // a fresh value: decoding onto live would write through its lists and pointers and change it too
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return live
 	}

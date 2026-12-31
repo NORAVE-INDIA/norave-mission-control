@@ -53,6 +53,7 @@ func linkTargets(payload map[string]any, cols []dbq.LinkCollectionsRow, prods []
 	if journalLive(payload, doc) {
 		out = append(out, LinkTarget{Kind: "page", Label: "Journal", Href: "/journal"})
 	}
+	out = append(out, LinkTarget{Kind: "page", Label: "Men, Lookbook", Href: "/lookbook"})
 	if womenOf(payload).State == womenEveryone {
 		out = append(out, LinkTarget{Kind: "page", Label: "Women", Href: "/women"}, LinkTarget{Kind: "page", Label: "Women, shop", Href: "/women/shop"},
 			LinkTarget{Kind: "page", Label: "Women, Lookbook", Href: "/women/lookbook"})

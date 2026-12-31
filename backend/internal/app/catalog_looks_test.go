@@ -142,7 +142,7 @@ func (c *catEnv) testLooks(t *testing.T) {
 	}
 }
 
-// A scene on her side: a whole photo, its own words, closer photos, and only pieces made for her.
+// A scene on her side, and one on his: a whole photo, its own words, closer photos, and only pieces made for her.
 func (c *catEnv) testSceneLooks(t *testing.T) {
 	mine := `SELECT id FROM catalog.media_assets WHERE original_filename LIKE '%' || $1::text || '%'`
 	c.e.t.Cleanup(func() {
@@ -164,7 +164,7 @@ func (c *catEnv) testSceneLooks(t *testing.T) {
 	mustCode(t, "unknown side", add(map[string]any{"asset_id": photo, "side": "kids"}), 400, "")
 	mustCode(t, "unknown kind", add(map[string]any{"asset_id": photo, "kind": "film"}), 400, "")
 	mustCode(t, "small photo", add(map[string]any{"asset_id": small, "side": "women", "kind": "scene"}), 422, "LOOK_PHOTO_SMALL")
-	mustCode(t, "a scene on the men's runway", add(map[string]any{"asset_id": photo, "side": "both", "kind": "scene"}), 400, "")
+	mustCode(t, "a scene for both Lookbooks", add(map[string]any{"asset_id": photo, "side": "both", "kind": "scene"}), 400, "")
 	mustCode(t, "a scene is not a cut-out", add(map[string]any{"asset_id": photo, "side": "women"}), 422, "")
 	r := add(map[string]any{"asset_id": photo, "side": "women", "kind": "scene", "title": "The Long Lunch"})
 	mustCode(t, "add a scene", c.wrote("add scene", "look.created", r), 201, "")
@@ -187,7 +187,12 @@ func (c *catEnv) testSceneLooks(t *testing.T) {
 	}
 	mustCode(t, "his piece on her look", pins(his), 422, "WRONG_SIDE")
 	mustCode(t, "her piece", pins(hers), 200, "")
-	mustCode(t, "her look cannot move to his side", patch(map[string]any{"side": "men"}), 400, "")
+	mustCode(t, "her look with her piece cannot move to his side", patch(map[string]any{"side": "men"}), 422, "WRONG_SIDE")
+	mustCode(t, "nor be for both", patch(map[string]any{"side": "both"}), 400, "")
+	r = add(map[string]any{"asset_id": photo, "side": "men", "kind": "scene", "title": "The Long Way Home"})
+	mustCode(t, "a scene in the men's Lookbook", r, 201, "")
+	mustCode(t, "his piece on it", c.editor.b.put("/v1/looks/"+r.str("id")+"/pins", map[string]any{"pins": []map[string]any{{"product_id": his, "x": 0.4, "y": 0.4}}}), 200, "")
+	mustCode(t, "delete his", c.editor.b.del("/v1/looks/"+r.str("id")), 204, "")
 
 	shots := func(list ...map[string]any) *resp {
 		if list == nil {
