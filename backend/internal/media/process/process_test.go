@@ -301,7 +301,7 @@ func TestVariantsNeverUpscale(t *testing.T) {
 		{"1000 by 700 is hardly wider than its last step", 1000, 700, []int{320, 640, 960}, []int{320, 640}},
 		{"1672 by 941 keeps its own width", 1672, 941, []int{320, 640, 960, 1280, 1672}, []int{320, 640, 941}},
 		{"2000 by 1400", 2000, 1400, []int{320, 640, 960, 1280, 1920}, []int{320, 640, 960, 1280}},
-		{"2600 by 3250 keeps a loupe copy", 2600, 3250, []int{320, 640, 960, 1280, 1920, 2560}, []int{320, 640, 960, 1280, 1920, 2560}},
+		{"2600 by 3250 keeps its largest copy", 2600, 3250, []int{320, 640, 960, 1280, 1920, 2560}, []int{320, 640, 960, 1280, 1920, 2560}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			vs, err := Variants(context.Background(), halves(tc.w, tc.h), nil)
