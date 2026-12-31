@@ -30,7 +30,7 @@ const (
 )
 
 // Widths are the sizes every ratio is cut at (never larger than the source).
-// 2560 is for the store's loupe, so a large product photo keeps its detail close up.
+// 2560 keeps the detail of a large photo; store pages use up to 1920 (the loupe that read it went on 1 Jan 2027).
 var Widths = []int{320, 640, 960, 1280, 1920, 2560}
 
 // keepsOwnWidth reports whether a source cw wide is far enough past its last step (a tenth) to keep a copy at its own
