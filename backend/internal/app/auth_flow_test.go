@@ -459,18 +459,18 @@ func TestSessionsExpireRevokeAndGoIdle(t *testing.T) {
 			t.Fatalf("revoked: %d", r.code)
 		}
 	})
-	t.Run("idle for 31 minutes", func(t *testing.T) {
+	t.Run("idle for 121 minutes", func(t *testing.T) {
 		b := e.signIn(p)
-		e.exec(`UPDATE admin.sessions SET last_seen_at = last_seen_at - interval '31 minutes' WHERE staff_id = $1::uuid AND revoked_at IS NULL`, p.id)
+		e.exec(`UPDATE admin.sessions SET last_seen_at = last_seen_at - interval '121 minutes' WHERE staff_id = $1::uuid AND revoked_at IS NULL`, p.id)
 		if r := b.get("/v1/auth/session"); r.code != 401 || r.errCode() != "UNAUTHENTICATED" {
 			t.Fatalf("idle: %d %s", r.code, r.body)
 		}
 	})
-	t.Run("idle for 29 minutes is still fine and activity moves the clock", func(t *testing.T) {
+	t.Run("idle for 119 minutes is still fine and activity moves the clock", func(t *testing.T) {
 		b := e.signIn(p)
-		e.exec(`UPDATE admin.sessions SET last_seen_at = last_seen_at - interval '29 minutes' WHERE staff_id = $1::uuid AND revoked_at IS NULL`, p.id)
+		e.exec(`UPDATE admin.sessions SET last_seen_at = last_seen_at - interval '119 minutes' WHERE staff_id = $1::uuid AND revoked_at IS NULL`, p.id)
 		if r := b.get("/v1/auth/session"); r.code != 200 {
-			t.Fatalf("29 minutes idle: %d %s", r.code, r.body)
+			t.Fatalf("119 minutes idle: %d %s", r.code, r.body)
 		}
 		if e.queryInt(`SELECT count(*) FROM admin.sessions WHERE staff_id = $1::uuid AND revoked_at IS NULL AND last_seen_at > now() - interval '5 minutes'`, p.id) < 1 {
 			t.Fatal("a request should move last_seen_at forward")
