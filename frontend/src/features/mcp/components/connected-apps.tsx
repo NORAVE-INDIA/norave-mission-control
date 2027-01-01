@@ -1,28 +1,76 @@
 "use client";
 
 import { Bot, PlugZap, Unplug, UserRound, Users } from "lucide-react";
-import { memo, useState } from "react";
+import { memo, useId, useState } from "react";
 
 import { ChoiceToggle } from "@/components/shared/choice-toggle";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { CopyButton } from "@/components/shared/copy-button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Panel } from "@/components/shared/panel";
+import { Reveal } from "@/components/shared/reveal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton, skeletonWidth } from "@/components/ui/skeleton";
-import { errorMessage } from "@/lib/api/client";
+import { Switch } from "@/components/ui/switch";
+import { ApiError, errorMessage } from "@/lib/api/client";
 import { formatDateTime } from "@/lib/format";
 
-import { type ConnectedApp, useConnectedApps, useDisconnectApp } from "../api";
+import { type ConnectedApp, useConnectedApps, useDisconnectApp, useSetAskFirst } from "../api";
 
 type Whose = "mine" | "everyone";
 
-const AppRow = memo(function AppRow({ app, showPerson, onDisconnect }: { app: ConnectedApp; showPerson: boolean; onDisconnect: (a: ConnectedApp) => void }) {
+/**
+ * Whether this app asks before everyday changes. Only an owner turns it off, for their own app and with a fresh code;
+ * everyone else reads why they cannot.
+ */
+function AskFirst({ app, canStop }: { app: ConnectedApp; canStop: boolean }) {
+  const set = useSetAskFirst();
+  const id = useId();
+  const failed = set.isError && !(set.error instanceof ApiError && set.error.code === "STEP_UP_REQUIRED");
+  return (
+    <div className="flex basis-full items-start gap-3 sm:pl-8">
+      <Switch
+        aria-labelledby={`${id}-label`}
+        aria-describedby={`${id}-help`}
+        checked={set.isPending ? set.variables.askFirst : app.ask_first}
+        disabled={!canStop || set.isPending}
+        onCheckedChange={(askFirst) => set.mutate({ id: app.id, askFirst })}
+      />
+      <div className="grid min-w-0 gap-0.5">
+        <p id={`${id}-label`} className="text-sm text-foreground">
+          Ask me before everyday changes
+        </p>
+        <p id={`${id}-help`} className="text-xs text-muted-foreground">
+          {canStop
+            ? "Turn it off and photos, words, looks, prices, stock and publishing go through at once. Orders, money out, messages to shoppers, deleting, and opening or closing the store always ask."
+            : "Only owners can turn this off."}
+        </p>
+        <Reveal show={failed}>
+          <p role="alert" className="text-xs text-danger">
+            {errorMessage(set.error)}
+          </p>
+        </Reveal>
+      </div>
+    </div>
+  );
+}
+
+const AppRow = memo(function AppRow({
+  app,
+  showPerson,
+  canStopAsking,
+  onDisconnect,
+}: {
+  app: ConnectedApp;
+  showPerson: boolean;
+  canStopAsking: boolean;
+  onDisconnect: (a: ConnectedApp) => void;
+}) {
   const used = app.last_used_at ? formatDateTime(new Date(app.last_used_at)) : "not yet";
   return (
-    <li className="flex items-start gap-3 px-4 py-4 sm:px-5">
+    <li className="flex flex-wrap items-start gap-3 px-4 py-4 sm:px-5">
       <Bot aria-hidden className="mt-0.5 size-5 shrink-0 text-muted-foreground" strokeWidth={1.25} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
@@ -32,12 +80,14 @@ const AppRow = memo(function AppRow({ app, showPerson, onDisconnect }: { app: Co
         <p className="text-xs text-muted-foreground">
           {showPerson ? `${app.person}, ` : ""}connected <span className="whitespace-nowrap">{formatDateTime(new Date(app.connected_at))}</span>, last used{" "}
           <span className="whitespace-nowrap">{used}</span>
+          {app.yours || app.ask_first ? "" : ", makes everyday changes without asking"}
         </p>
       </div>
       <Button variant="outline" className="h-11 shrink-0 px-3 sm:h-9" onClick={() => onDisconnect(app)}>
         <Unplug aria-hidden strokeWidth={1.5} />
         Disconnect
       </Button>
+      {app.yours && app.look_and_change ? <AskFirst app={app} canStop={canStopAsking} /> : null}
     </li>
   );
 });
@@ -124,7 +174,7 @@ export function ConnectedApps() {
       ) : (
         <ul aria-label="Connected apps" className="divide-y divide-border">
           {items.map((a) => (
-            <AppRow key={a.id} app={a} showPerson={whose === "everyone"} onDisconnect={setOne} />
+            <AppRow key={a.id} app={a} showPerson={whose === "everyone"} canStopAsking={apps.data.can_stop_asking} onDisconnect={setOne} />
           ))}
         </ul>
       )}

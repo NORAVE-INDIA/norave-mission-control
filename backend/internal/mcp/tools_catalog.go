@@ -424,7 +424,7 @@ func sizeSelling(ctx context.Context, s *Server, args map[string]any) (string, s
 }
 
 var setSizeSellingCard = Card{
-	Name: "set_size_selling", Title: "Start or stop selling a size", Part: "Catalog", Kind: Confirm, Perm: auth.PermCatalogManage,
+	Name: "set_size_selling", Title: "Start or stop selling a size", Part: "Catalog", Kind: Confirm, Everyday: true, Perm: auth.PermCatalogManage,
 	Does:    "Starts or stops selling one size of a product. On a live product it changes what shoppers can buy at once.",
 	When:    "get_product gives the size ids and whether each is sold.",
 	Returns: "the size as saved.",

@@ -144,7 +144,7 @@ func moves(tail, effect string, version, note bool) map[string]verbKind {
 }
 
 var publishCard = makeVerb(Card{
-	Name: "publish", Title: "Publish", Part: "Catalog", Perm: auth.PermPublishRun,
+	Name: "publish", Title: "Publish", Part: "Catalog", Everyday: true, Perm: auth.PermPublishRun,
 	Does:    "Publishes a product or a collection: its saved draft changes go live on the store, and a draft appears for shoppers.",
 	When:    "Read it with get_product or get_collection include changes first to see what goes live, and send its version.",
 	Returns: "the record as published, with its live version. If someone saved in between, it says so; read it again.",

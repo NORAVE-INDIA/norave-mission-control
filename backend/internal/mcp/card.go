@@ -43,6 +43,14 @@ type Card struct {
 	// Perm is the permission of the route the tool calls; empty means any signed in person (their own things).
 	Perm auth.Permission
 	Kind Kind
+	// Everyday, for a Confirm tool, lets an owner's app run it without asking once they turned asking off for that app.
+	// Never for money going out, a message to shoppers, an order, a deletion or opening and closing the store.
+	Everyday bool
+	// StillAsks, for an Everyday tool, reports a call that asks even then, because it deletes something.
+	StillAsks func(args map[string]any) bool
+	// Adds marks an Everyday tool whose repeat would act twice (more stock, a second look), so a call sent again within
+	// repeatLife answers the first result instead. A call with an id changes one record, where a repeat is harmless.
+	Adds bool
 	// Does is what the tool does, one sentence, the words a person would use (tool search reads the start).
 	Does string
 	// When says when to use it and which neighbour to use instead.
@@ -117,7 +125,15 @@ var kindWords = map[Kind]string{
 
 // Description is what the agent reads about the tool, built in a fixed order from the card.
 func (c Card) Description() string {
-	parts := []string{c.Does, c.When, whoMay(c.Perm), kindWords[c.Kind], "Returns " + c.Returns}
+	kind := kindWords[c.Kind]
+	if c.Everyday {
+		kind = "Unless the person turned asking off for this app, t" + kind[1:] + " With asking off the first call makes the change at once"
+		if c.StillAsks != nil {
+			kind += ", except one that deletes something"
+		}
+		kind += "."
+	}
+	parts := []string{c.Does, c.When, whoMay(c.Perm), kind, "Returns " + c.Returns}
 	if c.Rules != "" {
 		parts = append(parts, c.Rules)
 	}

@@ -110,6 +110,21 @@
     "routes": ["GET /mcp/connections", "DELETE /mcp/connections/{id}"]
   },
   {
+    "id": "stop_asking",
+    "title": "Stop an app asking before everyday changes, or make it ask again",
+    "keywords": ["stop asking", "ask every time", "go ahead every time", "tick every time", "without asking", "ask first", "confirm every time"],
+    "why": "An app never turns off its own questions: an owner does it on the screen, for their own app, with a fresh code.",
+    "perms": ["store.mode"],
+    "fresh_code": true,
+    "page": "/connected-apps",
+    "steps": [
+      "Open Connected apps and find the app.",
+      "Turn off \"Ask me before everyday changes\" and confirm with your code. Turn it on again the same way.",
+      "Orders, money out, messages to shoppers, deleting, and opening or closing the store still ask every time."
+    ],
+    "routes": ["PUT /mcp/connections/{id}/ask-first"]
+  },
+  {
     "id": "team_device",
     "title": "Stop counting this device in visits",
     "keywords": ["team device", "do not count", "my visits", "count my device"],

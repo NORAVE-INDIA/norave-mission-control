@@ -68,6 +68,68 @@ func boxAnswer(req *sdk.CallToolRequest) string {
 
 var errKeySpent = plainError("This confirmation is not valid any more: it was used, ran out after 10 minutes, or the inputs changed. Call again without confirm_key for a new preview.")
 
+// runsWithoutAsking reports an everyday change through an app whose owner turned asking off for it. A call that carries
+// a key from an earlier preview still goes through the key, so a repeat never acts twice.
+func runsWithoutAsking(ctx context.Context, card Card, args map[string]any) bool {
+	c, ok := connFrom(ctx)
+	return ok && card.Everyday && !c.AskFirst && argString(args, confirmKeyArg) == "" && (card.StillAsks == nil || !card.StillAsks(args))
+}
+
+// repeatLife is how long an adding change made at once answers a repeat of itself instead of acting again: an app
+// that lost the first answer sends the same call again within moments.
+const repeatLife = 2 * time.Minute
+
+// atOnce makes an everyday change without asking, after the same checks its preview makes.
+func (s *Server) atOnce(ctx context.Context, card Card, args map[string]any) (*sdk.CallToolResult, error) {
+	run := func(ctx context.Context) (any, error) {
+		if _, err := card.Preview(ctx, s, args); err != nil {
+			return nil, err
+		}
+		return card.Run(ctx, s, args)
+	}
+	if !card.Adds || argString(args, "id") != "" {
+		out, err := run(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return answered(out), nil
+	}
+	c, _ := connFrom(ctx)
+	// Its own digest, so this row can never stand for a preview's key.
+	digest := sha256.Sum256(append([]byte("at once"), inputDigest(args)...))
+	hash := auth.HashToken("at once " + c.ID + card.Name + string(digest[:]))
+	now := s.Now()
+	n, err := s.Q.ClaimMCPChange(ctx, dbq.ClaimMCPChangeParams{KeyHash: hash, ConnectionID: c.ID, Tool: card.Name, ArgsDigest: digest[:], Now: now, ExpiresAt: now.Add(repeatLife)})
+	if err != nil {
+		return nil, err
+	}
+	if n == 0 {
+		prev, err := s.Q.GetMCPConfirmResult(ctx, dbq.GetMCPConfirmResultParams{KeyHash: hash, ConnectionID: c.ID, Tool: card.Name, ArgsDigest: digest[:]})
+		if err != nil {
+			return nil, plainError("This same change was sent a moment ago and may still be on its way, so it was not made again. Read the record to see it before you send anything more.")
+		}
+		return answered(map[string]any{"already_made": true, "first_answer": json.RawMessage(prev), "next": "This same change was made a moment ago, so it was not made again. If the person wants it a second time, send it again in two minutes."}), nil
+	}
+	return s.keepResult(ctx, card, hash, run)
+}
+
+// keepResult runs a claimed change and keeps its answer for a repeat; a change refused before anything changed gives
+// its claim back.
+func (s *Server) keepResult(ctx context.Context, card Card, hash []byte, run func(context.Context) (any, error)) (*sdk.CallToolResult, error) {
+	watched, changed := watchChanges(ctx)
+	out, err := run(watched)
+	if err != nil {
+		s.giveBack(ctx, card, hash, changed, err)
+		return nil, err
+	}
+	if b, err := json.Marshal(out); err == nil {
+		if err := s.Q.SetMCPConfirmResult(ctx, dbq.SetMCPConfirmResultParams{KeyHash: hash, Result: b}); err != nil {
+			slog.WarnContext(ctx, "could not keep a confirmed change's result", "tool", card.Name, "error", err)
+		}
+	}
+	return answered(out), nil
+}
+
 // confirmed runs a Confirm tool: the first call only previews and asks; the change runs once the person said yes,
 // through their app's confirm box or the preview's key.
 func (s *Server) confirmed(ctx context.Context, card Card, req *sdk.CallToolRequest, args map[string]any) (*sdk.CallToolResult, error) {
@@ -112,18 +174,7 @@ func (s *Server) confirmed(ctx context.Context, card Card, req *sdk.CallToolRequ
 		}
 		return nil, errKeySpent
 	}
-	run, changed := watchChanges(ctx)
-	out, err := card.Run(run, s, args)
-	if err != nil {
-		s.giveBack(ctx, card, hash, changed, err)
-		return nil, err
-	}
-	if b, err := json.Marshal(out); err == nil {
-		if err := s.Q.SetMCPConfirmResult(ctx, dbq.SetMCPConfirmResultParams{KeyHash: hash, Result: b}); err != nil {
-			slog.WarnContext(ctx, "could not keep a confirmed change's result", "tool", card.Name, "error", err)
-		}
-	}
-	return answered(out), nil
+	return s.keepResult(ctx, card, hash, func(ctx context.Context) (any, error) { return card.Run(ctx, s, args) })
 }
 
 // preview stores the key and asks: in the app's confirm box when it has one, else by giving the agent the key.
