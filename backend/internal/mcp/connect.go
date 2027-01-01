@@ -147,6 +147,7 @@ type appItem struct {
 	ID         string     `json:"id"`
 	App        string     `json:"app"`
 	CanChange  bool       `json:"look_and_change"`
+	AskFirst   bool       `json:"ask_first"`
 	Connected  time.Time  `json:"connected_at"`
 	LastUsed   *time.Time `json:"last_used_at"`
 	PersonName string     `json:"person"`
@@ -171,9 +172,47 @@ func (s *Server) listConnections(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]appItem, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, appItem{ID: row.ID, App: row.AppName, CanChange: row.CanChange, Connected: row.CreatedAt, LastUsed: row.LastUsedAt, PersonName: row.FullName, Yours: row.StaffID == p.StaffID})
+		out = append(out, appItem{ID: row.ID, App: row.AppName, CanChange: row.CanChange, AskFirst: row.AskFirst, Connected: row.CreatedAt, LastUsed: row.LastUsedAt, PersonName: row.FullName, Yours: row.StaffID == p.StaffID})
 	}
-	httpapi.JSON(w, http.StatusOK, map[string]any{"items": out, "can_see_everyone": p.Role == auth.RoleOwner, "address": s.resource()})
+	httpapi.JSON(w, http.StatusOK, map[string]any{"items": out, "can_see_everyone": p.Role == auth.RoleOwner, "can_stop_asking": p.Role == auth.RoleOwner, "address": s.resource()})
+}
+
+// setAskFirst turns asking before everyday changes off or on for an owner's own app, after their fresh code. No tool
+// calls this route, so an app can never stop its own questions.
+func (s *Server) setAskFirst(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	p, _ := auth.FromContext(ctx)
+	var in struct {
+		AskFirst *bool `json:"ask_first"`
+	}
+	if !httpapi.Decode(w, r, &in) {
+		return
+	}
+	id := chi.URLParam(r, "id")
+	if in.AskFirst == nil || !uuidShape.MatchString(id) {
+		httpapi.Error(w, r, http.StatusBadRequest, "BAD_REQUEST", "Say which app and whether it asks first.", nil)
+		return
+	}
+	if p.Role != auth.RoleOwner {
+		httpapi.Error(w, r, http.StatusForbidden, "FORBIDDEN", "Only owners choose whether their app asks first.", nil)
+		return
+	}
+	app, err := s.Q.SetMCPAskFirst(ctx, dbq.SetMCPAskFirstParams{ID: id, StaffID: p.StaffID, AskFirst: *in.AskFirst})
+	if errors.Is(err, errNoRows) {
+		httpapi.Error(w, r, http.StatusNotFound, "NOT_FOUND", "This is not one of your connected apps that can change things.", nil)
+		return
+	}
+	if err != nil {
+		httpapi.Internal(w, r, err)
+		return
+	}
+	if err := audit.Record(ctx, s.Q, audit.Entry{
+		ActorID: p.StaffID, ActorLabel: p.FullName, Action: "mcp.ask_first_set", Entity: "mcp_connection", EntityID: id,
+		After: map[string]any{"app": app, "ask_first": *in.AskFirst},
+	}); err != nil {
+		slog.WarnContext(ctx, "could not record a change to when an app asks", "error", err)
+	}
+	httpapi.JSON(w, http.StatusOK, map[string]bool{"ask_first": *in.AskFirst})
 }
 
 // disconnect ends an app: the person's own, or anyone's for an owner. Its tokens stop at once.

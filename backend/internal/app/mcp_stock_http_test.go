@@ -111,6 +111,31 @@ func TestMCPStockHTTP(t *testing.T) {
 		t.Fatalf("a count on old stock changed it: L %d", stock(l))
 	}
 
+	// In an owner's app with asking off the change is made at once, with the preview's checks, and a call sent again
+	// never adds twice.
+	oa = newMCPApp(e)
+	oa.connect(c.owner, true)
+	conn := c.owner.b.get("/v1/mcp/connections").json["items"].([]any)[0].(map[string]any)["id"].(string)
+	e.stepUp(c.owner, c.owner.b)
+	mustCode(t, "asking off", c.owner.b.put("/v1/mcp/connections/"+conn+"/ask-first", map[string]any{"ask_first": false}), 200, "")
+	came := map[string]any{"product_id": product, "items": []any{map[string]any{"variant_id": l, "quantity": 2}}}
+	if out := call("receive_stock", came); strings.Contains(out, "confirm_key") || stock(l) != 5 {
+		t.Fatalf("received at once: L %d, %s", stock(l), out)
+	}
+	if out := call("receive_stock", came); !strings.Contains(out, "already_made") || stock(l) != 5 {
+		t.Fatalf("the same call again adds nothing: L %d, %s", stock(l), out)
+	}
+	came["items"] = []any{map[string]any{"variant_id": l, "quantity": 1}}
+	if call("receive_stock", came); stock(l) != 6 {
+		t.Fatalf("another delivery is added: L %d", stock(l))
+	}
+	wrong := map[string]any{"product_id": other, "variant_id": l, "mode": "add", "quantity": 1, "reason": "restock"}
+	refused("adjust_stock", wrong, "not a size of this product")
+	refused("adjust_stock", wrong, "not a size of this product") // a refusal never holds its claim
+	if stock(l) != 6 {
+		t.Fatalf("a wrong pairing changed the stock: L %d", stock(l))
+	}
+
 	// Who sees what: an editor gives barcodes but never touches stock; a viewer's app has neither.
 	ea := newMCPApp(e)
 	ea.connect(c.editor, true)

@@ -97,6 +97,27 @@ to the preview and its `confirm_key`, so the person can say yes in the conversat
 counts in the box or in the conversation). Reason: Claude Code in an editor cannot show the box and declines it on
 its own, so no change could ever be confirmed there.
 
+### Everyday changes without asking (owner, 1 Jan 2027)
+
+The owner had to tick "Go ahead" for every photo, price and publish. On Connected apps an owner turns off "Ask me
+before everyday changes" for their own app, with a fresh code (`PUT /v1/mcp/connections/{id}/ask-first`,
+`mcp_connections.ask_first`, on for every new connection). A Confirm card marked `Everyday` then runs on the first
+call; every other Confirm card still asks, and Approval cards still need the code. `TestOnlyEverydayToolsRunWithoutAsking`
+holds the whole list (publishing, photos, looks, rails, size charts, prices, stock); adding one is the owner's decision.
+Never everyday: money going out, orders, messages to shoppers, deletions, opening or closing the store. `publish_site`
+refuses a draft that opens or closes the store through an app that no longer asks.
+
+- **Still asks inside an everyday tool (`StillAsks`):** a call that deletes, which is replacing a draft (`restore_version`),
+  removing a price not started (`end_price`) and taking a 3D model away (`update_clothing_rail`).
+- **Never twice (`Adds`):** receiving or adjusting stock and making a look, size chart or sub-brand claim their own inputs
+  for two minutes; the same call again answers `already_made`. A refused call gives its claim back.
+- **Roles:** owners only, and only their own app (checked on the server, and again in the query and on every call, so a
+  lowered role asks again). The other five roles see the switch with "Only owners can turn this off."
+- **An app can never turn it off:** no tool calls the route, and it needs the code.
+- **Trail:** `mcp.ask_first_set` in the audit log; every change keeps its own row with the app's name.
+- **Blinking Dot:** none, the owner made the change themselves and the audit log has it.
+- A new sign in from the app is a new connection, so it asks again until it is turned off there too.
+
 ## Opening and closing the store (owner, 9 Dec 2026)
 
 Only owners open or close the store from a connected app (permission `store.mode`, owners only; admins and editors

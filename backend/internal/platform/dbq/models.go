@@ -142,6 +142,7 @@ type AdminMcpConnection struct {
 	EndedAt          *time.Time `json:"ended_at"`
 	EndReason        *string    `json:"end_reason"`
 	ToolsFingerprint string     `json:"tools_fingerprint"`
+	AskFirst         bool       `json:"ask_first"`
 }
 
 type AdminMcpToken struct {
