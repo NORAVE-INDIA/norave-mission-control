@@ -10,7 +10,7 @@ import (
 
 // setLookPhotosCard gives a scene its closer photos (WOMENS-STORE-PLAN.md, H6).
 var setLookPhotosCard = Card{
-	Name: "set_look_photos", Title: "Set a scene's closer photos", Part: "Catalog", Kind: Confirm, Perm: auth.PermContentEdit,
+	Name: "set_look_photos", Title: "Set a scene's closer photos", Part: "Catalog", Kind: Confirm, Everyday: true, Perm: auth.PermContentEdit,
 	Does:    "Sets up to four closer photos beside a whole scene in the lookbook, each with the piece it shows and the point that stays in view.",
 	When:    "Send every closer photo the look should have, in order: read get_looks with its id first and keep the ones not asked about. Only a look of kind scene takes them.",
 	Returns: "the look with its closer photos.",
@@ -34,7 +34,11 @@ var setLookPhotosCard = Card{
 		if err != nil {
 			return "", err
 		}
-		switch n := len(lookPhotos(args)); n {
+		shots, err := lookPhotos(args)
+		if err != nil {
+			return "", err
+		}
+		switch n := len(shots); n {
 		case 0:
 			return "Take every closer photo off the look " + name + ". Shoppers see it at once.", nil
 		case 1:
@@ -48,13 +52,20 @@ var setLookPhotosCard = Card{
 		if err != nil {
 			return nil, err
 		}
-		return s.call(ctx, http.MethodPut, "/looks/"+id+"/shots", nil, map[string]any{"shots": lookPhotos(args)})
+		shots, err := lookPhotos(args)
+		if err != nil {
+			return nil, err
+		}
+		return s.call(ctx, http.MethodPut, "/looks/"+id+"/shots", nil, map[string]any{"shots": shots})
 	},
 }
 
 // lookPhotos reads the photos of a call, with the middle as the point that stays in view when none was sent.
-func lookPhotos(args map[string]any) []map[string]any {
-	list, _ := args["photos"].([]any)
+func lookPhotos(args map[string]any) ([]map[string]any, error) {
+	list, ok := args["photos"].([]any)
+	if !ok {
+		return nil, plainError("Send photos as a list, every closer photo the look should have; an empty list takes them all off.")
+	}
 	out := make([]map[string]any, 0, len(list))
 	for _, raw := range list {
 		m, _ := raw.(map[string]any)
@@ -69,5 +80,5 @@ func lookPhotos(args map[string]any) []map[string]any {
 		}
 		out = append(out, shot)
 	}
-	return out
+	return out, nil
 }

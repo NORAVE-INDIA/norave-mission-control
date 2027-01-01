@@ -90,7 +90,7 @@ var getRailsCard = Card{
 }
 
 var updateTrendingCard = Card{
-	Name: "update_trending", Title: "Change the trending rail", Part: "Catalog", Kind: Confirm, Perm: auth.PermCatalogManage,
+	Name: "update_trending", Title: "Change the trending rail", Part: "Catalog", Kind: Confirm, Everyday: true, Perm: auth.PermCatalogManage,
 	Does:    "Changes the trending rail of the men's or the women's side: add products, take one off, switch it on or off with its eyebrow and heading, or switch the men's between the hanging and clothing style.",
 	When:    "Read get_rails first, with the same side. A piece for women cannot hang on the men's rail, nor the other way; one for everyone may hang on both. action add takes product_ids, remove product_id, rail any of enabled, eyebrow and heading (the rest stay), style style. reorder puts it in order.",
 	Returns: "that it is done, or the rail as it now stands.",
@@ -184,7 +184,10 @@ func trendingStep(ctx context.Context, s *Server, args map[string]any, do bool) 
 }
 
 var updateClothingRailCard = Card{
-	Name: "update_clothing_rail", Title: "Change the clothing rail", Part: "Catalog", Kind: Confirm, Perm: auth.PermCatalogManage,
+	Name: "update_clothing_rail", Title: "Change the clothing rail", Part: "Catalog", Kind: Confirm, Everyday: true, Perm: auth.PermCatalogManage,
+	StillAsks: func(args map[string]any) bool {
+		return argString(args, "action") == "model" && argString(args, "upload_id") == ""
+	},
 	Does:    "Changes the clothing rail: add pieces, take one off, set a piece's pictures (how it hangs, its front, back and side cut-outs), its 3D model, or whether the store shows its pictures or its 3D model.",
 	When:    "Read get_rails first. action add takes product_ids, remove product_id, pictures product_id with any of hang, front, back and side (the rest stay), model product_id with the upload_id from upload_photo rail_model_product_id (empty takes the model away), show product_id and show. reorder puts it in order.",
 	Returns: "that it is done, or the piece as it now stands.",
@@ -251,7 +254,10 @@ func clothingStep(ctx context.Context, s *Server, args map[string]any, do bool) 
 		}
 		return "Change the pictures of " + name + " on the clothing rail. Shoppers see them at once.", nil
 	case "model":
-		up := argString(args, "upload_id")
+		up, sent := args["upload_id"].(string)
+		if !sent {
+			return "", plainError("Send upload_id, the 3D model from upload_photo, or an empty one to take the model away.")
+		}
 		if do && up == "" {
 			return done(s.call(ctx, http.MethodDelete, path+"/model", nil, nil))
 		}
@@ -341,7 +347,7 @@ var getLooksCard = Card{
 }
 
 var saveLookCard = Card{
-	Name: "save_look", Title: "Add or change a look", Part: "Catalog", Kind: Confirm, Perm: auth.PermContentEdit,
+	Name: "save_look", Title: "Add or change a look", Part: "Catalog", Kind: Confirm, Everyday: true, Adds: true, Perm: auth.PermContentEdit,
 	Does:    "Adds a look to the lookbook from a photo in the media library, or changes a look's title, line, side, the point of its photo that stays in view, or whether shoppers see it.",
 	When:    "New: send asset_id (and a title). kind cut_out (the usual one) must be the model cut out on a see-through background (PNG), a tall portrait two wide by three tall; kind scene is a whole photograph, for the men's or the women's Lookbook, never both. A change: send id with any of title, line, side, focus_x, focus_y and visible. A look shows only once a product is tagged on it with set_look_pins; a scene takes closer photos with set_look_photos.",
 	Returns: "the look as it now stands, with why the store may hide it.",
@@ -433,7 +439,7 @@ func titleWords(args map[string]any) string {
 }
 
 var setLookPinsCard = Card{
-	Name: "set_look_pins", Title: "Tag products on a look", Part: "Catalog", Kind: Confirm, Perm: auth.PermContentEdit,
+	Name: "set_look_pins", Title: "Tag products on a look", Part: "Catalog", Kind: Confirm, Everyday: true, Perm: auth.PermContentEdit,
 	Does:    "Sets which products are tagged on a look's photo and where each pin sits, so shoppers can tap through to them.",
 	When:    "Send every pin the look should have: read get_looks with its id first and keep the pins not asked about.",
 	Returns: "the look with its pins.",
@@ -456,7 +462,10 @@ var setLookPinsCard = Card{
 		if err != nil {
 			return "", err
 		}
-		pins, _ := args["pins"].([]any)
+		pins, ok := args["pins"].([]any)
+		if !ok {
+			return "", plainError("Send pins as a list, every pin the look should have; an empty list takes them all off.")
+		}
 		ids := make([]string, 0, len(pins))
 		for _, p := range pins {
 			m, _ := p.(map[string]any)
@@ -476,16 +485,16 @@ var setLookPinsCard = Card{
 		if err != nil {
 			return nil, err
 		}
-		pins, _ := args["pins"].([]any)
-		if pins == nil {
-			pins = []any{}
+		pins, ok := args["pins"].([]any)
+		if !ok {
+			return nil, plainError("Send pins as a list, every pin the look should have; an empty list takes them all off.")
 		}
 		return s.call(ctx, http.MethodPut, "/looks/"+id+"/pins", nil, map[string]any{"pins": pins})
 	},
 }
 
 var reorderCard = Card{
-	Name: "reorder", Title: "Put things in order", Part: "Catalog", Kind: Confirm, Perm: auth.PermCatalogManage,
+	Name: "reorder", Title: "Put things in order", Part: "Catalog", Kind: Confirm, Everyday: true, Perm: auth.PermCatalogManage,
 	Does:    "Puts the store's collections, the lookbook's looks, the trending rail or the clothing rail in a new order.",
 	When:    "Send every id of that list in the new order: read list_collections, get_looks or get_rails first. A collection's own products use set_collection_products.",
 	Returns: "that it is done. If the list changed meanwhile, it says so; read it again.",

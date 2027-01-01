@@ -96,6 +96,7 @@ func (s *Server) SessionRoutes(r chi.Router, stepUp func(http.Handler) http.Hand
 	r.Post("/mcp/connect/deny", s.connectDeny)
 	r.Get("/mcp/connections", s.listConnections)
 	r.Delete("/mcp/connections/{id}", s.disconnect)
+	r.With(stepUp).Put("/mcp/connections/{id}/ask-first", s.setAskFirst)
 	r.Post("/mcp/approvals/check", s.approvalCheck)
 	r.With(stepUp).Post("/mcp/approvals/approve", s.approvalApprove)
 	r.Post("/mcp/approvals/cancel", s.approvalCancel)
@@ -121,6 +122,7 @@ type connection struct {
 	ClientID    string
 	App         string
 	CanChange   bool
+	AskFirst    bool // false once an owner let this app make everyday changes without asking
 	Fingerprint string
 	Expires     time.Time // when the access token stops
 }
@@ -160,7 +162,7 @@ func (s *Server) bearer(next http.Handler) http.Handler {
 		}
 		p := &auth.Principal{StaffID: row.StaffID, FullName: row.FullName, Email: row.Email, Role: row.Role, TwoFactorOn: row.TwoFactorOn, Partner: row.Partner}
 		ctx := auth.WithPrincipal(r.Context(), p)
-		ctx = context.WithValue(ctx, connKey{}, connection{ID: row.ConnectionID, ClientID: row.ClientID, App: row.AppName, CanChange: row.CanChange, Fingerprint: row.ToolsFingerprint, Expires: row.ExpiresAt})
+		ctx = context.WithValue(ctx, connKey{}, connection{ID: row.ConnectionID, ClientID: row.ClientID, App: row.AppName, CanChange: row.CanChange, AskFirst: row.AskFirst || row.Role != auth.RoleOwner, Fingerprint: row.ToolsFingerprint, Expires: row.ExpiresAt})
 		ctx = audit.WithVia(audit.WithIP(ctx, logging.ClientIP(r)), row.AppName)
 		logging.SetUser(ctx, p.StaffID)
 		logging.AddField(ctx, "user_name", p.FullName)
@@ -248,11 +250,16 @@ func (s *Server) handler(card Card, outer context.Context) sdk.ToolHandler {
 			}
 		}
 		if card.Kind == Confirm || card.Kind == Approval {
-			confirm := s.confirmed
-			if card.Kind == Approval {
-				confirm = s.approved
+			var res *sdk.CallToolResult
+			var err error
+			switch {
+			case card.Kind == Approval:
+				res, err = s.approved(ctx, card, req, args)
+			case runsWithoutAsking(outer, card, args):
+				res, err = s.atOnce(ctx, card, args)
+			default:
+				res, err = s.confirmed(ctx, card, req, args)
 			}
-			res, err := confirm(ctx, card, req, args)
 			s.recordCall(ctx, card, err)
 			if err != nil {
 				return failed(s.refusalWords(ctx, card, err)), nil
@@ -383,7 +390,7 @@ func (s *Server) call(ctx context.Context, method, path string, q url.Values, bo
 }
 
 // callOnce is call for the routes that take an Idempotency-Key (stock in, stock count), as the screens send it. A
-// fresh key is right: the confirm key already lets each confirmed change run once.
+// fresh key is right: the confirm key, or the claim in atOnce, already lets each change run once.
 func (s *Server) callOnce(ctx context.Context, method, path string, body any) (json.RawMessage, error) {
 	key, err := newKey()
 	if err != nil {

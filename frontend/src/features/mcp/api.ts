@@ -64,6 +64,7 @@ export const connectedAppSchema = z.object({
   id: z.string(),
   app: z.string(),
   look_and_change: z.boolean(),
+  ask_first: z.boolean(),
   connected_at: z.string(),
   last_used_at: z.string().nullable(),
   person: z.string(),
@@ -71,7 +72,7 @@ export const connectedAppSchema = z.object({
 });
 export type ConnectedApp = z.infer<typeof connectedAppSchema>;
 
-const appsSchema = z.object({ items: z.array(connectedAppSchema), can_see_everyone: z.boolean(), address: z.string() });
+const appsSchema = z.object({ items: z.array(connectedAppSchema), can_see_everyone: z.boolean(), can_stop_asking: z.boolean(), address: z.string() });
 
 export function useConnectedApps(everyone: boolean) {
   return useQuery({
@@ -85,6 +86,16 @@ export function useDisconnectApp() {
   return useMutation({
     mutationFn: (id: string) => apiSend("DELETE", `/v1/mcp/connections/${encodeURIComponent(id)}`, undefined, z.object({ ok: z.boolean() })),
     onSettled: () => qc.invalidateQueries({ queryKey: [...mcpKeys.all, "apps"] }),
+  });
+}
+
+/** Whether the person's own app asks before everyday changes. The server asks for a fresh code first. */
+export function useSetAskFirst() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, askFirst }: { id: string; askFirst: boolean }) =>
+      apiSend("PUT", `/v1/mcp/connections/${encodeURIComponent(id)}/ask-first`, { ask_first: askFirst }, z.object({ ask_first: z.boolean() })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: [...mcpKeys.all, "apps"] }),
   });
 }
 

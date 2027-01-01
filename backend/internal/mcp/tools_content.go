@@ -295,6 +295,9 @@ func changesText(changes []siteChange) string {
 
 var errModeOwnersOnly = plainError("Opening or closing the store from a connected app is for owners only. Ask an owner, who can use set_store_mode. Nothing changed.")
 
+// errModeAsksFirst keeps opening and closing the store behind its own question, even for an app that no longer asks.
+var errModeAsksFirst = plainError("This draft opens or closes the store, and this app makes everyday changes without asking, so it is not published here. Publish it on the Site screen, or use set_store_mode, which always asks. Nothing changed.")
+
 // publishableChanges reads the draft's changes and refuses them when they would open or close the store and the
 // person is not an owner.
 func publishableChanges(ctx context.Context, s *Server) ([]siteChange, error) {
@@ -309,7 +312,7 @@ func publishableChanges(ctx context.Context, s *Server) ([]siteChange, error) {
 }
 
 var publishSiteCard = Card{
-	Name: "publish_site", Title: "Publish the site", Part: "Store content", Kind: Confirm, Perm: auth.PermPublishRun,
+	Name: "publish_site", Title: "Publish the site", Part: "Store content", Kind: Confirm, Everyday: true, Perm: auth.PermPublishRun,
 	Does:    "Publishes the site: every saved draft change to pages, menu, footer and site words goes live on the store for shoppers.",
 	When:    "Use it when the person asks to make draft changes live; site_changes shows what will change first.",
 	Returns: "the new live version and when shoppers see it. If someone published in between, it says so; read site_changes again.",
@@ -330,8 +333,12 @@ var publishSiteCard = Card{
 			return nil, err
 		}
 		// Checked again after reading the revision: a draft saved since is refused by the publish as out of date.
-		if _, err := publishableChanges(ctx, s); err != nil {
+		changes, err := publishableChanges(ctx, s)
+		if err != nil {
 			return nil, err
+		}
+		if c, _ := connFrom(ctx); !c.AskFirst && slices.ContainsFunc(changes, isModeChange) {
+			return nil, errModeAsksFirst
 		}
 		rev := draftRevision(view)
 		if rev == nil {
@@ -373,7 +380,11 @@ var discardDraftCard = Card{
 }
 
 var restoreVersionCard = Card{
-	Name: "restore_version", Title: "Bring back an old version", Part: "Store content", Kind: Confirm, Perm: auth.PermPublishRestore,
+	Name: "restore_version", Title: "Bring back an old version", Part: "Store content", Kind: Confirm, Everyday: true, Perm: auth.PermPublishRestore,
+	StillAsks: func(args map[string]any) bool {
+		replace, _ := args["replace_draft"].(bool)
+		return replace
+	},
 	Does:    "Brings back an old published version of the site, or of one product or collection, as the new draft, ready to publish.",
 	When:    "Find the version with list_site_versions, or get_product or get_collection include versions (send its id and current_version, the record's version now). A site draft that already exists is replaced only with replace_draft true.",
 	Returns: "the new draft, and any photograph that no longer exists and was left out.",

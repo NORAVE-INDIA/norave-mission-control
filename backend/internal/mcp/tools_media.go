@@ -214,7 +214,7 @@ var cropShape = map[string]any{"type": []string{"object", "null"}, "properties":
 }}
 
 var updateMediaCard = Card{
-	Name: "update_media", Title: "Change a photo", Part: "Photos", Kind: Confirm, Perm: auth.PermMediaManage,
+	Name: "update_media", Title: "Change a photo", Part: "Photos", Kind: Confirm, Everyday: true, Perm: auth.PermMediaManage,
 	Does:    "Changes a photo's alt text or its crops (the square, 4:5 and wide shapes the store uses), everywhere the photo is used.",
 	When:    "Read it with get_media id first. A crop is x, y, w and h as fractions of the photo from 0 to 1, keeping its shape in the photo's pixels (w times the width to h times the height is 1:1, 4:5 or 16:9; get_media gives the size); null puts that shape back to the centred crop. Shapes not sent stay.",
 	Returns: "the photo as it now stands.",
@@ -278,7 +278,7 @@ func mediaChange(args map[string]any) (string, map[string]any, error) {
 }
 
 var lookFitCard = Card{
-	Name: "look_fit", Title: "Fit a photo to the look frame", Part: "Photos", Kind: Confirm, Perm: auth.PermMediaManage,
+	Name: "look_fit", Title: "Fit a photo to the look frame", Part: "Photos", Kind: Confirm, Everyday: true, Adds: true, Perm: auth.PermMediaManage,
 	Does:    "Makes a look photo from a cut-out of the model: places the model on the tall see-through look frame, as a new photo in the library. The original stays as it is.",
 	When:    "Before save_look, when a cut-out is not yet two wide by three tall. place is optional: height is the share of the frame the model fills, x and y its centre, each from 0 to 1; left out, the house place is used.",
 	Returns: "the new fitted photo, whose id save_look takes.",

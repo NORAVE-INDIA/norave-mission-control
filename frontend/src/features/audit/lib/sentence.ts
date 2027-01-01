@@ -29,6 +29,7 @@ export const ACTION_OPTIONS: { value: string; label: string }[] = [
   { value: "account.pins_changed", label: "Pinned pages changed" },
   { value: "mcp.app_connected", label: "App connected" },
   { value: "mcp.app_disconnected", label: "App disconnected" },
+  { value: "mcp.ask_first_set", label: "App asks first changed" },
   { value: "mcp.tool_used", label: "App used a tool" },
   { value: "mcp.approval_approved", label: "App step approved" },
   { value: "mcp.approval_cancelled", label: "App step not approved" },
@@ -134,6 +135,10 @@ export function describeAudit(item: AuditItem): string {
     case "mcp.app_disconnected": {
       const app = text(field(item.before, "app"));
       return `Disconnected ${app || "an app"}`;
+    }
+    case "mcp.ask_first_set": {
+      const app = text(field(item.after, "app")) || "An app";
+      return field(item.after, "ask_first") === false ? `${app} now makes everyday changes without asking` : `${app} asks before every change again`;
     }
     case "mcp.approval_approved":
     case "mcp.approval_cancelled": {

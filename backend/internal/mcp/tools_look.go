@@ -75,7 +75,7 @@ var whoamiCard = Card{
 	Name: "whoami", Title: "Who am I", Part: "Help", Kind: Read,
 	Does:    "Says who you act for in Mission Control: their name, role, whether they are a partner, the connection (Look only or Look and change) and the environment.",
 	When:    "Use it first in a conversation, and before any change, to say which environment you are in.",
-	Returns: "the name, role, partner, connection, app and environment (Production is the real store).",
+	Returns: "the name, role, partner, connection, whether everyday changes ask first, app and environment (Production is the real store).",
 	Screen:  "Account shows your name and role.",
 	Run: func(ctx context.Context, s *Server, _ map[string]any) (any, error) {
 		p, _ := auth.FromContext(ctx)
@@ -84,7 +84,7 @@ var whoamiCard = Card{
 		if c.CanChange {
 			kind = "Look and change"
 		}
-		return map[string]any{"name": p.FullName, "role": p.Role, "partner": p.Partner, "connection": kind, "app": c.App, "environment": s.environment()}, nil
+		return map[string]any{"name": p.FullName, "role": p.Role, "partner": p.Partner, "connection": kind, "asks_before_everyday_changes": c.AskFirst, "app": c.App, "environment": s.environment()}, nil
 	},
 }
 

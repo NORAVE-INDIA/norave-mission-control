@@ -34,7 +34,7 @@ VALUES (sqlc.arg(token_hash), sqlc.arg(connection_id), sqlc.arg(kind), sqlc.arg(
 
 -- name: GetMCPAccess :one
 -- The person and connection behind a live access token, read fresh on every call: role and partner never stale.
-SELECT c.id AS connection_id, c.client_id, c.app_name, c.can_change, c.tools_fingerprint, c.last_used_at, t.expires_at, t.used_at AS token_used_at,
+SELECT c.id AS connection_id, c.client_id, c.app_name, c.can_change, c.ask_first, c.tools_fingerprint, c.last_used_at, t.expires_at, t.used_at AS token_used_at,
        u.id AS staff_id, u.full_name, u.email, u.role, u.status, u.two_factor_on,
        EXISTS (SELECT 1 FROM finance.partners p WHERE p.staff_user_id = u.id AND p.active)::bool AS partner
 FROM admin.mcp_tokens t
@@ -89,12 +89,21 @@ UPDATE admin.mcp_connections SET tools_fingerprint = sqlc.arg(fingerprint) WHERE
 
 -- name: ListMCPConnections :many
 -- Live connections: one member's, or everyone's when staff_id is null (owners).
-SELECT c.id, c.app_name, c.can_change, c.created_at, c.last_used_at, u.id AS staff_id, u.full_name
+SELECT c.id, c.app_name, c.can_change, c.ask_first, c.created_at, c.last_used_at, u.id AS staff_id, u.full_name
 FROM admin.mcp_connections c
 JOIN admin.staff_users u ON u.id = c.staff_id
 WHERE c.ended_at IS NULL AND (sqlc.narg(staff_id)::uuid IS NULL OR c.staff_id = sqlc.narg(staff_id)::uuid)
 ORDER BY c.created_at DESC
 LIMIT 200;
+
+-- name: SetMCPAskFirst :one
+-- The member's own live app that may change things, and only an owner's; the role is checked here too, so a role
+-- lowered meanwhile never leaves it off.
+UPDATE admin.mcp_connections c SET ask_first = sqlc.arg(ask_first)
+FROM admin.staff_users u
+WHERE c.id = sqlc.arg(id) AND c.staff_id = sqlc.arg(staff_id) AND u.id = c.staff_id AND u.role = 'owner'
+  AND c.can_change AND c.ended_at IS NULL
+RETURNING c.app_name;
 
 -- name: GetMCPConnection :one
 SELECT id, staff_id, app_name, can_change, ended_at FROM admin.mcp_connections WHERE id = $1;
@@ -171,6 +180,15 @@ WHERE n.id = c.connection_id AND c.key_hash = sqlc.arg(key_hash) AND c.approval 
 SELECT result FROM admin.mcp_confirms
 WHERE key_hash = sqlc.arg(key_hash) AND connection_id = sqlc.arg(connection_id) AND tool = sqlc.arg(tool)
   AND args_digest = sqlc.arg(args_digest) AND used_at IS NOT NULL AND result IS NOT NULL;
+
+-- name: ClaimMCPChange :execrows
+-- A change made without asking claims its own inputs for a short while; zero rows means the same call already ran. A
+-- claim that ran out, or was given back after a refusal, can be taken again.
+INSERT INTO admin.mcp_confirms (key_hash, connection_id, tool, args_digest, preview, created_at, expires_at, used_at)
+VALUES (sqlc.arg(key_hash), sqlc.arg(connection_id), sqlc.arg(tool), sqlc.arg(args_digest), '',
+        sqlc.arg(now)::timestamptz, sqlc.arg(expires_at), sqlc.arg(now)::timestamptz)
+ON CONFLICT (key_hash) DO UPDATE SET created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at, used_at = EXCLUDED.used_at, result = NULL
+WHERE admin.mcp_confirms.used_at IS NULL OR admin.mcp_confirms.expires_at <= EXCLUDED.created_at;
 
 -- name: ReleaseMCPConfirm :exec
 -- A confirmed change the route refused before anything changed gives its key back, so the same yes works once the
