@@ -101,3 +101,45 @@ func between(s, start, end string) string {
 	}
 	return s
 }
+
+// An owner turns asking off for their own app, with a fresh code: everyday changes then run on the first call, a
+// change outside them still asks, and nobody else can turn it off.
+func TestMCPAskFirstHTTP(t *testing.T) {
+	e := newEnv(t)
+	e.snapshotSite()
+	owner, editor := e.join("owner"), e.join("editor")
+	a, b := newMCPApp(e), newMCPApp(e)
+	a.connect(owner, true)
+	b.connect(editor, true)
+	idOf := func(p *person) string {
+		return p.b.get("/v1/mcp/connections").json["items"].([]any)[0].(map[string]any)["id"].(string)
+	}
+	path := "/v1/mcp/connections/" + idOf(owner) + "/ask-first"
+	off := map[string]any{"ask_first": false}
+
+	mustCode(t, "without a fresh code", e.signIn(owner).put(path, off), 403, "STEP_UP_REQUIRED")
+	e.stepUp(editor, editor.b)
+	mustCode(t, "an editor", editor.b.put("/v1/mcp/connections/"+idOf(editor)+"/ask-first", off), 403, "FORBIDDEN")
+	e.stepUp(owner, owner.b)
+	mustCode(t, "an owner for someone else's app", owner.b.put("/v1/mcp/connections/"+idOf(editor)+"/ask-first", off), 404, "NOT_FOUND")
+	mustCode(t, "no answer", owner.b.put(path, map[string]any{}), 400, "BAD_REQUEST")
+	mustCode(t, "an owner", owner.b.put(path, off), 200, "")
+
+	save := func() {
+		if out, isErr := a.call(a.access, "save_page", map[string]any{"slug": "ask-" + e.run, "title": "Ask first page", "seo_description": "A page written from a connected app.",
+			"sections": []any{map[string]any{"type": "text", "heading": "Made by an app", "body": "Words saved through the connection."}}}); isErr {
+			t.Fatalf("save_page: %s", out)
+		}
+	}
+	save()
+	if out, isErr := a.call(a.access, "publish_site", map[string]any{"note": "At once"}); isErr || strings.Contains(out, "confirm_key") || !strings.Contains(out, "live_version") {
+		t.Fatalf("an everyday change runs at once: %v %s", isErr, out)
+	}
+	if out, _ := a.call(a.access, "set_store_mode", map[string]any{"state": "maintenance", "title": "Back soon", "body": "We are closed for a short while."}); !strings.Contains(out, "confirm_key") {
+		t.Fatalf("closing the store always asks: %s", out)
+	}
+	mustCode(t, "back on", owner.b.put(path, map[string]any{"ask_first": true}), 200, "")
+	if out, _ := a.call(a.access, "publish_site", map[string]any{"note": "Asks"}); !strings.Contains(out, "confirm_key") {
+		t.Fatalf("asking again: %s", out)
+	}
+}

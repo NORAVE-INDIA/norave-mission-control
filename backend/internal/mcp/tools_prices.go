@@ -81,7 +81,7 @@ func priceBody(args map[string]any) (string, map[string]any, error) {
 }
 
 var schedulePriceCard = Card{
-	Name: "schedule_price", Title: "Set or schedule a price", Part: "Catalog", Kind: Confirm, Perm: auth.PermPriceChange,
+	Name: "schedule_price", Title: "Set or schedule a price", Part: "Catalog", Kind: Confirm, Everyday: true, Perm: auth.PermPriceChange,
 	Does:    "Sets a product's regular price or a sale price for some or all of its sizes, now or from a date, with an end date for a sale.",
 	When:    "Read the product with get_product include prices first for the size ids and current prices. end_price ends a running sale or removes a price not started yet.",
 	Returns: "the prices as saved, and when shoppers see them.",
@@ -128,7 +128,10 @@ var schedulePriceCard = Card{
 }
 
 var endPriceCard = Card{
-	Name: "end_price", Title: "End a sale or remove a price", Part: "Catalog", Kind: Confirm, Perm: auth.PermPriceChange,
+	Name: "end_price", Title: "End a sale or remove a price", Part: "Catalog", Kind: Confirm, Everyday: true, Perm: auth.PermPriceChange,
+	StillAsks: func(args map[string]any) bool {
+		return argString(args, "how") == "remove_not_started"
+	},
 	Does:    "Ends a sale that is running now, or removes a price that has not started yet.",
 	When:    "Find the price's id with get_product include prices. A price that already started stays in the history; set a new one with schedule_price.",
 	Returns: "the price as it now stands.",
@@ -393,7 +396,7 @@ var getSizeChartsCard = Card{
 }
 
 var saveSizeChartCard = Card{
-	Name: "save_size_chart", Title: "Make or change a size chart", Part: "Catalog", Kind: Confirm, Perm: auth.PermCatalogManage,
+	Name: "save_size_chart", Title: "Make or change a size chart", Part: "Catalog", Kind: Confirm, Everyday: true, Adds: true, Perm: auth.PermCatalogManage,
 	Does:    "Makes a size chart, or changes one: its name, kind, column headings, rows and note. Every product using it shows the change at once.",
 	When:    "For a change, read it with get_size_charts first and send it back whole with its version.",
 	Returns: "the chart as saved.",
@@ -442,7 +445,7 @@ var getSubBrandsCard = Card{
 }
 
 var saveSubBrandCard = Card{
-	Name: "save_sub_brand", Title: "Make or rename a sub-brand", Part: "Catalog", Kind: Confirm, Perm: auth.PermCatalogManage,
+	Name: "save_sub_brand", Title: "Make or rename a sub-brand", Part: "Catalog", Kind: Confirm, Everyday: true, Adds: true, Perm: auth.PermCatalogManage,
 	Does:    "Makes a sub-brand, or renames one; shoppers see it as the name followed by by NORAVÉ on every product in it.",
 	When:    "Read get_sub_brands first so a sub-brand is not made twice.",
 	Returns: "the sub-brand as saved.",

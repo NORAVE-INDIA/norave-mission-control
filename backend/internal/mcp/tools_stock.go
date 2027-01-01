@@ -278,7 +278,7 @@ func sizeOf(p productHead, size string) (string, error) {
 var stockReasons = map[string]string{catalog.ReasonRestock: "Restock", catalog.ReasonAdjustment: "Adjustment"}
 
 var adjustStockCard = Card{
-	Name: "adjust_stock", Title: "Adjust stock", Part: "Stock", Kind: Confirm, Perm: auth.PermStockAdjust,
+	Name: "adjust_stock", Title: "Adjust stock", Part: "Stock", Kind: Confirm, Everyday: true, Adds: true, Perm: auth.PermStockAdjust,
 	Does:    "Adds, removes or sets the stock of one size, with a reason kept in its stock history.",
 	When:    "mode add with reason restock for new pieces; adjustment for anything else (damaged, lost, found, a correction), with a note saying why. Removing never goes below zero or below what carts hold.",
 	Returns: "the size's stock after the change.",
@@ -354,7 +354,7 @@ var adjustStockCard = Card{
 }
 
 var receiveStockCard = Card{
-	Name: "receive_stock", Title: "Receive pieces", Part: "Stock", Kind: Confirm, Perm: auth.PermStockAdjust,
+	Name: "receive_stock", Title: "Receive pieces", Part: "Stock", Kind: Confirm, Everyday: true, Adds: true, Perm: auth.PermStockAdjust,
 	Does:    "Adds pieces that arrived to the stock of sizes of one product, in one go, as Stock in does after scanning.",
 	When:    "Send each size with how many pieces came. For pieces that make up a batch, the batch's own arrival step is used instead (F3c).",
 	Returns: "each size's stock after it and how many pieces were added in all.",
@@ -418,8 +418,8 @@ func receiveStep(ctx context.Context, s *Server, args map[string]any, do bool) (
 }
 
 var countStockCard = Card{
-	Name: "count_stock", Title: "Count stock", Part: "Stock", Kind: Confirm, Perm: auth.PermStockAdjust,
-	Does:    "Sets sizes to the pieces counted in a stock take, after showing what Mission Control has beside each count.",
+	Name: "count_stock", Title: "Count stock", Part: "Stock", Kind: Confirm, Everyday: true, Perm: auth.PermStockAdjust,
+	Does:    "Sets sizes to the pieces counted in a stock take. The preview shows what Mission Control has beside each count.",
 	When:    "Send each counted size with its count. on_hand is the stock read before counting (get_product); when it is sent and a sale moved the stock meanwhile, the count is refused, so count again.",
 	Returns: "each size beside its count, and how many sizes changed.",
 	Rules:   "Only the sizes sent change. A count below what orders hold is refused for that size.",

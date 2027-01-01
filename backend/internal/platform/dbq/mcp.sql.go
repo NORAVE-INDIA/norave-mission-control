@@ -75,6 +75,40 @@ func (q *Queries) CancelMCPApproval(ctx context.Context, arg CancelMCPApprovalPa
 	return result.RowsAffected(), nil
 }
 
+const claimMCPChange = `-- name: ClaimMCPChange :execrows
+INSERT INTO admin.mcp_confirms (key_hash, connection_id, tool, args_digest, preview, created_at, expires_at, used_at)
+VALUES ($1, $2, $3, $4, '',
+        $5::timestamptz, $6, $5::timestamptz)
+ON CONFLICT (key_hash) DO UPDATE SET created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at, used_at = EXCLUDED.used_at, result = NULL
+WHERE admin.mcp_confirms.used_at IS NULL OR admin.mcp_confirms.expires_at <= EXCLUDED.created_at
+`
+
+type ClaimMCPChangeParams struct {
+	KeyHash      []byte    `json:"key_hash"`
+	ConnectionID string    `json:"connection_id"`
+	Tool         string    `json:"tool"`
+	ArgsDigest   []byte    `json:"args_digest"`
+	Now          time.Time `json:"now"`
+	ExpiresAt    time.Time `json:"expires_at"`
+}
+
+// A change made without asking claims its own inputs for a short while; zero rows means the same call already ran. A
+// claim that ran out, or was given back after a refusal, can be taken again.
+func (q *Queries) ClaimMCPChange(ctx context.Context, arg ClaimMCPChangeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, claimMCPChange,
+		arg.KeyHash,
+		arg.ConnectionID,
+		arg.Tool,
+		arg.ArgsDigest,
+		arg.Now,
+		arg.ExpiresAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countMCPClientsRegisteredSince = `-- name: CountMCPClientsRegisteredSince :one
 SELECT count(*) FROM admin.mcp_clients WHERE kind = 'registered' AND fetched_at > $1::timestamptz
 `
@@ -255,7 +289,7 @@ func (q *Queries) ExpireLapsedMCPConnections(ctx context.Context, now time.Time)
 }
 
 const getMCPAccess = `-- name: GetMCPAccess :one
-SELECT c.id AS connection_id, c.client_id, c.app_name, c.can_change, c.tools_fingerprint, c.last_used_at, t.expires_at, t.used_at AS token_used_at,
+SELECT c.id AS connection_id, c.client_id, c.app_name, c.can_change, c.ask_first, c.tools_fingerprint, c.last_used_at, t.expires_at, t.used_at AS token_used_at,
        u.id AS staff_id, u.full_name, u.email, u.role, u.status, u.two_factor_on,
        EXISTS (SELECT 1 FROM finance.partners p WHERE p.staff_user_id = u.id AND p.active)::bool AS partner
 FROM admin.mcp_tokens t
@@ -275,6 +309,7 @@ type GetMCPAccessRow struct {
 	ClientID         string     `json:"client_id"`
 	AppName          string     `json:"app_name"`
 	CanChange        bool       `json:"can_change"`
+	AskFirst         bool       `json:"ask_first"`
 	ToolsFingerprint string     `json:"tools_fingerprint"`
 	LastUsedAt       *time.Time `json:"last_used_at"`
 	ExpiresAt        time.Time  `json:"expires_at"`
@@ -297,6 +332,7 @@ func (q *Queries) GetMCPAccess(ctx context.Context, arg GetMCPAccessParams) (Get
 		&i.ClientID,
 		&i.AppName,
 		&i.CanChange,
+		&i.AskFirst,
 		&i.ToolsFingerprint,
 		&i.LastUsedAt,
 		&i.ExpiresAt,
@@ -428,7 +464,7 @@ func (q *Queries) GetMCPUsedRefresh(ctx context.Context, tokenHash []byte) (stri
 }
 
 const listMCPConnections = `-- name: ListMCPConnections :many
-SELECT c.id, c.app_name, c.can_change, c.created_at, c.last_used_at, u.id AS staff_id, u.full_name
+SELECT c.id, c.app_name, c.can_change, c.ask_first, c.created_at, c.last_used_at, u.id AS staff_id, u.full_name
 FROM admin.mcp_connections c
 JOIN admin.staff_users u ON u.id = c.staff_id
 WHERE c.ended_at IS NULL AND ($1::uuid IS NULL OR c.staff_id = $1::uuid)
@@ -440,6 +476,7 @@ type ListMCPConnectionsRow struct {
 	ID         string     `json:"id"`
 	AppName    string     `json:"app_name"`
 	CanChange  bool       `json:"can_change"`
+	AskFirst   bool       `json:"ask_first"`
 	CreatedAt  time.Time  `json:"created_at"`
 	LastUsedAt *time.Time `json:"last_used_at"`
 	StaffID    string     `json:"staff_id"`
@@ -460,6 +497,7 @@ func (q *Queries) ListMCPConnections(ctx context.Context, staffID *string) ([]Li
 			&i.ID,
 			&i.AppName,
 			&i.CanChange,
+			&i.AskFirst,
 			&i.CreatedAt,
 			&i.LastUsedAt,
 			&i.StaffID,
@@ -566,6 +604,29 @@ func (q *Queries) ReplayMCPRefresh(ctx context.Context, arg ReplayMCPRefreshPara
 	var connection_id string
 	err := row.Scan(&connection_id)
 	return connection_id, err
+}
+
+const setMCPAskFirst = `-- name: SetMCPAskFirst :one
+UPDATE admin.mcp_connections c SET ask_first = $1
+FROM admin.staff_users u
+WHERE c.id = $2 AND c.staff_id = $3 AND u.id = c.staff_id AND u.role = 'owner'
+  AND c.can_change AND c.ended_at IS NULL
+RETURNING c.app_name
+`
+
+type SetMCPAskFirstParams struct {
+	AskFirst bool   `json:"ask_first"`
+	ID       string `json:"id"`
+	StaffID  string `json:"staff_id"`
+}
+
+// The member's own live app that may change things, and only an owner's; the role is checked here too, so a role
+// lowered meanwhile never leaves it off.
+func (q *Queries) SetMCPAskFirst(ctx context.Context, arg SetMCPAskFirstParams) (string, error) {
+	row := q.db.QueryRow(ctx, setMCPAskFirst, arg.AskFirst, arg.ID, arg.StaffID)
+	var app_name string
+	err := row.Scan(&app_name)
+	return app_name, err
 }
 
 const setMCPConfirmResult = `-- name: SetMCPConfirmResult :exec

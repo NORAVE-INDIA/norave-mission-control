@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -705,6 +706,66 @@ func TestSetProductPhotosRefusesABadList(t *testing.T) {
 	} {
 		if _, err := setProductPhotosCard.Run(context.Background(), nil, map[string]any{"id": id, "photo_ids": ids}); err == nil {
 			t.Errorf("%s: want a refusal", name)
+		}
+	}
+}
+
+// Only these tools may run without asking once an owner turned asking off; anything that spends money, writes to a
+// shopper, deletes, or opens and closes the store is never one. A new entry here is the owner's decision.
+func TestOnlyEverydayToolsRunWithoutAsking(t *testing.T) {
+	want := "adjust_stock count_stock end_price look_fit publish publish_site receive_stock reorder restore_version save_look save_size_chart save_sub_brand schedule_price set_look_photos set_look_pins set_size_selling update_clothing_rail update_media update_trending"
+	var got []string
+	on := context.WithValue(context.Background(), connKey{}, connection{AskFirst: true})
+	off := context.WithValue(context.Background(), connKey{}, connection{})
+	for _, c := range allCards() {
+		if c.Everyday && c.Kind != Confirm {
+			t.Errorf("%s: only a Confirm tool is ever everyday", c.Name)
+		}
+		if c.Everyday {
+			got = append(got, c.Name)
+		}
+		if runsWithoutAsking(on, c, nil) || runsWithoutAsking(context.Background(), c, nil) {
+			t.Errorf("%s: runs without asking while asking is on", c.Name)
+		}
+		if runsWithoutAsking(off, c, nil) != c.Everyday {
+			t.Errorf("%s: asking off changes only the everyday tools", c.Name)
+		}
+		if runsWithoutAsking(off, c, map[string]any{confirmKeyArg: "earlier"}) {
+			t.Errorf("%s: a call with a key from an earlier preview goes through the key", c.Name)
+		}
+	}
+	slices.Sort(got)
+	if strings.Join(got, " ") != want {
+		t.Fatalf("everyday tools: %s", strings.Join(got, " "))
+	}
+}
+
+// What deletes still asks with asking off, and a list or file left out of a call is refused, never read as "take it all away".
+func TestDeletingStillAsksWithAskingOff(t *testing.T) {
+	off := context.WithValue(context.Background(), connKey{}, connection{})
+	for _, tc := range []struct {
+		card Card
+		args map[string]any
+		asks bool
+	}{
+		{restoreVersionCard, map[string]any{"replace_draft": true}, true},
+		{restoreVersionCard, map[string]any{}, false},
+		{endPriceCard, map[string]any{"how": "remove_not_started"}, true},
+		{endPriceCard, map[string]any{"how": "end_sale_now"}, false},
+		{updateClothingRailCard, map[string]any{"action": "model", "upload_id": ""}, true},
+		{updateClothingRailCard, map[string]any{"action": "model"}, true},
+		{updateClothingRailCard, map[string]any{"action": "model", "upload_id": "u"}, false},
+	} {
+		if got := !runsWithoutAsking(off, tc.card, tc.args); got != tc.asks {
+			t.Errorf("%s %v: asks %v, want %v", tc.card.Name, tc.args, got, tc.asks)
+		}
+	}
+	id := "01a2ce2c-8b2e-704b-888a-380b698247ba"
+	for _, c := range []Card{setLookPinsCard, setLookPhotosCard} {
+		for _, bad := range []any{nil, "x", map[string]any{}} {
+			if _, err := c.Run(off, &Server{}, map[string]any{"id": id, "pins": bad, "photos": bad}); err == nil || !strings.Contains(err.Error(), "as a list") {
+				t.Errorf("%s with %v: %v", c.Name, bad, err)
+			}
 		}
 	}
 }
